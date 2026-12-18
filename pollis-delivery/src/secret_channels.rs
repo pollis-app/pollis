@@ -248,6 +248,12 @@ pub async fn leave_all_in_group(
             libsql::params![channel.clone(), user_id.to_string()],
         )
         .await?;
+        // Out of the group is out of the channel: a later Discord claim does not put them back.
+        tx.execute(
+            "INSERT OR IGNORE INTO secret_channel_left (channel_id, user_id) VALUES (?1, ?2)",
+            libsql::params![channel.clone(), user_id.to_string()],
+        )
+        .await?;
     }
     Ok(channels)
 }

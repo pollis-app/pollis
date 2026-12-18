@@ -329,11 +329,11 @@ async fn imported_records_follow_the_channel() {
     assert_eq!(records(&f.bob).await, ["r1", "r2"]);
     assert_eq!(records(&f.carol).await, ["r1"], "in a secret channel, but not this one");
     assert_eq!(records(&f.dave).await, ["r1"]);
-    // Gone with the channel, never left behind for the group.
+    // Once the channel is gone its records are served to nobody, members of the group or not.
     let (status, _) = post(&f.db, &f.dave, "/v1/channels/delete", json!({ "channel_id": SECRET })).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM ingest_record WHERE conversation_id = ?1", libsql::params![SECRET]).await, 0);
     assert_eq!(records(&f.carol).await, ["r1"]);
+    assert_eq!(records(&f.bob).await, ["r1"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

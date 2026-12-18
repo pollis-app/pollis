@@ -660,6 +660,8 @@ pub async fn apply_undo(conn: &Connection, authed: Option<&str>, body: &MoveUndo
     tx.execute("DELETE FROM attachment_lease WHERE user_id = 'ingest:' || ?1", gid()).await?;
     crate::messages::mark_released_objects(&tx, &released).await?;
     tx.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
+    // The run's secret channels stay, their members too; no later claim adds anyone (#2555).
+    tx.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
     if let Some(link) = current.and_then(|m| m.invite_link_id) {
         tx.execute(
             "UPDATE group_invite_link SET revoked_at = datetime('now') WHERE id = ?1 AND group_id = ?2 AND revoked_at IS NULL",
@@ -949,6 +951,12 @@ pub async fn relay_register(State(state): State<AppState>, req: RawRequest) -> R
     if affected == 0 {
         return Ok(conflict("in_progress", "this group's move already has a Discord server"));
     }
+    // A new move: an earlier one's secret channels are no claim's to open (#2555).
+    conn.execute(
+        "DELETE FROM discord_move_secret_channel WHERE group_id = ?1",
+        libsql::params![parsed.group_id.clone()],
+    )
+    .await?;
     // A group made for this move (#2545) owes a rename to the server's name. Only ever added
     // here: a later begin without the flag, or an Undo, leaves the debt until a bind pays it.
     if parsed.name_from_server {
@@ -1206,8 +1214,22 @@ pub async fn apply_records(
         libsql::params![body.group_id.clone()],
     )
     .await?;
-    let mut decoded = Vec::with_capacity(body.records.len());
+    // Channels of the group that are gone (deleted, or a secret channel its last member left,
+    // #2555): their records are dropped, so a batch naming one does not stall the move.
+    let gone = crate::util::query_strings(
+        conn,
+        "SELECT cv.id FROM conversation cv WHERE cv.kind = 'channel' \
+           AND NOT EXISTS (SELECT 1 FROM channels ch WHERE ch.id = cv.id) \
+           AND cv.id IN (SELECT DISTINCT conversation_id FROM ingest_record WHERE group_id = ?1)",
+        libsql::params![body.group_id.clone()],
+    )
+    .await?;
+    let mut decoded: Vec<Option<Vec<u8>>> = Vec::with_capacity(body.records.len());
     for r in &body.records {
+        if gone.contains(&r.conversation_id) {
+            decoded.push(None);
+            continue;
+        }
         if r.key_id != key_id {
             return Ok(RecordsOutcome::StaleKey);
         }
@@ -1237,7 +1259,7 @@ pub async fn apply_records(
                 return Ok(RecordsOutcome::Invalid("an attachment is not stored"));
             }
         }
-        decoded.push(ct);
+        decoded.push(Some(ct));
     }
 
     let holder = lease_holder(&body.group_id);
@@ -1259,6 +1281,9 @@ pub async fn apply_records(
     let mut released: Vec<String> = Vec::new();
     let mut superseded: Vec<String> = Vec::new();
     for (r, ct) in body.records.iter().zip(decoded) {
+        let Some(ct) = ct else {
+            continue;
+        };
         let exists = {
             let mut rows = tx
                 .query("SELECT 1 FROM ingest_record WHERE id = ?1", libsql::params![r.id.clone()])

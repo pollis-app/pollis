@@ -444,10 +444,10 @@ pub(crate) fn member_predicate(conversation: &str, user: &str) -> String {
                   WHERE dm_channel_id = {conversation} AND user_id = {user}) \
           OR EXISTS (SELECT 1 FROM group_member \
                      WHERE group_id = {conversation} AND user_id = {user}) \
-          OR EXISTS (SELECT 1 FROM channels c \
-                     JOIN group_member gm ON gm.group_id = c.group_id \
-                     WHERE c.id = {conversation} AND gm.user_id = {user} \
-                       AND c.visibility = 'public') \
+          OR EXISTS (SELECT 1 FROM channels mp_c \
+                     JOIN group_member mp_g ON mp_g.group_id = mp_c.group_id \
+                     WHERE mp_c.id = {conversation} AND mp_g.user_id = {user} \
+                       AND mp_c.visibility = 'public') \
           OR {secret})",
         secret = secret_member_predicate(conversation, user),
     )
@@ -462,6 +462,7 @@ pub(crate) fn member_predicate(conversation: &str, user: &str) -> String {
 /// turn "in THIS channel" into "in ANY secret channel".
 pub(crate) fn secret_member_predicate(channel: &str, user: &str) -> String {
     debug_assert!(!channel.contains("spm_") && !user.contains("spm_"));
+    debug_assert!(!channel.contains("mp_") && !user.contains("mp_"));
     format!(
         "EXISTS (SELECT 1 FROM secret_channel_member spm_m \
                  JOIN channels spm_c ON spm_c.id = spm_m.channel_id AND spm_c.visibility = 'secret' \

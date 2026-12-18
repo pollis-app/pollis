@@ -535,22 +535,10 @@ pub async fn purge_conversation_rows(
     conn.execute("DELETE FROM file_keystate WHERE conversation_id = ?1", cid()).await?;
     // Mutes of this channel (#1431). A no-op for a DM id, which nobody can mute.
     conn.execute("DELETE FROM channel_mute WHERE channel_id = ?1", cid()).await?;
-    // Its imported Discord records (#1180) go with its history, files released (#2555: a
-    // secret channel's would otherwise outlive the membership that guarded them).
-    let released = crate::util::query_strings(
-        conn,
-        "SELECT DISTINCT content_hash FROM attachment_ref \
-         WHERE message_id IN (SELECT id FROM ingest_record WHERE conversation_id = ?1)",
-        cid(),
-    )
-    .await?;
-    conn.execute(
-        "DELETE FROM attachment_ref WHERE message_id IN (SELECT id FROM ingest_record WHERE conversation_id = ?1)",
-        cid(),
-    )
-    .await?;
-    crate::messages::mark_released_objects(conn, &released).await?;
-    conn.execute("DELETE FROM ingest_record WHERE conversation_id = ?1", cid()).await?;
+    // Its imported Discord records (#1180) stay: deleting them would lower the group's
+    // highest record seq, which the next relay post would reuse below cursors that passed it.
+    // `/v1/read/ingest` serves a record only through a channel that exists (#2555), so they
+    // are read by nobody, and go with the group or an Undo.
     Ok(())
 }
 
