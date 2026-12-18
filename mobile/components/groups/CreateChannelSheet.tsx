@@ -114,6 +114,7 @@ export function CreateChannelSheet({
         ) : null}
         <View style={{ gap: space.sm }}>
           <Text style={ty.section}>{t("group.newChannel.nameLabel")}</Text>
+          {/* Stays editable while creating: a non-editable field drops focus, so a refused name could not be corrected without tapping it again. The submit button holds the busy state. */}
           <Field
             testID="input-channel-name"
             surface="raised"
@@ -123,7 +124,6 @@ export function CreateChannelSheet({
             onSubmitEditing={onSubmit}
             returnKeyType="done"
             autoFocus
-            editable={!busy}
             placeholder={t("channels:createChannel.namePlaceholder")}
             icon={
               secret ? (
