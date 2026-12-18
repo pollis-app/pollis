@@ -94,7 +94,7 @@ pub(crate) async fn group_exists(conn: &Connection, group_id: &str) -> anyhow::R
 }
 
 /// The group that owns a channel, or `None` if the channel doesn't exist.
-async fn channel_group_id(conn: &Connection, channel_id: &str) -> anyhow::Result<Option<String>> {
+pub(crate) async fn channel_group_id(conn: &Connection, channel_id: &str) -> anyhow::Result<Option<String>> {
     let mut rows = conn
         .query(
             "SELECT group_id FROM channels WHERE id = ?1",

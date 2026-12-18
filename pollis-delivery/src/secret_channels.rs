@@ -133,20 +133,6 @@ pub async fn secret_channels_of(
     .await
 }
 
-/// The group a channel (public or secret) belongs to.
-pub async fn owning_group(conn: &Connection, channel_id: &str) -> anyhow::Result<Option<String>> {
-    let mut rows = conn
-        .query(
-            "SELECT group_id FROM channels WHERE id = ?1",
-            libsql::params![channel_id.to_string()],
-        )
-        .await?;
-    Ok(match rows.next().await? {
-        Some(row) => Some(row.get::<String>(0)?),
-        None => None,
-    })
-}
-
 /// `(group_id, admin_visibility)` of a SECRET channel; `None` for a public or unknown id.
 pub async fn secret_channel(
     conn: &Connection,

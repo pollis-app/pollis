@@ -226,7 +226,7 @@ mod legacy {
             blocked: None,
             advanced: Some(0),
             ingest: None,
-            group_id: crate::secret_channels::owning_group(&conn, &parsed.conversation_id).await?,
+            group_id: crate::groups::channel_group_id(&conn, &parsed.conversation_id).await?,
         })
     }
 }

@@ -1176,6 +1176,25 @@ async fn preferences(conn: &Connection, user_id: &str) -> anyhow::Result<Option<
     }
 }
 
+/// A group answer with no section filled: not a group, not a member, or the role only.
+fn bare_group_response(group_id: String, exists: bool, role: Option<String>) -> DirectoryGroupResponse {
+    DirectoryGroupResponse {
+        group_id,
+        exists,
+        authorized: role.is_some(),
+        role,
+        group: None,
+        channels: Vec::new(),
+        categories: Vec::new(),
+        members: Vec::new(),
+        invite_links: Vec::new(),
+        join_requests: Vec::new(),
+        emoji: Vec::new(),
+        invites: Vec::new(),
+        hidden_secret_channels: Vec::new(),
+    }
+}
+
 /// POST `/v1/directory/group` — one group's detail, gated per section.
 ///
 /// Admin-only sections come back EMPTY for members rather than refusing the request.
@@ -1196,66 +1215,24 @@ pub async fn group(State(state): State<AppState>, req: RawRequest) -> Result<Res
     let group_id = match resolve_conversation(&conn, &parsed.group_id).await? {
         Some((id, ConversationKind::Group)) => id,
         Some((_, ConversationKind::Channel)) => {
-            crate::secret_channels::owning_group(&conn, &parsed.group_id)
+            crate::groups::channel_group_id(&conn, &parsed.group_id)
                 .await?
                 .unwrap_or_else(|| parsed.group_id.clone())
         }
         // A DM, or nothing at all. Neither is a group, and `exists: false` is
         // the honest answer to "is this a group I could be in".
         _ => {
-            return Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
-                group_id: parsed.group_id.clone(),
-                exists: false,
-                authorized: false,
-                role: None,
-                group: None,
-                channels: Vec::new(),
-                categories: Vec::new(),
-                members: Vec::new(),
-                invite_links: Vec::new(),
-                join_requests: Vec::new(),
-                emoji: Vec::new(),
-                invites: Vec::new(),
-                hidden_secret_channels: Vec::new(),
-            }))
+            return Ok(ok_response::<DirectoryGroupBody>(bare_group_response(parsed.group_id.clone(), false, None)));
         }
     };
 
     let role = group_role(&conn, &group_id, &who).await?;
     let Some(role) = role else {
-        return Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
-            group_id,
-            exists: true,
-            authorized: false,
-            role: None,
-            group: None,
-            channels: Vec::new(),
-            categories: Vec::new(),
-            members: Vec::new(),
-            invite_links: Vec::new(),
-            join_requests: Vec::new(),
-            emoji: Vec::new(),
-            invites: Vec::new(),
-            hidden_secret_channels: Vec::new(),
-        }));
+        return Ok(ok_response::<DirectoryGroupBody>(bare_group_response(group_id, true, None)));
     };
     let admin = role == "admin";
     if parsed.role_only {
-        return Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
-            group_id,
-            exists: true,
-            authorized: true,
-            role: Some(role),
-            group: None,
-            channels: Vec::new(),
-            categories: Vec::new(),
-            members: Vec::new(),
-            invite_links: Vec::new(),
-            join_requests: Vec::new(),
-            emoji: Vec::new(),
-            invites: Vec::new(),
-            hidden_secret_channels: Vec::new(),
-        }));
+        return Ok(ok_response::<DirectoryGroupBody>(bare_group_response(group_id, true, Some(role))));
     }
 
     Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
