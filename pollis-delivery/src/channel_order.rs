@@ -405,7 +405,14 @@ async fn move_channel_in(
         .into_iter()
         .filter(|id| id != &body.channel_id)
         .collect();
-    let order = insert_at(others, body.channel_id.clone(), body.position);
+    // `position` counts the channels the mover can see (#2555): secret channels it is not in
+    // are not in its list, so they keep their places around the ones it moved past.
+    let mut seen = Vec::with_capacity(others.len());
+    for id in &others {
+        seen.push(visible_to(tx, id, &actor).await?);
+    }
+    let at = full_position(&seen, body.position);
+    let order = insert_at(others, body.channel_id.clone(), at);
     // Free the moved channel's old slot before either block is renumbered.
     tx.execute(
         "UPDATE channels SET position = NULL WHERE id = ?1",
@@ -425,9 +432,44 @@ async fn move_channel_in(
 }
 
 
+/// Can `user` see channel `id` in its group's list: a public channel, or a secret one it is in?
+async fn visible_to(conn: &Connection, id: &str, user: &str) -> anyhow::Result<bool> {
+    let sql = format!(
+        "SELECT 1 FROM channels c WHERE c.id = ?1 AND (c.visibility = 'public' OR {})",
+        crate::writes::secret_member_predicate("?1", "?2"),
+    );
+    let mut rows = conn.query(&sql, libsql::params![id.to_string(), user.to_string()]).await?;
+    Ok(rows.next().await?.is_some())
+}
+
+/// Where in the whole block (`seen[i]`: whether its i-th channel is in the mover's list) goes a
+/// channel the mover put at `position` of the list it sees: just before the channel it sees at
+/// `position`, or just after the last one it sees when `position` is past them. Channels it
+/// cannot see keep their neighbours.
+fn full_position(seen: &[bool], position: u32) -> u32 {
+    let visible: Vec<usize> = seen.iter().enumerate().filter(|(_, s)| **s).map(|(i, _)| i).collect();
+    let at = match visible.get(position as usize) {
+        Some(i) => *i,
+        None => visible.last().map(|i| i + 1).unwrap_or(seen.len()),
+    };
+    u32::try_from(at).unwrap_or(u32::MAX)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::insert_at;
+    use super::{full_position, insert_at};
+
+    #[test]
+    fn a_move_keeps_the_hidden_channels_where_they_were() {
+        // The block is [A, H, B, H2]; the mover sees A and B only.
+        let seen = [true, false, true, false];
+        assert_eq!(full_position(&seen, 0), 0, "before A");
+        assert_eq!(full_position(&seen, 1), 2, "before B, after H");
+        assert_eq!(full_position(&seen, 2), 3, "after B, before H2");
+        assert_eq!(full_position(&seen, 9), 3);
+        assert_eq!(full_position(&[false, false], 0), 2, "nothing seen: the end");
+        assert_eq!(full_position(&[true, true], 1), 1, "everything seen: as asked");
+    }
 
     fn v(ids: &[&str]) -> Vec<String> {
         ids.iter().map(|s| s.to_string()).collect()

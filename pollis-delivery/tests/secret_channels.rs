@@ -424,6 +424,52 @@ async fn an_older_build_never_gets_a_secret_channel() {
     assert_eq!(status, StatusCode::OK);
 }
 
+/// #2555: an admin who cannot see a secret channel arranges the list it does see, and the
+/// hidden channel keeps its place among them.
+#[tokio::test(flavor = "multi_thread")]
+async fn moving_visible_channels_never_misplaces_a_hidden_one() {
+    let f = fixture().await;
+    let (status, _) = create_channel(&f, &f.alice, "pub-2", None, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    // alice sees [pub, sec, pub-2]; dave sees [pub, pub-2].
+    assert_eq!(channel_ids(&bootstrap(&f, &f.alice, true).await), [PUBLIC, SECRET, "pub-2"]);
+    assert_eq!(channel_ids(&bootstrap(&f, &f.dave, true).await), [PUBLIC, "pub-2"]);
+    // dave puts #pub after #pub-2, the end of what he sees.
+    let (status, _) = post(
+        &f.db,
+        &f.dave,
+        "/v1/channels/move",
+        json!({ "channel_id": PUBLIC, "group_id": GROUP, "category_id": null, "position": 1 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(channel_ids(&bootstrap(&f, &f.dave, true).await), ["pub-2", PUBLIC], "as dave asked");
+    assert_eq!(
+        channel_ids(&bootstrap(&f, &f.alice, true).await),
+        [SECRET, "pub-2", PUBLIC],
+        "pub lands after pub-2, not before it; the hidden channel keeps its neighbour"
+    );
+    // And back to the top of what he sees: before pub-2, the hidden one untouched.
+    let (status, _) = post(
+        &f.db,
+        &f.dave,
+        "/v1/channels/move",
+        json!({ "channel_id": PUBLIC, "group_id": GROUP, "category_id": null, "position": 0 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(channel_ids(&bootstrap(&f, &f.alice, true).await), [SECRET, PUBLIC, "pub-2"]);
+    // He cannot move the hidden one.
+    let (status, _) = post(
+        &f.db,
+        &f.dave,
+        "/v1/channels/move",
+        json!({ "channel_id": SECRET, "group_id": GROUP, "category_id": null, "position": 0 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn admin_policy_count_shows_only_that_it_exists() {
     let f = fixture().await;
