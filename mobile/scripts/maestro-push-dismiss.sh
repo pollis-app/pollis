@@ -14,7 +14,9 @@
 # equivalent of.
 #
 #   1. the device opens a DM, allows notifications, goes to the background;
-#   2. the peer sends twice -> two notifications in the tray;
+#   2. the peer sends twice -> ONE notification holding both messages: the app
+#      folds a conversation's messages into one MessagingStyle notification
+#      (#1599), like Signal;
 #   3. the app is opened from the LAUNCHER and the DM from the Direct list ->
 #      the tray must be empty (before #1508 only a tapped notification left);
 #   4. the app is closed, the peer sends again -> one notification, posted with
@@ -69,9 +71,21 @@ await_tray() {
   exit 1
 }
 
+# Wait (up to $2 seconds) until the app's notifications hold the message text $1
+# (a MessagingStyle notification lists each message's text in its extras).
+await_tray_text() {
+  for _ in $(seq 1 "$2"); do
+    adb -s "$DEVICE" shell dumpsys notification --noredact | grep -F "text=$1" >/dev/null && return 0
+    sleep 1
+  done
+  echo "no notification holds \"$1\"" >&2
+  adb -s "$DEVICE" shell dumpsys notification --noredact | grep -A3 "pkg=$APP" >&2 || true
+  exit 1
+}
+
 echo "==> building the peer"
 (cd "$REPO" && cargo build -q -p pollis-tui --example unread_peer)
-PEER_BIN="$REPO/target/debug/examples/unread_peer"
+PEER_BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/unread_peer"
 PEER_DIR="$(mktemp -d)"
 PEER_OUT="$PEER_DIR/peer.out"
 export UNREAD_PEER_SIGNAL_DIR="$PEER_DIR/signals"
@@ -105,8 +119,10 @@ await_tray 0 10
 echo "==> peer sends twice while the app is in the background"
 touch "$UNREAD_PEER_SIGNAL_DIR/go-1"
 await_peer PEER_SENT_1 120
-await_tray 2 90
-echo "    two notifications in the tray"
+await_tray_text "and another one" 90
+await_tray_text "sent while you were away" 5
+await_tray 1 5
+echo "    one notification in the tray, holding both messages"
 
 echo "==> 2/3 open the app from the launcher, read the DM from the list"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$HANDLE" \
