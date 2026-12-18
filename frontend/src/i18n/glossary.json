@@ -817,7 +817,7 @@
       "id": "channel",
       "en": "\\bchannels?\\b",
       "flags": "i",
-      "note": "A text or voice channel inside a group. Not the Android notification channel. search:view.filterHint shows filter syntax (`in:#channel`), which may stay literal.",
+      "note": "A channel inside a group: every channel holds messages, and on desktop any channel can also host a call. Not the Android notification channel. search:view.filterHint shows filter syntax (`in:#channel`), which may stay literal.",
       "ko": [
         "채널"
       ],

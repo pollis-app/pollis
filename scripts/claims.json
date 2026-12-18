@@ -6850,9 +6850,9 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "6.2 Group lifecycle",
-        "quote": "All channels in a group share its MLS group; the channel ID is metadata on the application message."
+        "quote": "All public channels in a group share its MLS group; the channel ID is metadata on the application message."
       },
-      "claim": "One MLS group per Pollis group (all channels share it) and one per DM.",
+      "claim": "One MLS group per Pollis group (all its public channels share it), one per secret channel and one per DM.",
       "kind": "behaviour",
       "anchors": [
         "pollis-core/src/commands/messages/send.rs"
@@ -6860,7 +6860,8 @@
       "evidence": [
         "pollis-core/src/commands/messages/send.rs:597"
       ],
-      "status": "verified",
+      "status": "unverifiable",
+      "note": "Reworded for secret channels (#2555), which land with PR #2559; re-verify against the merged code.",
       "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
       "also_rendered_in": []
     },
@@ -6909,9 +6910,9 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "6.2 Group lifecycle",
-        "quote": "It builds the desired roster from `group_member` ∪ `group_invite` (groups) or `dm_channel_member` (DMs)"
+        "quote": "It builds the desired roster from `group_member` ∪ `group_invite` (groups), `secret_channel_member` (secret channels) or `dm_channel_member` (DMs)"
       },
-      "claim": "reconcile_group_mls_impl diffs the desired roster (group_member ∪ group_invite / dm_channel_member) against the tree and emits one commit with all Adds and Removes.",
+      "claim": "reconcile_group_mls_impl diffs the desired roster (group_member ∪ group_invite / secret_channel_member / dm_channel_member) against the tree and emits one commit with all Adds and Removes.",
       "kind": "behaviour",
       "anchors": [
         "pollis-core/src/commands/mls/reconcile.rs",
@@ -6921,7 +6922,8 @@
         "pollis-delivery/src/directory.rs:135",
         "pollis-core/src/commands/mls/reconcile.rs:528"
       ],
-      "status": "verified",
+      "status": "unverifiable",
+      "note": "Reworded for secret channels (#2555), which land with PR #2559; re-verify against the merged code.",
       "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
       "also_rendered_in": []
     },
@@ -17589,9 +17591,9 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "The server sees who is in which group, who talks to whom, and how big messages are, the way a mail carrier"
+        "quote": "The server sees who is in which group and secret channel, who talks to whom, and how big messages are, the way a mail carrier"
       },
-      "claim": "The server sees group membership, DM pairs, envelope sizes, and organisational metadata in the clear: group/channel names and descriptions, avatars, custom emoji, reactions, pins (pinned_by), mutes and blocks.",
+      "claim": "The server sees group and secret-channel membership, DM pairs, envelope sizes, and organisational metadata in the clear: group/channel names and descriptions, avatars, custom emoji, reactions, pins (pinned_by), mutes and blocks.",
       "kind": "security",
       "anchors": [
         "pollis-schema/migrations/000000_baseline.sql",
@@ -17606,7 +17608,8 @@
         "pollis-schema/migrations/000000_baseline.sql:144-149",
         "pollis-delivery/src/profile.rs:448"
       ],
-      "status": "verified",
+      "status": "unverifiable",
+      "note": "Reworded for secret channels (#2555), which land with PR #2559; re-verify against the merged code.",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },

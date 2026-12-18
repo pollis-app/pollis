@@ -308,7 +308,7 @@
           <div class="faq-answer">
             <div class="plain">
               <p>Yes, for what you say. Messages and calls are encrypted on your device, and your private keys never leave your devices unencrypted.</p>
-              <p>What the server can still see: your email and username, which groups and DMs you're in and what they're called, when each message was sent and to which conversation, and emoji reactions, avatars and group icons. Stored messages don't record who sent them, but at the moment you hit send the server does know it's you (see <a href="#sealed-sender">who sent a message</a>).</p>
+              <p>What the server can still see: your email and username, which groups, secret channels and DMs you're in and what they're called, when each message was sent and to which conversation, and emoji reactions, avatars and group icons. Stored messages don't record who sent them, but at the moment you hit send the server does know it's you (see <a href="#sealed-sender">who sent a message</a>).</p>
             </div>
             <div class="dev">
               <p>Client-side MLS encryption (RFC 9420) via <code>openmls</code>. On desktop, private keys live in the OS keystore (macOS Keychain / Windows Credential Manager / Linux Secret Service) via the <code>keyring</code> crate. On mobile they sit in an encrypted file whose key is held by the iOS Keychain (this-device-only) or a non-exportable Android Keystore key. Where no keystore is available, they go in an encrypted file bound to the machine, never in plaintext. They are never sent anywhere.</p>
@@ -545,7 +545,7 @@
               <p>Yes. A group admin opens the group and chooses <strong>Bring in history</strong>. From Discord, Pollis copies the server's channels, messages, pins and files, and keeps new messages coming until you finish the move; members connect their Discord account to show their old messages as theirs. From Slack, Telegram or Element, you choose an export file in the desktop app. See <a href="migrate.html">Move a group to Pollis</a>.</p>
             </div>
             <div class="dev">
-              <p>Discord: an admin adds the Pollis bot to the server (owner, Administrator or Manage Server), maps each Discord channel to a Pollis channel, and the copy runs until Finish; Undo removes everything brought in. Slack, Telegram and Element: an on-device import of the platform's export. See <a href="migrate.html">Move a group to Pollis</a>.</p>
+              <p>Discord: an admin adds the Pollis bot to the server (owner, Administrator or Manage Server), maps each Discord channel to a Pollis channel (a private one becomes a secret channel), and the copy runs until Finish; Undo removes everything brought in. Slack, Telegram and Element: an on-device import of the platform's export. See <a href="migrate.html">Move a group to Pollis</a>.</p>
             </div>
           </div>
         </div>

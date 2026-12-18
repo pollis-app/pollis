@@ -284,7 +284,7 @@ To run it as a bot again, run the App again with no command: it removes the old 
 | `job failed while claiming the trigger` | Check the connection, and that this host was not revoked (`pollis-bot status`). The alert is retried. |
 | `job failed while posting` | Check the connection. The message is kept and retried under the same id, so it is never posted twice. |
 | `job failed while saving progress` | Check the data directory is writable and the disk has space. |
-| `` `post` to `<channel>` refused: not a text channel of this bot's group `` | Send to a text channel of the bot's group, by name or id. |
+| `` `post` to `<channel>` refused: not a text channel of this bot's group `` | Send to a channel of the bot's group, by name or id. |
 | `webhook call with a wrong secret or signature` | Give the sender this installation's current secret (`rotate-secret --installation <id>` makes a new one). |
 | `writing status.json` | Check the data directory is writable. Only `status` is affected. |
 
