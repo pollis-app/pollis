@@ -922,6 +922,30 @@ async fn a_name_an_admin_chose_meanwhile_is_kept() {
 }
 
 #[tokio::test]
+async fn a_channel_deleted_before_its_first_record_does_not_stall_the_move() {
+    let w = world().await;
+    copying(&w).await;
+    let conn = w.db.conn().await.unwrap();
+    conn.execute_batch(
+        "INSERT INTO conversation (id, kind) VALUES ('ch-gone','channel');\
+         INSERT INTO channels (id, group_id, name) VALUES ('ch-gone','grp-1','old');\
+         DELETE FROM channels WHERE id = 'ch-gone';",
+    )
+    .await
+    .unwrap();
+    let mut gone = record("g1", "message", None, 1);
+    gone["conversation_id"] = "ch-gone".into();
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [gone, record("m1", "message", None, 1)]})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["stored"], 1, "the deleted channel's record is dropped, the rest stored");
+    // A channel that never existed is still refused.
+    let mut made_up = record("x1", "message", None, 1);
+    made_up["conversation_id"] = "ch-made-up".into();
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [made_up]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn an_edit_older_than_the_stored_one_for_its_target_is_dropped() {
     let w = world().await;
     copying(&w).await;

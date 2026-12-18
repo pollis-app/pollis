@@ -829,6 +829,12 @@ pub(crate) async fn kind_fits_target(
             ) else {
                 return Ok(false);
             };
+            // No inbox ping for a secret channel (#2555): every device of the recipient is on its
+            // inbox, older builds that cannot show the channel included. Its mentions reach
+            // members through the channel's room and the capability-filtered push.
+            if crate::directory::is_secret_channel(conn, channel_id).await? {
+                return Ok(false);
+            }
             // A secret channel (#2555): both ends must be IN it, or a mention
             // would tell a non-member the channel exists.
             let sql = format!(

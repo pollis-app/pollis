@@ -736,7 +736,17 @@ pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Res
         return Ok(AuthRejection::Forbidden.into_response());
     }
     let limit = parsed.limit.unwrap_or(MAX_FETCH).clamp(1, MAX_FETCH);
-    Ok(ok_response::<IngestFetchBody>(read_records(&conn, &parsed.group_id, parsed.after_seq, limit, &who).await?))
+    // A secret channel's records only for a device whose build can open them (#2555); with auth
+    // off there is no device to ask, and every record is served as before.
+    let capable = if state.require_auth {
+        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
+        crate::secret_channels::device_capable(&conn, &who, device).await?
+    } else {
+        true
+    };
+    Ok(ok_response::<IngestFetchBody>(
+        read_records_for(&conn, &parsed.group_id, parsed.after_seq, limit, &who, capable).await?,
+    ))
 }
 
 /// The records of `group_id` that `reader` may read: every one but those of a secret channel
@@ -760,11 +770,25 @@ pub async fn read_records(
     limit: u32,
     reader: &str,
 ) -> anyhow::Result<IngestFetchResponse> {
-    let head = ingest_head_for(conn, group_id, Some(reader)).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    read_records_for(conn, group_id, after_seq, limit, reader, true).await
+}
+
+/// [`read_records`]; `capable` false (a device whose build cannot show a secret channel, #2555)
+/// leaves out the records sealed to a secret channel's own key, and the head counts the same.
+pub async fn read_records_for(
+    conn: &Connection,
+    group_id: &str,
+    after_seq: i64,
+    limit: u32,
+    reader: &str,
+    capable: bool,
+) -> anyhow::Result<IngestFetchResponse> {
+    let head = ingest_head_counting(conn, group_id, Some(reader), capable).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    let device_clause = if capable { "" } else { " AND channel_key = 0" };
     let sql = format!(
         "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
                 channel_key \
-         FROM ingest_record WHERE group_id = ?1 AND seq > ?2 AND {} ORDER BY seq LIMIT ?3",
+         FROM ingest_record WHERE group_id = ?1 AND seq > ?2 AND {}{device_clause} ORDER BY seq LIMIT ?3",
         readable_record_sql("?4"),
     );
     let mut rows = conn
@@ -803,10 +827,23 @@ pub async fn ingest_head_for(
     group_id: &str,
     reader: Option<&str>,
 ) -> anyhow::Result<Option<IngestHead>> {
-    let visible = match reader {
+    ingest_head_counting(conn, group_id, reader, true).await
+}
+
+/// [`ingest_head_for`]; `capable` false counts no record sealed to a secret channel's own key.
+async fn ingest_head_counting(
+    conn: &Connection,
+    group_id: &str,
+    reader: Option<&str>,
+    capable: bool,
+) -> anyhow::Result<Option<IngestHead>> {
+    let mut visible = match reader {
         Some(_) => readable_record_sql("?2"),
         None => "1".to_string(),
     };
+    if !capable {
+        visible.push_str(" AND channel_key = 0");
+    }
     let sql = format!(
         "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1 AND {visible}), 0), \
                 COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)"
@@ -1273,14 +1310,22 @@ pub async fn apply_records(
     .await?;
     // Channels of the group that are gone (deleted, or a secret channel its last member left,
     // #2555): their records are dropped, so a batch naming one does not stall the move.
-    let gone = crate::util::query_strings(
-        conn,
-        "SELECT cv.id FROM conversation cv WHERE cv.kind = 'channel' \
-           AND NOT EXISTS (SELECT 1 FROM channels ch WHERE ch.id = cv.id) \
-           AND cv.id IN (SELECT DISTINCT conversation_id FROM ingest_record WHERE group_id = ?1)",
-        libsql::params![body.group_id.clone()],
-    )
-    .await?;
+    let mut gone: Vec<String> = Vec::new();
+    for r in &body.records {
+        if channels.contains(&r.conversation_id) || gone.contains(&r.conversation_id) {
+            continue;
+        }
+        let mut rows = conn
+            .query(
+                "SELECT 1 FROM conversation cv WHERE cv.id = ?1 AND cv.kind = 'channel' \
+                   AND NOT EXISTS (SELECT 1 FROM channels ch WHERE ch.id = cv.id)",
+                libsql::params![r.conversation_id.clone()],
+            )
+            .await?;
+        if rows.next().await?.is_some() {
+            gone.push(r.conversation_id.clone());
+        }
+    }
     // The move's secret channels with their own key (#2555): a record of one is stored only
     // sealed to that key, never to the group's, which every group member holds.
     let mut channel_keys: std::collections::HashMap<String, (i64, String)> = std::collections::HashMap::new();

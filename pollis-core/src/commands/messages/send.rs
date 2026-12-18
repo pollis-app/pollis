@@ -611,7 +611,10 @@ pub(super) async fn deliver_queued(
             }
 
             // Inbox pings; fire-and-forget. None for a message from another platform (#2429).
-            if is_channel && notifies {
+            // A secret channel's mentions ping no inbox (#2555): an older build on it cannot show
+            // the channel. They reach members through its room and the push.
+            let secret = mls_group_id == conversation_id;
+            if is_channel && notifies && !secret {
                 // A member also named directly gets `user_mention`, which gets through a mute (#1431).
                 if says_all {
                     let payload = serde_json::json!({

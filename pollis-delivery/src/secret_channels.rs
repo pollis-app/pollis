@@ -449,9 +449,18 @@ pub async fn add_members(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
-    let behind = users_needing_update(&conn, &parsed.user_ids).await?;
-    if !behind.is_empty() && secret_channel(&conn, &parsed.channel_id).await?.is_some() {
-        return Ok(needs_update_response(behind));
+    // Only for an authorized add of the group's own people: never an oracle on other accounts.
+    if let Ok(actor) = resolve_actor(authed.as_deref(), parsed.requester_id.as_deref()) {
+        if let Some((group_id, _)) = secret_channel(&conn, &parsed.channel_id).await? {
+            if is_secret_member(&conn, &parsed.channel_id, &actor).await?
+                && all_human_group_members(&conn, &group_id, &parsed.user_ids).await?
+            {
+                let behind = users_needing_update(&conn, &parsed.user_ids).await?;
+                if !behind.is_empty() {
+                    return Ok(needs_update_response(behind));
+                }
+            }
+        }
     }
     let outcome = apply_add_members(&conn, authed.as_deref(), &parsed).await?;
     outcome_response::<AddSecretChannelMembersBody>(outcome)

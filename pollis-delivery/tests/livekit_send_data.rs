@@ -785,6 +785,30 @@ async fn a_mention_needs_a_channel_both_members_share() {
     assert_eq!(h.seen.lock().unwrap().len(), 2, "only the two real mentions reached LiveKit");
 }
 
+/// A secret channel's mention never goes to an inbox (#2555), even between two of its members:
+/// every device of the recipient is on it, older builds that cannot show the channel included.
+#[tokio::test]
+async fn a_secret_channel_mention_pings_no_inbox() {
+    let db = fresh_db().await;
+    let alice = seed_actor(&db, "alice").await;
+    seed_group(&db, "g1", &["alice", "bob"]).await;
+    let conn = db.conn().await.unwrap();
+    for sql in [
+        "INSERT INTO conversation (id, kind) VALUES ('sec1', 'channel')",
+        "INSERT INTO channels (id, group_id, name, visibility) VALUES ('sec1', 'g1', 'quiet', 'secret')",
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('sec1', 'alice', 'alice')",
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('sec1', 'bob', 'alice')",
+    ] {
+        conn.execute(sql, ()).await.unwrap();
+    }
+    let h = harness(db).await;
+    for kind in ["user_mention", "all_mention"] {
+        let status = send(&h, signed_send(&alice, "inbox-bob", mention(kind, "g1", "sec1"))).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{kind}");
+    }
+    assert!(h.seen.lock().unwrap().is_empty());
+}
+
 /// `device_revoked` goes only to the signer's own inbox: never a peer's, never a shared room.
 #[tokio::test]
 async fn device_revoked_goes_only_to_your_own_inbox() {

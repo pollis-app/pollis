@@ -310,15 +310,16 @@ async fn imported_records_follow_the_channel() {
     let f = fixture().await;
     let (status, _) = create_channel(&f, &f.carol, "carol-only", Some("secret"), &[]).await;
     assert_eq!(status, StatusCode::OK);
-    for (id, conv, seq) in [("r1", PUBLIC, 1), ("r2", SECRET, 2)] {
+    for (id, conv, seq, channel_key) in [("r1", PUBLIC, 1, 0), ("r2", SECRET, 2, 1)] {
         exec(
             &f.db,
-            "INSERT INTO ingest_record (id, group_id, conversation_id, seq, kind, key_id, ciphertext, quiet, sent_at_ms) \
-             VALUES (?1, ?2, ?3, ?4, 'message', 1, X'00', 1, 0)",
-            libsql::params![id, GROUP, conv, seq],
+            "INSERT INTO ingest_record (id, group_id, conversation_id, seq, kind, key_id, ciphertext, quiet, sent_at_ms, channel_key) \
+             VALUES (?1, ?2, ?3, ?4, 'message', 1, X'00', 1, 0, ?5)",
+            libsql::params![id, GROUP, conv, seq, channel_key],
         )
         .await;
     }
+    let bob_old = seed_device(&f.db, "bob", "bob-old", 0).await;
     let records = |who: &Account| {
         let body = json!({ "group_id": GROUP, "after_seq": 0 });
         let path = "/v1/read/ingest";
@@ -332,6 +333,7 @@ async fn imported_records_follow_the_channel() {
         }
     };
     assert_eq!(records(&f.bob).await, ["r1", "r2"]);
+    assert_eq!(records(&bob_old).await, ["r1"], "an older build of a member is served none it cannot open");
     assert_eq!(records(&f.carol).await, ["r1"], "in a secret channel, but not this one");
     assert_eq!(records(&f.dave).await, ["r1"]);
     // Once the channel is gone its records are served to nobody, members of the group or not.
@@ -406,6 +408,18 @@ async fn an_older_build_never_gets_a_secret_channel() {
     let _ = erin;
     exec(&f.db, "INSERT INTO users (id, email, username) VALUES ('erin', 'erin@x', 'erin')", ()).await;
     join_group(&f.db, "erin", "member").await;
+    // Not an oracle: someone not in the channel learns nothing of anyone's devices.
+    let (status, _) =
+        post(&f.db, &f.carol, "/v1/channels/secret/add", json!({ "channel_id": SECRET, "user_ids": ["erin"] })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = post(
+        &f.db,
+        &f.bob,
+        "/v1/channels/secret/add",
+        json!({ "channel_id": SECRET, "user_ids": ["someone-outside-the-group"] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, body) =
         post(&f.db, &f.bob, "/v1/channels/secret/add", json!({ "channel_id": SECRET, "user_ids": ["erin"] })).await;
     assert_eq!(status, StatusCode::CONFLICT);

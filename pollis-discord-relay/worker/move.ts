@@ -744,13 +744,15 @@ export class Move {
       if (secret && !key) {
         throw badRequest(`Channel ${id} is private on Discord: it goes to a secret channel, with its key.`);
       }
+      // A channel the app made secret (it gave a key) is vouched for by claims, whatever this
+      // read of its overwrites says: the app and the relay may read Discord a moment apart.
       picked.push({
         discord_id: id,
         pollis_channel_id: target,
         name: typeof d.name === "string" ? d.name : "",
         cursor: "0",
         done: false,
-        secret,
+        secret: secret || key !== undefined,
         ...(key ? { key } : {}),
       });
     }

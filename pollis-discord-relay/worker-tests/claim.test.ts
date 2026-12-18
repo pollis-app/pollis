@@ -190,6 +190,23 @@ test("a claim lists the private channels its holder could view, by the Pollis ch
   assert.deepEqual(await claimAs(U_OWNER), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] }, "the owner sees every channel");
 });
 
+test("a channel the app made secret is a secret channel, though Discord now shows it to everyone (#2555)", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  // The app read #general as private and gave it a key; by configure it is open to everyone.
+  const r = await configureMove(relay, [
+    { discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL", key: { key_id: 3, public_key: TEST_PUBLIC_KEY } },
+  ]);
+  assert.equal(r.status, 200, r.text);
+  const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
+  const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
+  const code = relay.mock.identify(U_PLAIN);
+  const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
+  const token = new URL(back.headers.get("location") as string).searchParams.get("attestation") as string;
+  // Everyone who can view it is admitted by their claim, not left out of a channel nobody joins.
+  assert.deepEqual((await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild, { id: G1, manage: false, channels: ["01JPOLLISGENERAL"] });
+});
+
 test("a channel's visibility follows Discord's own order: everyone, roles, then the member", () => {
   const guild = {
     id: G1,

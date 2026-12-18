@@ -118,6 +118,9 @@ async fn admin(email: &str, phone: &str) -> Result<()> {
         channel_type: "voice".to_string(),
         creator_id: Some(me.clone()),
         category_id: None,
+        visibility: None,
+        member_ids: Vec::new(),
+        discord_move: false,
     };
     pollis_core::commands::mls::ds_post_json_for_test(&state, &body)
         .await

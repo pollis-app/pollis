@@ -499,11 +499,18 @@ pub async fn create_channel(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
-    // #2555: a secret channel's first members must each have a device that can show it.
+    // #2555: a secret channel's first members must each have a device that can show it. Asked
+    // only for a member of the group naming the group's own people: never an oracle.
     if parsed.visibility.as_deref() == Some("secret") {
-        let behind = crate::secret_channels::users_needing_update(&conn, &parsed.member_ids).await?;
-        if !behind.is_empty() {
-            return Ok(crate::secret_channels::needs_update_response(behind));
+        if let Ok(actor) = resolve_actor(authed.as_deref(), parsed.creator_id.as_deref()) {
+            if is_member(&conn, &parsed.group_id, &actor).await?
+                && crate::secret_channels::all_human_group_members(&conn, &parsed.group_id, &parsed.member_ids).await?
+            {
+                let behind = crate::secret_channels::users_needing_update(&conn, &parsed.member_ids).await?;
+                if !behind.is_empty() {
+                    return Ok(crate::secret_channels::needs_update_response(behind));
+                }
+            }
         }
     }
     match apply_create_channel(&conn, authed.as_deref(), &parsed).await? {
