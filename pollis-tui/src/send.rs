@@ -72,6 +72,9 @@ pub async fn create_channel(
         creator_id.to_string(),
         // The TUI lists channels flat, in the DS's display order (#2031).
         None,
+        // Public; the TUI makes no secret channels (#2555).
+        None,
+        None,
         state,
     )
     .await?;

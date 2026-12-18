@@ -34,6 +34,34 @@ pub struct Channel {
     /// The category it sits in (#2031); `None` = the uncategorised block.
     #[serde(default)]
     pub category_id: Option<String>,
+    /// `"public"` (every group member) or `"secret"` (#2555: only its own
+    /// members, each one added; its own MLS group). Fixed at creation.
+    #[serde(default = "pollis_api::directory::public_visibility")]
+    pub visibility: String,
+}
+
+/// A secret channel the caller is not in, as a group admin may know of it
+/// (#2555): under the `count` policy only its id, so it counts and can be
+/// deleted; under `details` its name and member count too.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HiddenSecretChannel {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub member_count: Option<u32>,
+}
+
+/// One member of a secret channel (#2555), with the profile fields a member
+/// list renders.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecretChannelMember {
+    pub user_id: String,
+    pub username: Option<String>,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub added_by: String,
+    pub added_at: String,
 }
 
 /// A group's channel category (#2031). Group-wide and admin-managed; lists
@@ -58,6 +86,10 @@ pub struct GroupWithChannels {
     /// In display order (#2031).
     #[serde(default)]
     pub categories: Vec<ChannelCategory>,
+    /// Admins only (#2555): the group's secret channels the caller is not in,
+    /// as each one's policy allows. Empty for everyone else.
+    #[serde(default)]
+    pub hidden_secret_channels: Vec<HiddenSecretChannel>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

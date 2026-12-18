@@ -490,18 +490,13 @@ pub(super) async fn deliver_queued(
     // Parsed once (#2160): text that names nobody needs no roster, and the same parse decides
     // the audience and the direct mentions.
     let mentions = Mentions::parse(&content);
-    let members: Vec<(String, String)> = if is_channel && mentions.names_anyone() {
-        crate::commands::ds_reads::group(state, &mls_group_id, &sender_id, false)
-            .await?
-            .members
-            .into_iter()
-            .filter(|m| m.user_id != sender_id)
-            // A member with no `users` row still counts for `@all`.
-            .map(|m| (m.user_id, m.username.unwrap_or_default()))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // The owning group rides on the mention pings: a secret channel's MLS group is not it (#2555).
+    let (owning_group, members): (String, Vec<(String, String)>) =
+        if is_channel && mentions.names_anyone() {
+            channel_roster(state, &mls_group_id, &conversation_id, &sender_id).await?
+        } else {
+            (mls_group_id.clone(), Vec::new())
+        };
     let audience = if is_channel {
         mention_audience(is_channel, &mentions, &members)
     } else {
@@ -621,14 +616,14 @@ pub(super) async fn deliver_queued(
                 if says_all {
                     let payload = serde_json::json!({
                         "type": "all_mention",
-                        "group_id": mls_group_id,
+                        "group_id": owning_group,
                         "channel_id": conversation_id,
                         "sender_id": sender_id,
                         "sender_username": sender_username,
                     });
                     let named = serde_json::json!({
                         "type": "user_mention",
-                        "group_id": mls_group_id,
+                        "group_id": owning_group,
                         "channel_id": conversation_id,
                         "sender_id": sender_id,
                         "sender_username": sender_username,
@@ -645,7 +640,7 @@ pub(super) async fn deliver_queued(
                 } else if let MentionAudience::Only(ref ids) = audience {
                     let payload = serde_json::json!({
                         "type": "user_mention",
-                        "group_id": mls_group_id,
+                        "group_id": owning_group,
                         "channel_id": conversation_id,
                         "sender_id": sender_id,
                         "sender_username": sender_username,
@@ -673,6 +668,34 @@ pub(super) async fn deliver_queued(
         thread_id,
         sent_at: now,
     })
+}
+
+/// Who a channel's mentions resolve against, `(user_id, username)`, the sender left out: the
+/// group's members for a public channel; for a secret channel (#2555, its own MLS group, so
+/// `mls_group_id == conversation_id`) only its own members, so `@everyone` and `@name` never
+/// reach, nor reveal the channel to, anyone outside it.
+async fn channel_roster(
+    state: &Arc<AppState>,
+    mls_group_id: &str,
+    conversation_id: &str,
+    sender_id: &str,
+) -> Result<(String, Vec<(String, String)>)> {
+    let secret_members = if mls_group_id == conversation_id {
+        crate::commands::groups::secret_channel_member_ids(state, conversation_id, sender_id).await?
+    } else {
+        None
+    };
+    // A channel id resolves to its owning group, whose roster carries the usernames.
+    let group = crate::commands::ds_reads::group(state, conversation_id, sender_id, false).await?;
+    let members = group
+        .members
+        .into_iter()
+        .filter(|m| m.user_id != sender_id)
+        .filter(|m| secret_members.as_ref().is_none_or(|ids| ids.contains(&m.user_id)))
+        // A member with no `users` row still counts for `@all`.
+        .map(|m| (m.user_id, m.username.unwrap_or_default()))
+        .collect();
+    Ok((group.group_id, members))
 }
 
 /// The DS push fields for a send: `(push_to, push_mentions)`. `push_to: Some([])` pushes every

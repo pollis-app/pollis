@@ -659,6 +659,8 @@ pub(crate) async fn configure_inner(
                     None,
                     user_id.clone(),
                     category_id,
+                    None,
+                    None,
                     state,
                 )
                 .await?;

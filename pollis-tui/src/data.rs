@@ -206,6 +206,7 @@ mod tests {
             description: None,
             slug: None,
             category_id: None,
+            visibility: "public".into(),
         };
         let groups = vec![GroupWithChannels {
             id: "g1".to_string(),
@@ -216,6 +217,7 @@ mod tests {
             current_user_role: "member".to_string(),
             channels: vec![channel("general"), channel("voice-chat"), channel("dev")],
             categories: Vec::new(),
+            hidden_secret_channels: Vec::new(),
         }];
         let tree = ConversationTree {
             groups,

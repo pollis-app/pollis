@@ -84,6 +84,9 @@ pub async fn leave_group(
 ) -> Result<()> {
     // Any member may leave, admins included; there is no ownership to transfer.
     authz::require_member(state, &group_id, &user_id).await?;
+    // Its secret channels (#2555), read while still a member: leaving the group
+    // leaves them too, so their local groups go with the group's.
+    let secret = super::secret_channels::mine_in_group(state, &group_id, &user_id).await;
 
     let body = pollis_api::groups::LeaveGroupBody {
         group_id: group_id.clone(),
@@ -95,6 +98,12 @@ pub async fn leave_group(
     match crate::commands::mls::leave_local_mls_group(state, &group_id).await {
         Ok(()) => {}
         Err(e) => crate::diag!("[mls] leave_group: forget local group {group_id}: {e}"),
+    }
+    // The DS took the leaver out of each secret channel and wakes their members.
+    for channel_id in &secret {
+        if let Err(e) = crate::commands::mls::leave_local_mls_group(state, channel_id).await {
+            crate::diag!("[mls] leave_group: forget secret channel group: {e}");
+        }
     }
 
     // `kind: "leave"` makes remaining members commit the removal the leaver cannot (#1081).

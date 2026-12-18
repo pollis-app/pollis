@@ -276,6 +276,7 @@ mod tests {
             channel_type: kind.into(),
             slug: None,
             category_id: None,
+            visibility: "public".into(),
         }
     }
 
@@ -295,6 +296,7 @@ mod tests {
                     channel("c-books", "g1", "books", "text"),
                 ],
                 role: "member".into(),
+                hidden_secret_channels: Vec::new(),
                 categories: Vec::new(),
             }],
             dms: vec![

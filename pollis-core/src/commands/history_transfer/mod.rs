@@ -346,6 +346,10 @@ pub(crate) async fn membership(state: &Arc<AppState>, user_id: &str) -> Result<H
     for dm in convs.dm_ids {
         out.insert(dm.clone(), (dm, true));
     }
+    // A secret channel (#2555) is its own MLS group, keyed by its id.
+    for channel in convs.secret_channel_ids {
+        out.insert(channel.clone(), (channel, false));
+    }
     Ok(out)
 }
 

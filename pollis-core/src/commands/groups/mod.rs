@@ -11,13 +11,19 @@ mod invite_token;
 mod invites;
 mod join_requests;
 mod membership;
+mod secret_channels;
 mod types;
 
 pub use types::{
     Channel, ChannelCategory, CreatedInviteLink, Group, GroupInvite, GroupMember, GroupPreview,
-    GroupWithChannels, InviteLinkSummary, InvitePreview, JoinRequest, PendingInvite,
-    RedeemedInvite,
+    GroupWithChannels, HiddenSecretChannel, InviteLinkSummary, InvitePreview, JoinRequest,
+    PendingInvite, RedeemedInvite, SecretChannelMember,
 };
+
+pub use secret_channels::{
+    add_secret_channel_members, leave_secret_channel, list_secret_channel_members,
+};
+pub(crate) use secret_channels::member_ids as secret_channel_member_ids;
 
 pub use groups::{
     create_group, delete_group, list_user_groups, list_user_groups_with_channels,

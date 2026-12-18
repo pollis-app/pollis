@@ -952,7 +952,13 @@ async fn finalize_enrollment(state: &Arc<AppState>, user_id: &str) -> Result<()>
 
     // Device-signed read (#987): works only because the cert was published above.
     let mine = crate::commands::ds_reads::conversations(state, user_id).await?;
-    let candidate_ids: Vec<String> = mine.group_ids.into_iter().chain(mine.dm_ids).collect();
+    // Secret channels (#2555) are MLS groups of their own, as DMs are.
+    let candidate_ids: Vec<String> = mine
+        .group_ids
+        .into_iter()
+        .chain(mine.dm_ids)
+        .chain(mine.secret_channel_ids)
+        .collect();
 
     for conv_id in candidate_ids {
         let already_joined = {

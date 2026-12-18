@@ -570,9 +570,11 @@ mod tests {
                     description: None,
                     slug: None,
                     category_id: None,
+                    visibility: "public".into(),
                 })
                 .collect(),
             categories: Vec::new(),
+            hidden_secret_channels: Vec::new(),
         }
     }
 

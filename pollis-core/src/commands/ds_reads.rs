@@ -233,6 +233,8 @@ pub(crate) async fn bootstrap(
 ) -> Result<dir::DirectoryBootstrapResponse> {
     let body = dir::DirectoryBootstrapBody {
         user_id: Some(user_id.to_string()),
+        // This client knows secret channels (#2555).
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -251,6 +253,7 @@ pub(crate) async fn group(
         role_only: false,
         want_emoji,
         want_invites: false,
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -267,6 +270,7 @@ pub(crate) async fn group_with_invites(
         role_only: false,
         want_emoji: false,
         want_invites: true,
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -284,6 +288,7 @@ pub(crate) async fn group_role(
         role_only: true,
         want_emoji: false,
         want_invites: false,
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -320,6 +325,19 @@ pub(crate) async fn blocked_among(
         block_check: candidates.to_vec(),
     };
     Ok(ds_post_json(state, &body).await?.blocked)
+}
+
+/// A secret channel's members (#2555); `authorized: false` for a non-member.
+pub(crate) async fn secret_channel_members(
+    state: &Arc<AppState>,
+    channel_id: &str,
+    user_id: &str,
+) -> Result<dir::SecretChannelMembersResponse> {
+    let body = dir::SecretChannelMembersBody {
+        channel_id: channel_id.to_string(),
+        user_id: Some(user_id.to_string()),
+    };
+    ds_post_json(state, &body).await
 }
 
 pub(crate) async fn conversations(
