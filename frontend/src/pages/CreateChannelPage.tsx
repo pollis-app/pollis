@@ -16,8 +16,8 @@ export const CreateChannelPage: React.FC = observer(() => {
   return (
     <PageShell title={t("createChannel.pageTitle")} scrollable>
       <CreateChannel
-        onSuccess={(channelId, channelType) => {
-          if (!channelId || channelType === "voice") {
+        onSuccess={(channelId) => {
+          if (!channelId) {
             finish({ to: "/groups/$groupId", params: { groupId } });
           } else {
             setSelectedChannelId(channelId);

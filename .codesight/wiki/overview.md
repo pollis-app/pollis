@@ -35,8 +35,8 @@ The `#[tauri::command]` shims in `src-tauri/src/commands/<module>.rs` are mechan
 Key routes:
 - `/` — Root (home)
 - `/groups/$groupId` — Group landing
-- `/groups/$groupId/channels/$channelId` — Text channel
-- `/groups/$groupId/voice/$channelId` — Voice channel
+- `/groups/$groupId/channels/$channelId` — A channel's messages (every channel, #2557)
+- `/groups/$groupId/voice/$channelId` — The channel's call stage (desktop; reached only by Start / Join, never by opening the channel)
 - `/groups/$groupId/members`, `/groups/$groupId/invite`, `/groups/$groupId/leave` — Group management
 - `/dms/$conversationId` — DM conversation
 - `/preferences`, `/settings`, `/security` — User settings

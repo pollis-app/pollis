@@ -74,13 +74,11 @@
   "plan": {
     "channelsTitle": "Каналы",
     "uncategorised": "Без категории",
-    "voice": "голосовой",
     "exists": "уже есть",
     "privateOnSource": "Приватный в {{source}}. Его увидят все участники группы.",
     "emptyCategory": "Пустая категория",
     "noteAnnouncement": "Канал объявлений, импортируется как текстовый канал",
     "noteForum": "Форум, импортируется как текстовый канал",
-    "noteStage": "Трибуна, импортируется как голосовой канал",
     "noteRenamed": "Прежнее название: {{from}}",
     "noteArchived": "В архиве в {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

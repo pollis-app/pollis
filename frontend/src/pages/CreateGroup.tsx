@@ -32,7 +32,6 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
   const { name, slug, onNameChange, onSlugChange, finalSlug: resolveFinalSlug } = useNameSlug();
   const [description, setDescription] = useState("");
   const [createTextChannel, setCreateTextChannel] = useState(false);
-  const [createVoiceChannel, setCreateVoiceChannel] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const moveFromDiscord = useBeginNewGroupMove();
@@ -80,7 +79,6 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
           description: description.trim() || null,
           ownerId: currentUser.id,
           createDefaultTextChannel: createTextChannel,
-          createDefaultVoiceChannel: createVoiceChannel,
         },
       );
       const groupData: Group = {
@@ -162,14 +160,6 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
         onChange={setCreateTextChannel}
         disabled={isLoading}
         description={t("createGroup.textChannelDescription")}
-      />
-
-      <Switch
-        label={t("createGroup.voiceChannelLabel")}
-        checked={createVoiceChannel}
-        onChange={setCreateVoiceChannel}
-        disabled={isLoading}
-        description={t("createGroup.voiceChannelDescription")}
       />
 
       {error && (

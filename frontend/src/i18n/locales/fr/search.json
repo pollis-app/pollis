@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Aller à un canal, un vocal, un MP, un utilisateur ou un paramètre...",
+    "placeholder": "Aller à un canal, un MP, un utilisateur ou un paramètre...",
     "hintNavigate": "naviguer",
     "hintSelect": "Entrée pour sélectionner",
     "hintClose": "Échap pour fermer",
     "permalinkMissing": "Vous n'avez pas ce message sur cet appareil.",
     "permalinkResolving": "Ouverture du message…",
     "noMatches": "Aucun résultat",
-    "emptyHint": "Aller à un canal, un canal vocal, un MP, un utilisateur ou une page de paramètres",
+    "emptyHint": "Aller à un canal, un MP, un utilisateur ou une page de paramètres",
     "live": "Direct",
     "liveTerminal": "[direct]",
     "searchMessagesFor": "Rechercher « {{query}} » dans les messages"

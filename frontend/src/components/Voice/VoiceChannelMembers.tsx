@@ -1,18 +1,12 @@
-// Members under a sidebar voice channel (Discord's channel roster): name plus speaking / muted / live glyphs.
+// Who is in a channel's call, under its sidebar row (Discord's channel roster): name plus speaking / muted / live glyphs.
 
 import React from "react";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import { MicOff, Monitor } from "lucide-react";
 
-import { appStore } from "../../stores/appStore";
-import { useVoiceParticipants } from "../../hooks/queries/useVoiceParticipants";
+import { useCallRoster } from "../../hooks/useCallRoster";
 import { Avatar } from "../ui/Avatar";
-import { isMuted, isSpeaking } from "../../voice/participantAudio";
-import { userIdFromVoiceIdentity } from "../../voice/identity";
-import { voiceChannelId } from "../../types/voice-state";
-import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
-import { aliasAvatar, aliasName } from "../../utils/groupAlias";
 
 interface VoiceChannelMembersProps {
   channelId: string;
@@ -22,55 +16,12 @@ interface VoiceChannelMembersProps {
   enabled: boolean;
 }
 
-interface MemberRow {
-  userId: string;
-  name: string;
-  avatarKey: string | null;
-  speaking: boolean;
-  muted: boolean;
-  sharing: boolean;
-}
-
 /** One row per user; the local session's live state wins over the fetched roster for the room we are in. */
 export const VoiceChannelMembers: React.FC<VoiceChannelMembersProps> = observer(({ channelId, groupId, enabled }) => {
   const { t } = useTranslation("voice");
-  const { voiceState, voiceParticipants } = appStore;
-  const inThisRoom = voiceChannelId(voiceState) === channelId && voiceState.kind !== "idle";
-  const { data: roster = [] } = useVoiceParticipants(enabled && !inThisRoom ? channelId : null);
-  const aliases = useGroupAliases(groupId);
+  const rows = useCallRoster(channelId, groupId, enabled);
 
-  const rows = new Map<string, MemberRow>();
-  if (inThisRoom) {
-    for (const p of voiceParticipants) {
-      const userId = userIdFromVoiceIdentity(p.identity);
-      const prev = rows.get(userId);
-      const row: MemberRow = {
-        userId,
-        name: aliasName(aliases, userId, p.name),
-        avatarKey: aliasAvatar(aliases, userId, p.avatarKey) ?? null,
-        speaking: (prev?.speaking ?? false) || isSpeaking(p.audio),
-        muted: prev ? prev.muted && isMuted(p.audio) : isMuted(p.audio),
-        sharing: (prev?.sharing ?? false) || p.video.kind === "screenshare",
-      };
-      rows.set(userId, row);
-    }
-  } else {
-    for (const p of roster) {
-      const userId = userIdFromVoiceIdentity(p.identity);
-      if (!rows.has(userId)) {
-        rows.set(userId, {
-          userId,
-          name: aliasName(aliases, userId, p.name),
-          avatarKey: aliasAvatar(aliases, userId, p.avatar_url) ?? null,
-          speaking: false,
-          muted: false,
-          sharing: false,
-        });
-      }
-    }
-  }
-
-  if (rows.size === 0) {
+  if (rows.length === 0) {
     return null;
   }
 
@@ -80,7 +31,7 @@ export const VoiceChannelMembers: React.FC<VoiceChannelMembersProps> = observer(
       data-testid={`sidebar-voice-members-${channelId}`}
       aria-label={t("sidebar.membersLabel")}
     >
-      {Array.from(rows.values()).map((m) => (
+      {rows.map((m) => (
         <li
           key={m.userId}
           data-testid={`sidebar-voice-member-${channelId}-${m.userId}`}

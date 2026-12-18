@@ -27,6 +27,20 @@ function appEnvFor(devEnv, turso, deliveryUrl, dataDir) {
   };
 }
 
+
+// One channel kind (#2557): opening a channel shows its messages; the call is joined on purpose,
+// from the channel's call bar while one runs, else its header's "Start a call" (or the stage's
+// Join, after a leave).
+async function startOrJoinCall(browser) {
+  for (const id of ["channel-call-join", "voice-join-cta", "channel-start-call"]) {
+    if (await h.presentSelector(browser, `[data-testid="${id}"]`)) {
+      await h.clickTestId(browser, id);
+      return;
+    }
+  }
+  throw new Error("no way to start or join the channel's call is on screen");
+}
+
 async function signUp(browser, email, tag) {
   console.log(`[no-mic] ${tag}: signing up ${email}`);
   await h.waitTestId(browser, "auth-screen", 30000);
@@ -94,14 +108,13 @@ async function createGroup(browser, groupName) {
   await h.waitTestId(browser, "menu-item-create-channel", 30000);
 }
 
-// Create a VOICE channel; it returns to the group page.
+// Create the channel the call runs in (#2557: every channel can host one); it opens on its messages.
 async function createVoiceChannel(browser, channelName) {
   await h.clickTestId(browser, "menu-item-create-channel");
   await h.waitTestId(browser, "create-channel-page", 20000);
   await h.setSelectorValue(browser, "#create-channel-name", channelName);
-  await h.clickSelector(browser, "#create-channel-type");
   await h.clickTestId(browser, "create-channel-submit-button");
-  await h.waitTestId(browser, "menu-item-create-channel", 30000);
+  await h.waitTestId(browser, "message-input", 30000);
 }
 
 async function openVoiceChannel(browser, groupName, channelName, groupTimeoutMs) {
@@ -114,7 +127,7 @@ async function openVoiceChannel(browser, groupName, channelName, groupTimeoutMs)
       await clickByPrefixText(browser, "group-option-", groupName);
       await h.waitSelector(browser, '[data-testid^="channel-option-"]', 20000, "a channel row");
       await clickByPrefixText(browser, "channel-option-", channelName);
-      await h.waitTestId(browser, "voice-join-cta", 20000);
+      await h.waitTestId(browser, "message-input", 20000);
       return;
     }
     console.log(`[no-mic] group "${groupName}" not visible yet, waiting…`);
@@ -168,7 +181,7 @@ async function main() {
 
     console.log("[no-mic] A: opening + joining the voice channel (mic disabled)");
     await openVoiceChannel(A.browser, groupName, channelName, GROUP_VISIBLE_TIMEOUT_MS);
-    await h.clickTestId(A.browser, "voice-join-cta");
+    await startOrJoinCall(A.browser);
 
     // ASSERT 1: the join succeeds despite no mic — the joined stage mounts.
     await h.waitTestId(A.browser, "voice-channel-view", JOIN_TIMEOUT_MS);

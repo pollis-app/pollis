@@ -21,11 +21,11 @@
     "turnOnCamera": "カメラをオン",
     "turnOffCamera": "カメラをオフ",
     "cancelCameraPicker": "カメラの選択をキャンセル",
-    "leaveChannel": "ボイスチャンネルから退出"
+    "leaveChannel": "通話から退出"
   },
   "bar": {
     "returnToCall": "通話に戻る",
-    "goToChannel": "ボイスチャンネル{{name}}へ移動",
+    "goToChannel": "{{name}}の通話へ移動",
     "participants_other": "参加者{{count}}人",
     "settings": "ボイスの設定",
     "reconnecting": "再接続中…",
@@ -33,11 +33,10 @@
     "sharingMany_other": "{{count}}人が画面を共有しています"
   },
   "stage": {
-    "emptyRoster": "このチャンネルには誰もいません",
-    "joinVoice": "ボイスに参加",
+    "emptyRoster": "通話には誰もいません",
+    "joinVoice": "通話に参加",
     "join": "参加",
     "leave": "退出",
-    "leaveTitle": "チャンネルから退出",
     "hangUp": "通話を終了",
     "noActiveStream": "配信中のストリームはありません",
     "connecting": "接続中…",
@@ -104,7 +103,7 @@
     "closeTitle": "ストリームを閉じる（Esc）"
   },
   "sidebar": {
-    "membersLabel": "このボイスチャンネルにいるメンバー",
+    "membersLabel": "通話中のメンバー",
     "memberMuted": "ミュート中",
     "memberLive": "画面を共有中"
   },
@@ -114,14 +113,6 @@
     "pushToTalk": "プッシュトゥトーク",
     "voiceActivityHint": "ミュートしていない間は常にマイクがオンになります。ヘッドホンを使い、静かな部屋で使うのがおすすめです。",
     "pushToTalkHint": "<combo>{{combo}}</combo>を長押ししている間だけマイクがオンになり、離した瞬間、またはウインドウのフォーカスが外れた時点で再びオフになります。割り当ては「キー割り当て」で変更できます。"
-  },
-  "channel": {
-    "renameLabel": "チャンネル名を変更",
-    "deleteLabel": "チャンネルを削除",
-    "deleteHeading": "チャンネルを削除",
-    "deleteCancelLabel": "削除をキャンセル",
-    "deleteWarning": "このボイスチャンネルと通話中の状態はすべて完全に削除されます。この操作は取り消せません。",
-    "deleting": "削除中…"
   },
   "call": {
     "defaultTitle": "通話",
@@ -196,8 +187,6 @@
     "cameraResolution": "カメラの解像度",
     "cameraResolutionHint": "カメラ映像を送信する際の最大サイズを指定します。「ソース」はカメラが撮影したとおりに送信します。低い設定にすると、遅いマシンやネットワークでCPUと帯域幅を節約できます。変更はすぐに適用され、オンになっているカメラにも反映されます。",
     "behaviorHeading": "動作",
-    "autoJoinVoice": "ボイスに自動参加",
-    "autoJoinVoiceDescription": "ボイスチャンネルを開いたときに自動でボイスに参加します。オフにすると、参加する前にチャンネルにいる人を確認できます。",
     "screenShareAudio": "デフォルトで音声を共有",
     "screenShareAudioDescription": "画面を共有するときにコンピュータの音声を含めます。通話自体の音声は含まれません。Linuxでは、ソースの選択をシステムのダイアログが行うため、ここでのみオンにできます。"
   },
@@ -240,5 +229,11 @@
     "decline": "拒否",
     "acceptAria": "@{{username}}さんからの通話に応答",
     "declineAria": "@{{username}}さんからの通話を拒否"
+  },
+  "channelCall": {
+    "start": "通話を開始",
+    "joinIn": "{{name}}の通話に参加",
+    "messages": "メッセージ",
+    "label": "このチャンネルの通話"
   }
 }

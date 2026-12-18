@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "ਚੈਨਲ",
     "uncategorised": "ਕਿਸੇ ਸ਼੍ਰੇਣੀ ਵਿੱਚ ਨਹੀਂ",
-    "voice": "ਵੌਇਸ",
     "exists": "ਪਹਿਲਾਂ ਤੋਂ ਮੌਜੂਦ",
     "privateOnSource": "{{source}} 'ਤੇ ਨਿੱਜੀ। ਗਰੁੱਪ ਦਾ ਹਰ ਮੈਂਬਰ ਇਸਨੂੰ ਦੇਖੇਗਾ।",
     "emptyCategory": "ਖਾਲੀ ਸ਼੍ਰੇਣੀ",
     "noteAnnouncement": "ਐਲਾਨ ਚੈਨਲ, ਟੈਕਸਟ ਚੈਨਲ ਵਜੋਂ ਇੰਪੋਰਟ ਕੀਤਾ",
     "noteForum": "ਫੋਰਮ, ਟੈਕਸਟ ਚੈਨਲ ਵਜੋਂ ਇੰਪੋਰਟ ਕੀਤਾ",
-    "noteStage": "ਸਟੇਜ, ਵੌਇਸ ਚੈਨਲ ਵਜੋਂ ਇੰਪੋਰਟ ਕੀਤਾ",
     "noteRenamed": "{{from}} ਤੋਂ ਨਾਮ ਬਦਲਿਆ",
     "noteArchived": "{{source}} 'ਤੇ ਆਰਕਾਈਵ ਕੀਤਾ",
     "overwriteRole": "{{target}}: {{rules}}",

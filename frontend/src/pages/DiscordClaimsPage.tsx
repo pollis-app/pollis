@@ -68,7 +68,7 @@ export const DiscordClaimsPage: React.FC = observer(() => {
   // The claim is posted through a channel of the group: the one it was started from, else the
   // first text channel.
   const channelId =
-    search.channel ?? group.channels.find((c) => c.channel_type !== "voice")?.id ?? null;
+    search.channel ?? group.channels[0]?.id ?? null;
 
   const nameOf = (userId: string) => {
     const m = members.find((x) => x.user_id === userId);

@@ -297,7 +297,6 @@ export function useCreateChannel() {
         slug: '',
         name: rawChannel.name,
         description: rawChannel.description || '',
-        channel_type: 'text',
         created_by: currentUser?.id || '',
         created_at: 0,
         updated_at: 0,

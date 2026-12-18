@@ -21,11 +21,11 @@
     "turnOnCamera": "Ligar câmara",
     "turnOffCamera": "Desligar câmara",
     "cancelCameraPicker": "Cancelar seleção da câmara",
-    "leaveChannel": "Sair do canal de voz"
+    "leaveChannel": "Sair da chamada"
   },
   "bar": {
     "returnToCall": "Voltar à chamada",
-    "goToChannel": "Ir para o canal de voz {{name}}",
+    "goToChannel": "Ir para a chamada em {{name}}",
     "participants_one": "{{count}} participante",
     "participants_other": "{{count}} participantes",
     "settings": "Definições de voz",
@@ -35,11 +35,10 @@
     "sharingMany_other": "{{count}} pessoas estão a partilhar o ecrã"
   },
   "stage": {
-    "emptyRoster": "Ninguém neste canal",
-    "joinVoice": "Entrar na voz",
+    "emptyRoster": "Ninguém na chamada",
+    "joinVoice": "Entrar na chamada",
     "join": "Entrar",
     "leave": "Sair",
-    "leaveTitle": "Sair do canal",
     "hangUp": "Desligar",
     "noActiveStream": "nenhuma transmissão ativa",
     "connecting": "A ligar…",
@@ -106,7 +105,7 @@
     "closeTitle": "Fechar transmissão (Esc)"
   },
   "sidebar": {
-    "membersLabel": "Neste canal de voz",
+    "membersLabel": "Na chamada",
     "memberMuted": "Som desativado",
     "memberLive": "A partilhar o ecrã"
   },
@@ -116,14 +115,6 @@
     "pushToTalk": "Premir para falar",
     "voiceActivityHint": "O microfone está aberto sempre que não estiver desativado. Funciona melhor com auscultadores e num local silencioso.",
     "pushToTalkHint": "O microfone está desligado até manter <combo>{{combo}}</combo> premido e volta a fechar assim que largar — ou se a janela perder o foco. Altere a tecla em Atalhos de teclado."
-  },
-  "channel": {
-    "renameLabel": "Mudar o nome do canal",
-    "deleteLabel": "Eliminar canal",
-    "deleteHeading": "eliminar canal",
-    "deleteCancelLabel": "Cancelar eliminação",
-    "deleteWarning": "Este canal de voz e qualquer estado de chamada serão eliminados permanentemente. Esta ação não pode ser anulada.",
-    "deleting": "A eliminar…"
   },
   "call": {
     "defaultTitle": "Chamada",
@@ -198,8 +189,6 @@
     "cameraResolution": "Resolução da câmara",
     "cameraResolutionHint": "Limita o tamanho com que a câmara é enviada. Original envia o que a câmara capta; uma definição mais baixa poupa CPU e largura de banda numa máquina ou rede lenta. Uma alteração aplica-se de imediato, incluindo a uma câmara já ligada.",
     "behaviorHeading": "Comportamento",
-    "autoJoinVoice": "Entrar automaticamente na voz",
-    "autoJoinVoiceDescription": "Entra automaticamente na voz ao abrir um canal de voz. Desative para ver quem está no canal antes de entrar.",
     "screenShareAudio": "Partilhar som por predefinição",
     "screenShareAudioDescription": "Inclui o áudio do computador quando partilha um ecrã. A própria chamada nunca é incluída. No Linux, este é o único sítio para o ativar, porque a caixa de diálogo do sistema trata da seleção da origem."
   },
@@ -242,5 +231,11 @@
     "decline": "Recusar",
     "acceptAria": "Aceitar chamada de @{{username}}",
     "declineAria": "Recusar chamada de @{{username}}"
+  },
+  "channelCall": {
+    "start": "Iniciar uma chamada",
+    "joinIn": "Entrar na chamada em {{name}}",
+    "messages": "Mensagens",
+    "label": "Chamada neste canal"
   }
 }

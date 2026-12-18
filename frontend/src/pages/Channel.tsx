@@ -12,6 +12,8 @@ import { ExportArchiveButton } from "../components/Security/ExportArchiveButton"
 import { IconButton } from "../components/ui/IconButton";
 import { ConversationHeader } from "../components/Layout/ConversationHeader";
 import { MoveJoinPrompt } from "../components/Move/MoveJoinPrompt";
+import { ChannelCallBar } from "../components/Voice/ChannelCallBar";
+import { StartChannelCallButton } from "../components/Voice/StartChannelCallButton";
 
 export const ChannelPage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
@@ -53,6 +55,8 @@ export const ChannelPage: React.FC = observer(() => {
   return (
     <div className="flex flex-col h-full">
       <ConversationHeader title={title}>
+        {/* Any channel can host a call (#2557); starting one is a deliberate click. */}
+        <StartChannelCallButton groupId={groupId} channelId={channelId} channelName={title} />
         <ExportArchiveButton
           key={channelId}
           conversationId={channelId}
@@ -108,6 +112,8 @@ export const ChannelPage: React.FC = observer(() => {
           </>
         )}
       </ConversationHeader>
+      {/* The channel's call, while one runs: who is in it, and Join or Return / Leave. */}
+      <ChannelCallBar groupId={groupId} channelId={channelId} channelName={title} />
       {/* A group that moved from Discord (#1180): claim your old messages. */}
       <MoveJoinPrompt key={groupId} groupId={groupId} channelId={channelId} />
       <div className="flex-1 overflow-hidden flex flex-col min-h-0">

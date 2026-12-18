@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Je zuwa tasha, murya, DM, mai amfani, ko saituna...",
+    "placeholder": "Je zuwa tasha, DM, mai amfani, ko saituna...",
     "hintNavigate": "kewaya",
     "hintSelect": "Enter don zaɓa",
     "hintClose": "Esc don rufewa",
     "permalinkMissing": "Babu wannan saƙo a wannan na'ura.",
     "permalinkResolving": "Ana buɗe saƙo…",
     "noMatches": "Ba a sami abin da ya dace ba",
-    "emptyHint": "Je zuwa tasha, tashar murya, DM, mai amfani, ko shafin saituna",
+    "emptyHint": "Je zuwa tasha, DM, mai amfani, ko shafin saituna",
     "live": "Kai tsaye",
     "liveTerminal": "[kai tsaye]",
     "searchMessagesFor": "Bincika saƙonni don \"{{query}}\""

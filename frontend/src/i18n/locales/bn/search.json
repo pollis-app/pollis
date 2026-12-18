@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "চ্যানেল, ভয়েস, DM, ব্যবহারকারী বা সেটিংসে যান...",
+    "placeholder": "চ্যানেল, DM, ব্যবহারকারী বা সেটিংসে যান...",
     "hintNavigate": "নেভিগেট করুন",
     "hintSelect": "বেছে নিতে Enter",
     "hintClose": "বন্ধ করতে Esc",
     "permalinkMissing": "এই ডিভাইসে এই মেসেজটি নেই।",
     "permalinkResolving": "মেসেজ খোলা হচ্ছে…",
     "noMatches": "কিছু মেলেনি",
-    "emptyHint": "চ্যানেল, ভয়েস চ্যানেল, DM, ব্যবহারকারী বা সেটিংস পেজে যান",
+    "emptyHint": "চ্যানেল, DM, ব্যবহারকারী বা সেটিংস পেজে যান",
     "live": "লাইভ",
     "liveTerminal": "[লাইভ]",
     "searchMessagesFor": "মেসেজে \"{{query}}\" সার্চ করুন"

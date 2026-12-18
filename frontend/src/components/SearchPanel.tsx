@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
-import { Hash, Search, ArrowUp, ArrowDown, Volume2, Settings as SettingsIcon, Link as LinkIcon } from "lucide-react";
+import { Hash, Search, ArrowUp, ArrowDown, Settings as SettingsIcon, Link as LinkIcon } from "lucide-react";
 import { PresenceAvatar } from "./ui/PresenceAvatar";
 import { useUserGroupsWithChannels, useAllGroupMembers, type GroupMemberWithGroup } from "../hooks/queries/useGroups";
 import { useDMConversations } from "../hooks/queries/useMessages";
 import { observer } from "mobx-react-lite";
 import { appStore } from "../stores/appStore";
 import type { GroupWithChannels } from "../services/api";
-import { warmVoiceChannel } from "../utils/voiceWarmup";
 import { parseMessagePermalink } from "../utils/urlRouting";
 import { useMessagePermalink } from "../hooks/useMessagePermalink";
 import { useGlobalShortcut, useShortcutLabel } from "../keyboard";
@@ -21,14 +20,6 @@ import { scrollBehavior } from "../utils/motion";
 type SearchResultItem =
   | {
       type: "channel";
-      id: string;
-      name: string;
-      breadcrumb: string;
-      groupId: string;
-      channelId: string;
-    }
-  | {
-      type: "voice";
       id: string;
       name: string;
       breadcrumb: string;
@@ -67,11 +58,8 @@ interface SearchPanelProps {
   onClose: () => void;
 }
 
-/** Text channels (`kind` "channel") or voice channels (`kind` "voice") across the user's groups. */
-function buildChannelResults(
-  groups: GroupWithChannels[] | undefined,
-  kind: "channel" | "voice",
-): SearchResultItem[] {
+/** Every channel across the user's groups: one channel kind (#2557). */
+function buildChannelResults(groups: GroupWithChannels[] | undefined): SearchResultItem[] {
   if (!groups) {
     return [];
   }
@@ -79,15 +67,12 @@ function buildChannelResults(
   for (const group of groups) {
     const groupSlug = group.slug || group.name.toLowerCase().replace(/\s+/g, "-");
     for (const channel of group.channels) {
-      if ((channel.channel_type === "voice") !== (kind === "voice")) {
-        continue;
-      }
       const channelSlug = channel.slug || channel.name.toLowerCase().replace(/\s+/g, "-");
       results.push({
-        type: kind,
-        id: `${kind}-${channel.id}`,
+        type: "channel",
+        id: `channel-${channel.id}`,
         name: channel.name,
-        breadcrumb: kind === "voice" ? `/g/${groupSlug}/voice/${channelSlug}` : `/g/${groupSlug}/${channelSlug}`,
+        breadcrumb: `/g/${groupSlug}/${channelSlug}`,
         groupId: group.id,
         channelId: channel.id,
       });
@@ -252,13 +237,13 @@ export const SearchPanel: React.FC<SearchPanelProps> = observer(({ isOpen, onClo
   );
 
   const allItems = useMemo(() => {
-    const channels = buildChannelResults(groupsWithChannels, "channel");
-    const voiceChannels = buildChannelResults(groupsWithChannels, "voice");
+    const channels = buildChannelResults(groupsWithChannels);
     const people = buildPersonResults(allGroupMembers, dmConversations, currentUserId);
-    const combined: SearchResultItem[] = [...channels, ...voiceChannels, ...people, ...pageResults];
+    const combined: SearchResultItem[] = [...channels, ...people, ...pageResults];
+    // The channel whose call this device is in comes first.
     if (activeVoiceChannelId) {
       const activeIdx = combined.findIndex(
-        (i) => i.type === "voice" && i.channelId === activeVoiceChannelId
+        (i) => i.type === "channel" && i.channelId === activeVoiceChannelId
       );
       if (activeIdx > 0) {
         const [active] = combined.splice(activeIdx, 1);
@@ -333,25 +318,12 @@ export const SearchPanel: React.FC<SearchPanelProps> = observer(({ isOpen, onClo
     });
   }, [selectedIndex]);
 
-  // Warm LiveKit for a highlighted voice channel (#176).
-  useEffect(() => {
-    const item = filteredItems[selectedIndex];
-    if (item && item.type === "voice") {
-      warmVoiceChannel(item.channelId);
-    }
-  }, [selectedIndex, filteredItems]);
-
   const handleSelect = useCallback(
     (item: SearchResultItem) => {
       onClose();
       if (item.type === "channel") {
         navigate({
           to: "/groups/$groupId/channels/$channelId",
-          params: { groupId: item.groupId, channelId: item.channelId },
-        });
-      } else if (item.type === "voice") {
-        navigate({
-          to: "/groups/$groupId/voice/$channelId",
           params: { groupId: item.groupId, channelId: item.channelId },
         });
       } else if (item.type === "messages") {
@@ -578,8 +550,8 @@ export const SearchPanel: React.FC<SearchPanelProps> = observer(({ isOpen, onClo
                   style={{
                     borderInlineStart: `3px solid ${isSelected ? "var(--c-accent)" : "transparent"}`,
                   }}
-                  // Pointer-down (#1529), except voice (auto-join is visible).
-                  {...press<HTMLDivElement>(() => handleSelect(item), item.type === "voice" ? "click" : "press")}
+                  // Pointer-down (#1529): every result only navigates.
+                  {...press<HTMLDivElement>(() => handleSelect(item), "press")}
                   onMouseEnter={() => setSelectedIndex(index)}
                 >
                   <div
@@ -589,8 +561,6 @@ export const SearchPanel: React.FC<SearchPanelProps> = observer(({ isOpen, onClo
                       <Search size={14} />
                     ) : item.type === "channel" ? (
                       <Hash size={14} />
-                    ) : item.type === "voice" ? (
-                      <Volume2 size={14} />
                     ) : item.type === "person" ? (
                       <PresenceAvatar
                         userId={item.userId}
@@ -608,7 +578,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = observer(({ isOpen, onClo
                       className={`font-sans text-body truncate flex items-center gap-2 ${isSelected ? "text-accent" : "text-fg"}`}
                     >
                       <span>{item.name}</span>
-                      {item.type === "voice" && item.channelId === activeVoiceChannelId && (
+                      {item.type === "channel" && item.channelId === activeVoiceChannelId && (
                         <span className="font-mono text-secondary text-accent">{t(isTerminal ? "panel.liveTerminal" : "panel.live")}</span>
                       )}
                     </div>

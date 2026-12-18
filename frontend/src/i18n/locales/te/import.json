@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "ఛానెల్‌లు",
     "uncategorised": "ఏ వర్గంలోనూ లేదు",
-    "voice": "వాయిస్",
     "exists": "ఇప్పటికే ఉంది",
     "privateOnSource": "{{source}}లో ప్రైవేట్. గ్రూప్‌లోని ప్రతి సభ్యుడూ దీన్ని చూస్తారు.",
     "emptyCategory": "ఖాళీ వర్గం",
     "noteAnnouncement": "ప్రకటనల ఛానెల్, టెక్స్ట్ ఛానెల్‌గా దిగుమతి అవుతుంది",
     "noteForum": "ఫోరమ్, టెక్స్ట్ ఛానెల్‌గా దిగుమతి అవుతుంది",
-    "noteStage": "స్టేజ్, వాయిస్ ఛానెల్‌గా దిగుమతి అవుతుంది",
     "noteRenamed": "{{from}} నుండి పేరు మార్చబడింది",
     "noteArchived": "{{source}}లో ఆర్కైవ్ చేయబడింది",
     "overwriteRole": "{{target}}: {{rules}}",

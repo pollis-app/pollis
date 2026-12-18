@@ -355,6 +355,23 @@ only when the caret is at the end of the line — and Modern gets the
 Slack-style list above the composer (arrows / Enter / Tab / Esc). Neither is a
 modal, a portal, or a fixed overlay.
 
+## Channel calls never notify (#2557)
+
+Every group channel holds text and, on desktop, can host a call (one channel kind). The rules:
+
+- **Starting or joining a call notifies nobody.** Joining is `voiceSession.setIntent` on the
+  channel id (`frontend/src/voice/channelCall.ts`); nothing is posted, pushed or written to
+  the history: there is no "started a call" line. The group room's `voice_joined` /
+  `voice_left` only refresh rosters and cue the join/leave sound for those already in that call.
+- **Messages during a call** notify as usual for people not in it, and not for people in it.
+  Desktop: `channel_message`, `all_mention` and `user_mention` carry `quietInCall`, and
+  `notify()` drops them when `payload.roomId` is the channel whose call this device is in
+  (`quietForCall` in `utils/notificationRules.ts`). Push: the DS asks LiveKit who is in the
+  channel's call (`broker::call_members_for_push`, voice participants only, under a 2 s
+  timeout; slow or failing LiveKit means nobody is skipped) and leaves them out of the fan-out
+  (`PushAudience::in_call`), named in the message or not. A DM's calls are rooms of their own,
+  so a DM message is never skipped this way.
+
 ## Messages from another platform never notify (#2429)
 
 A message that carries an origin (imported history from Slack, Telegram or Matrix, or a Discord

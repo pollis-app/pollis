@@ -3,7 +3,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Volume2, VolumeX, Mic, MicOff, Monitor, MonitorOff, Video, VideoOff, LogOut, Phone, PhoneOff, SlidersHorizontal, LayoutGrid, Focus, Ratio } from "lucide-react";
+import { ArrowLeft, Hash, Volume2, VolumeX, Mic, MicOff, Monitor, MonitorOff, Video, VideoOff, LogOut, Phone, PhoneOff, SlidersHorizontal, LayoutGrid, Focus, Ratio } from "lucide-react";
 
 import { appStore } from "../../../stores/appStore";
 import type { VoiceParticipant } from "../../../types";
@@ -334,7 +334,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = observer(
         variant="danger"
         size="sm"
         data-testid={callMode ? "call-hang-up" : "voice-tray-leave"}
-        title={callMode ? t("stage.hangUp") : t("stage.leaveTitle")}
+        title={callMode ? t("stage.hangUp") : t("controls.leaveChannel")}
         aria-label={callMode ? t("stage.hangUp") : t("controls.leaveChannel")}
         onClick={onLeave}
       >
@@ -363,7 +363,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = observer(
               <ArrowLeft size={12} className="rtl-mirror" />
             </IconButton>
             <span style={{ flex: 1 }} className="flex items-center gap-1.5 text-accent">
-              {callMode ? <Phone size={12} /> : <Volume2 size={12} />}
+              {callMode ? <Phone size={12} /> : <Hash size={12} />}
               {channelName}
             </span>
             {headerActions && <div className="flex items-center gap-2">{headerActions}</div>}

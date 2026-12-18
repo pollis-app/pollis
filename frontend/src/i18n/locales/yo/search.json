@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Lọ sí ìkànnì, ohùn, ìfiránṣẹ́ àdáni, olùmúlò, tàbí ètò...",
+    "placeholder": "Lọ sí ìkànnì, ìfiránṣẹ́ àdáni, olùmúlò, tàbí ètò...",
     "hintNavigate": "rìn kiri",
     "hintSelect": "Enter láti yàn",
     "hintClose": "Esc láti pa á dé",
     "permalinkMissing": "O kò ní ìfiránṣẹ́ yìí lórí ẹ̀rọ yìí.",
     "permalinkResolving": "Ó ń ṣí ìfiránṣẹ́…",
     "noMatches": "A kò rí nǹkan tó bá a mu",
-    "emptyHint": "Lọ sí ìkànnì, ìkànnì ohùn, ìfiránṣẹ́ àdáni, olùmúlò, tàbí ojú ìwé ètò",
+    "emptyHint": "Lọ sí ìkànnì, ìfiránṣẹ́ àdáni, olùmúlò, tàbí ojú ìwé ètò",
     "live": "Láàyè",
     "liveTerminal": "[láàyè]",
     "searchMessagesFor": "Wá \"{{query}}\" nínú àwọn ìfiránṣẹ́"

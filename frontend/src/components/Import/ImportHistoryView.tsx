@@ -36,7 +36,7 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
   const sourceName = t(`sourceName.${source}`);
   // A channel's own messages and its threads' (a source that exports threads as their own channels).
   const history = (c: ChannelPlan): HistorySummary => withThreads(c);
-  const channels = plan.channels.filter((c) => c.kind === "text" && history(c).messages > 0);
+  const channels = plan.channels.filter((c) => history(c).messages > 0);
   const [phase, setPhase] = useState<Phase>("idle");
   const [batches, setBatches] = useState<Record<string, HistoryBatch>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});

@@ -159,8 +159,8 @@ their sections.
 |---|---|---|
 | Guild | group | name fitted to `pollis_api::profile::is_valid_display_name`; icon re-encoded like a profile picture into `group-icons/<group>/<sha>` (new group only) |
 | Category | channel category (#2031) | in Discord's order (position, then creation); every category, empty ones too with a snapshot; names fitted like group names, duplicates suffixed ` (2)` |
-| Text, announcement, forum, media | text channel | announcement and forum noted; topic → description |
-| Voice, stage | voice channel | stage noted |
+| Text, announcement, forum, media | channel | announcement and forum noted; topic → description |
+| Voice, stage | channel | one channel kind (#2557): an ordinary channel with the same name and place; the text posted in its chat imports like any channel's |
 | Channel order | kept | uncategorised block first, then each category's; text-like before voice-like (as Discord draws a category), each by position, then creation. Without a snapshot, creation order |
 | Thread | not imported | history only; counted under its parent |
 | DM / group DM | not imported | reported |

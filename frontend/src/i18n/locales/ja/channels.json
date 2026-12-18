@@ -22,7 +22,6 @@
     "joinRequests": "参加リクエスト",
     "bots": "ボット",
     "leave": "グループを退出",
-    "joinVoiceChat": "ボイスチャットに参加",
     "inCall_other": "{{count}}人が通話中"
   },
   "channel": {
@@ -43,8 +42,6 @@
     "slugPlaceholder": "general",
     "descriptionLabel": "説明",
     "descriptionPlaceholder": "説明（任意）…",
-    "voiceLabel": "ボイスチャンネル",
-    "voiceDescription": "ボイスチャンネルでは、テキストメッセージの代わりに音声・ビデオ通話ができます。",
     "submit": "チャンネルを作成",
     "submitting": "作成中…",
     "selectGroupFirst": "先にグループを選択してください",
@@ -76,8 +73,6 @@
     "descriptionPlaceholder": "説明（任意）…",
     "textChannelLabel": "デフォルトのテキストチャンネルを作成",
     "textChannelDescription": "新しいグループに#Generalテキストチャンネルを追加します。チャンネルはあとからいつでも追加できます。",
-    "voiceChannelLabel": "デフォルトのボイスチャンネルを作成",
-    "voiceChannelDescription": "新しいグループにVoice Chatチャンネルを追加します。チャンネルはあとからいつでも追加できます。",
     "submit": "グループを作成",
     "submitting": "作成中…",
     "slugInvalid": "スラッグには英字または数字を1文字以上含める必要があります",

@@ -39,7 +39,7 @@ async function boot(page: Page, skin: Skin, fontSize: string) {
   await page.goto("/");
   await expect(page.getByTestId("app-ready")).toBeAttached();
   await page.getByTestId("sidebar").getByRole("button", { name: VOICE_CHANNEL_NAME }).click();
-  await page.getByTestId("voice-join-cta").click();
+  await page.getByTestId("channel-start-call").click();
   await expect(page.getByTestId("voice-tray-mute")).toBeEnabled();
   await expect(page.getByTestId("right-panel-close")).toBeVisible();
 }

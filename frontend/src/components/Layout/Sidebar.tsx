@@ -75,14 +75,12 @@ export const Sidebar: React.FC<SidebarProps> = observer(({ isOpen, onToggle }) =
   const verificationByPeer = usePeerVerificationMap();
   const unreadCounts = appStore.unreadCounts;
 
-  const voiceChannelIds = useMemo(
-    () =>
-      groupsWithChannels.flatMap((g) =>
-        g.channels.filter((ch) => ch.channel_type === "voice").map((ch) => ch.id)
-      ),
+  // Every channel can host a call (#2557): the sidebar shows who is in each one.
+  const channelIds = useMemo(
+    () => groupsWithChannels.flatMap((g) => g.channels.map((ch) => ch.id)),
     [groupsWithChannels]
   );
-  const { data: voiceCounts = {} } = useVoiceRoomCounts(voiceChannelIds);
+  const { data: voiceCounts = {} } = useVoiceRoomCounts(channelIds);
 
   const [collapsedGroups, toggleGroup] = usePersistentIdSet(COLLAPSED_GROUPS_KEY);
   const [collapsedCategories, toggleCategory] = usePersistentIdSet(COLLAPSED_CATEGORIES_KEY);

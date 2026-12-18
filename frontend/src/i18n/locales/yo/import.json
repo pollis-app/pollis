@@ -68,13 +68,11 @@
   "plan": {
     "channelsTitle": "Ìkànnì",
     "uncategorised": "Kò sí nínú ẹ̀ka kankan",
-    "voice": "ohùn",
     "exists": "ti wà tẹ́lẹ̀",
     "privateOnSource": "Ó jẹ́ àdáni lórí {{source}}. Gbogbo ọmọ ẹgbẹ́ ni yóò rí i.",
     "emptyCategory": "Ẹ̀ka tí kò ní nǹkan",
     "noteAnnouncement": "Ìkànnì ìkéde, a kó o wọlé gẹ́gẹ́ bí ìkànnì ọ̀rọ̀",
     "noteForum": "Àpéjọ ìjíròrò, a kó o wọlé gẹ́gẹ́ bí ìkànnì ọ̀rọ̀",
-    "noteStage": "Stage, a kó o wọlé gẹ́gẹ́ bí ìkànnì ohùn",
     "noteRenamed": "Orúkọ àtijọ́: {{from}}",
     "noteArchived": "Ó wà nínú àkójọ ìpamọ́ lórí {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

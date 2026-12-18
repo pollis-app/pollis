@@ -192,7 +192,7 @@ for (const skin of SKINS) {
     test("the voice stage's tray buttons are named and on the control radius", async ({ page }) => {
       await boot(page, skin);
       await openChannel(page, VOICE_CHANNEL_ID);
-      await expect(page.getByTestId("voice-join-cta")).toBeVisible();
+      await page.getByTestId("channel-start-call").click();
       await page.evaluate((channelId) => {
         const store = (window as unknown as { __pollisStore: Record<string, Function> }).__pollisStore;
         store.voiceStartJoining(channelId, null);

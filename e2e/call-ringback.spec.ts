@@ -189,7 +189,7 @@ test.describe("caller ringback", () => {
   test("never for a group voice channel", async ({ page }) => {
     await boot(page);
     await page.getByTestId("sidebar").getByRole("button", { name: "lounge" }).click();
-    await page.getByTestId("voice-join-cta").click();
+    await page.getByTestId("channel-start-call").click();
     await expect(page.getByTestId("voice-tray-mute")).toBeEnabled();
     await page.waitForTimeout(500);
     expect(await ringback(page)).toBe(false);

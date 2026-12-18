@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "跳转到频道、语音、私信、用户或设置...",
+    "placeholder": "跳转到频道、私信、用户或设置...",
     "hintNavigate": "移动",
     "hintSelect": "按 Enter 选择",
     "hintClose": "按 Esc 关闭",
     "permalinkMissing": "此设备上没有这条消息。",
     "permalinkResolving": "正在打开消息…",
     "noMatches": "没有找到匹配项",
-    "emptyHint": "跳转到频道、语音频道、私信、用户或设置页面",
+    "emptyHint": "跳转到频道、私信、用户或设置页面",
     "live": "直播中",
     "liveTerminal": "[直播中]",
     "searchMessagesFor": "搜索包含“{{query}}”的消息"

@@ -71,14 +71,15 @@ async function boot(page: Page, skin: Skin) {
   await expect(page.getByTestId("app-ready")).toBeAttached();
 }
 
+/** Open the channel: its messages, never a join (#2557). */
 async function openVoiceChannel(page: Page) {
   await page.getByTestId("sidebar").getByRole("button", { name: VOICE_CHANNEL_NAME }).click();
-  await expect(page.getByTestId("voice-join-cta")).toBeVisible();
+  await expect(page.getByTestId("channel-start-call")).toBeVisible();
 }
 
-/** Join through the real `VoiceSessionManager` (the mock's `join_voice_channel` succeeds instantly). */
+/** Start the channel's call, on purpose (#2557), through the real `VoiceSessionManager` (the mock's `join_voice_channel` succeeds instantly). */
 async function joinVoice(page: Page) {
-  await page.getByTestId("voice-join-cta").click();
+  await page.getByTestId("channel-start-call").click();
   await expect(page.getByTestId("voice-tray-mute")).toBeEnabled();
 }
 
@@ -139,7 +140,7 @@ for (const skin of SKINS) {
       await boot(page, skin);
       await openVoiceChannel(page);
       await hold(page, "join_voice_channel");
-      await page.getByTestId("voice-join-cta").click();
+      await page.getByTestId("channel-start-call").click();
       const mute = page.getByTestId("voice-tray-mute");
       const deafen = page.getByTestId("voice-tray-deafen");
       await expect(page.locator(".vs-foot")).toHaveAttribute("data-phase", "joining");
@@ -184,7 +185,7 @@ for (const skin of SKINS) {
       await openVoiceChannel(page);
 
       await hold(page, "join_voice_channel");
-      await page.getByTestId("voice-join-cta").click();
+      await page.getByTestId("channel-start-call").click();
       // Same frame as the click: tray present, media parked, mute/deafen/Leave live, local tile connecting.
       const foot = page.locator(".vs-foot");
       await expect(foot).toHaveAttribute("data-phase", "joining");

@@ -24,9 +24,10 @@ never a person, group or channel: the chat is chosen inside Pollis, after an unl
 ## pollis-core (`pollis-core/src/share/`)
 
 - **`targets::share_targets(query, limit)`** — the one query behind both pickers. The Vault
-  first, then accepted DMs whose other members the user has not blocked and the text channels of
-  the user's groups, newest local activity first (as the DM list sorts, #1838), then DMs newest
-  made, then by name. Never a DM request, a blocked DM or a voice channel. One DS round trip (the
+  first, then accepted DMs whose other members the user has not blocked and every channel of
+  the user's groups (one channel kind, #2557: a former voice channel too), newest local activity
+  first (as the DM list sorts, #1838), then DMs newest made, then by name. Never a DM request or
+  a blocked DM. One DS round trip (the
   sidebar's bootstrap) plus one local read. A query matches word prefixes of every name
   (display name, username, channel, group). Bridge: `share_targets`.
 - **`send::enqueue_share(request)` / `send::deliver_share(queued, progress)`** — one draft (an

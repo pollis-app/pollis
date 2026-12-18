@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Ir para canal, voz, mensagem direta, utilizador ou definições...",
+    "placeholder": "Ir para canal, mensagem direta, utilizador ou definições...",
     "hintNavigate": "navegar",
     "hintSelect": "Enter para selecionar",
     "hintClose": "Esc para fechar",
     "permalinkMissing": "Não tem esta mensagem neste dispositivo.",
     "permalinkResolving": "A abrir a mensagem…",
     "noMatches": "Sem resultados",
-    "emptyHint": "Ir para um canal, canal de voz, mensagem direta, utilizador ou página de definições",
+    "emptyHint": "Ir para um canal, mensagem direta, utilizador ou página de definições",
     "live": "Em direto",
     "liveTerminal": "[em direto]",
     "searchMessagesFor": "Pesquisar mensagens por \"{{query}}\""

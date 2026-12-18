@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "چینلز",
     "uncategorised": "کسی زمرے میں نہیں",
-    "voice": "وائس",
     "exists": "پہلے سے موجود",
     "privateOnSource": "{{source}} پر نجی۔ گروپ کا ہر رکن اسے دیکھے گا۔",
     "emptyCategory": "خالی زمرہ",
     "noteAnnouncement": "اعلانات کا چینل، ٹیکسٹ چینل کے طور پر امپورٹ ہوتا ہے",
     "noteForum": "فورم، ٹیکسٹ چینل کے طور پر امپورٹ ہوتا ہے",
-    "noteStage": "اسٹیج، وائس چینل کے طور پر امپورٹ ہوتا ہے",
     "noteRenamed": "{{from}} سے نام بدلا گیا",
     "noteArchived": "{{source}} پر آرکائیو شدہ",
     "overwriteRole": "{{target}}: {{rules}}",

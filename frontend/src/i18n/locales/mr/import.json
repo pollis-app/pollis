@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "चॅनेल",
     "uncategorised": "कोणत्याही श्रेणीत नाही",
-    "voice": "व्हॉइस",
     "exists": "आधीपासून आहे",
     "privateOnSource": "{{source}} वर खाजगी. ग्रुपच्या प्रत्येक सदस्याला ते दिसेल.",
     "emptyCategory": "रिकामी श्रेणी",
     "noteAnnouncement": "घोषणा चॅनेल, टेक्स्ट चॅनेल म्हणून इम्पोर्ट केले",
     "noteForum": "फोरम, टेक्स्ट चॅनेल म्हणून इम्पोर्ट केले",
-    "noteStage": "स्टेज, व्हॉइस चॅनेल म्हणून इम्पोर्ट केले",
     "noteRenamed": "{{from}} वरून नाव बदलले",
     "noteArchived": "{{source}} वर आर्काइव्ह केलेले",
     "overwriteRole": "{{target}}: {{rules}}",

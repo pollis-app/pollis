@@ -68,13 +68,11 @@
   "plan": {
     "channelsTitle": "チャンネル",
     "uncategorised": "カテゴリなし",
-    "voice": "ボイス",
     "exists": "既存",
     "privateOnSource": "{{source}} では非公開です。グループのメンバー全員に表示されます。",
     "emptyCategory": "空のカテゴリ",
     "noteAnnouncement": "アナウンスチャンネル。テキストチャンネルとしてインポートします",
     "noteForum": "フォーラム。テキストチャンネルとしてインポートします",
-    "noteStage": "ステージ。ボイスチャンネルとしてインポートします",
     "noteRenamed": "{{from}} から名前を変更",
     "noteArchived": "{{source}} でアーカイブ済み",
     "overwriteRole": "{{target}}：{{rules}}",

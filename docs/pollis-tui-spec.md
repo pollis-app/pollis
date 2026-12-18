@@ -269,8 +269,8 @@ All functions in `pollis-core/src/commands/`; each takes `&Arc<AppState>`.
 | Send message | `send_message(conversation_id, sender_id, content, reply_to_id, sender_username, &state)` |
 | Start DM | `create_dm_channel(creator_id, member_ids, &state)` |
 | Accept DM request | `accept_dm_request(dm_channel_id, user_id, &state)` |
-| Create group | `create_group(name, description, owner_id, Some(true), Some(false), &state)` |
-| Create channel | `create_channel(group_id, name, description, channel_type, creator_id, &state)` |
+| Create group | `create_group(name, description, owner_id, Some(true), &state)` |
+| Create channel | `create_channel(group_id, name, description, creator_id, &state)` (one channel kind, #2557) |
 | Invite to group | `send_group_invite(group_id, inviter_id, invitee_identifier, &state)` |
 | Pending invites | `get_pending_invites(user_id)` → `accept_group_invite` / `decline_group_invite` |
 | Members | `get_group_members(group_id)` |

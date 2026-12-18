@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "کانال‌ها",
     "uncategorised": "بدون دسته",
-    "voice": "صوتی",
     "exists": "از قبل موجود",
     "privateOnSource": "در {{source}} خصوصی است. همهٔ اعضای گروه آن را خواهند دید.",
     "emptyCategory": "دستهٔ خالی",
     "noteAnnouncement": "کانال اطلاع‌رسانی، به‌صورت کانال متنی درون‌ریزی می‌شود",
     "noteForum": "انجمن، به‌صورت کانال متنی درون‌ریزی می‌شود",
-    "noteStage": "استیج، به‌صورت کانال صوتی درون‌ریزی می‌شود",
     "noteRenamed": "تغییر نام از {{from}}",
     "noteArchived": "در {{source}} بایگانی شده",
     "overwriteRole": "{{target}}: {{rules}}",

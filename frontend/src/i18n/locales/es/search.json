@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Ir a un canal, canal de voz, MD, usuario o ajuste...",
+    "placeholder": "Ir a un canal, MD, usuario o ajuste...",
     "hintNavigate": "navegar",
     "hintSelect": "Intro para seleccionar",
     "hintClose": "Esc para cerrar",
     "permalinkMissing": "No tienes este mensaje en este dispositivo.",
     "permalinkResolving": "Abriendo el mensaje…",
     "noMatches": "No se han encontrado coincidencias",
-    "emptyHint": "Ve a un canal, canal de voz, MD, usuario o página de ajustes",
+    "emptyHint": "Ve a un canal, MD, usuario o página de ajustes",
     "live": "Directo",
     "liveTerminal": "[directo]",
     "searchMessagesFor": "Buscar «{{query}}» en los mensajes"

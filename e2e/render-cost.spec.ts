@@ -457,7 +457,7 @@ async function bootVoiceStage(page: Page, skin: Skin) {
   await page.goto("/");
   await expect(page.getByTestId("sidebar")).toBeVisible();
   await page.getByTestId("sidebar").getByRole("button", { name: VOICE_CHANNEL_NAME }).click();
-  await page.getByTestId("voice-join-cta").click();
+  await page.getByTestId("channel-start-call").click();
   await expect(page.getByTestId("voice-tray-mute")).toBeEnabled();
   for (const identity of REMOTE) {
     await injectVoice(page, { type: "participant_joined", identity, name: identity.slice("voice-u-".length), is_muted: false });

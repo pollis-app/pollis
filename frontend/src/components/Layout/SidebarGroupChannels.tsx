@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@tanstack/react-router";
-import { BellOff, FolderPlus, Hash, Volume2 } from "lucide-react";
+import { BellOff, FolderPlus, Hash, Phone } from "lucide-react";
 import type { GroupWithChannels } from "../../services/api";
 import type { Channel } from "../../types";
 import { appStore } from "../../stores/appStore";
 import { warmVoiceChannel } from "../../utils/voiceWarmup";
+import { joinChannelCall } from "../../voice/channelCall";
 import { blockUnread, channelBlocks, collapsedVisible } from "../../utils/channelLayout";
 import {
   useCreateCategory,
@@ -17,6 +18,7 @@ import {
 } from "../../hooks/queries/useChannelCategories";
 import { VoiceChannelMembers } from "../Voice/VoiceChannelMembers";
 import { InlineInput } from "../ui/InlineInput";
+import { PillButton } from "../ui/PillButton";
 import { SidebarRow, indentPadClass, sidebarIconProps } from "./SidebarRow";
 import { SidebarCategoryLabel } from "./SidebarCategoryLabel";
 import { useSidebarArrange } from "./useSidebarArrange";
@@ -28,7 +30,7 @@ interface SidebarGroupChannelsProps {
   toggleCategory: (id: string) => void;
   activeChannelId: string | null;
   activeVoiceId: string | null;
-  /** The voice room this device is connected to, if any: it stays visible in a collapsed category. */
+  /** The channel whose call this device is in, if any: it stays visible in a collapsed category. */
   connectedVoiceId: string | null;
   unreadCounts: Record<string, number>;
   voiceCounts: Record<string, number>;
@@ -98,36 +100,33 @@ export const SidebarGroupChannels: React.FC<SidebarGroupChannelsProps> = ({
     channelId === connectedVoiceId;
 
   const renderChannel = (ch: Channel, visible: (id: string) => boolean) => {
-    const isVoice = ch.channel_type === "voice";
     const unread = unreadCounts[ch.id] ?? 0;
-    const voiceCount = isVoice ? voiceCounts[ch.id] ?? 0 : 0;
-    const isActive = isVoice ? activeVoiceId === ch.id : activeChannelId === ch.id;
+    // One channel kind (#2557): every row opens the channel's messages; a call is joined on purpose.
+    const callCount = voiceCounts[ch.id] ?? 0;
+    const inThisCall = connectedVoiceId === ch.id;
+    const isActive = activeChannelId === ch.id || activeVoiceId === ch.id;
     // Muted (#1431): dimmed plus a bell-off mark, not colour alone.
     const isMuted = mutedChannels?.has(ch.id) ?? false;
-    const badge = isVoice ? (voiceCount > 0 ? voiceCount : null) : unread > 0 ? unread : null;
+    const joinLabel = t("voice:channelCall.joinIn", { name: ch.name });
     return (
       <React.Fragment key={ch.id}>
-        {/* Voice can auto-join (others see it), so stays on click (#1529); an admin's rows are
-            draggable, so they open on click too. */}
+        {/* Opening a channel joins nothing, so it opens on press (#1529); an admin's rows are
+            draggable, so they open on click. */}
         <SidebarRow
-          activateOn={isVoice || isAdmin ? "click" : "press"}
+          activateOn={isAdmin ? "click" : "press"}
           indent={2}
           isActive={isActive}
           onClick={() =>
-            isVoice
-              ? router.navigate({
-                to: "/groups/$groupId/voice/$channelId",
-                params: { groupId: group.id, channelId: ch.id },
-              })
-              : router.navigate({
-                to: "/groups/$groupId/channels/$channelId",
-                params: { groupId: group.id, channelId: ch.id },
-              })
+            router.navigate({
+              to: "/groups/$groupId/channels/$channelId",
+              params: { groupId: group.id, channelId: ch.id },
+            })
           }
-          onIntent={isVoice ? () => warmVoiceChannel(ch.id) : undefined}
-          leading={isVoice ? <Volume2 {...sidebarIconProps} /> : <Hash {...sidebarIconProps} />}
+          // A running call is one click away: warm its connection on intent (#176).
+          onIntent={callCount > 0 && !inThisCall ? () => warmVoiceChannel(ch.id) : undefined}
+          leading={<Hash {...sidebarIconProps} />}
           label={ch.name}
-          badge={badge}
+          badge={unread > 0 ? unread : null}
           dimmed={isMuted}
           testId={`channel-${ch.id}`}
           drag={rowDrag("channel", ch.id, visible)}
@@ -143,10 +142,31 @@ export const SidebarGroupChannels: React.FC<SidebarGroupChannelsProps> = ({
               </span>
             ) : null
           }
+          actions={
+            callCount > 0 && !inThisCall ? (
+              <PillButton
+                data-testid={`sidebar-join-call-${ch.id}`}
+                accent="var(--c-accent)"
+                square
+                onClick={() => {
+                  joinChannelCall(group.id, ch.id);
+                  router.navigate({
+                    to: "/groups/$groupId/voice/$channelId",
+                    params: { groupId: group.id, channelId: ch.id },
+                  });
+                }}
+                title={joinLabel}
+                aria-label={joinLabel}
+              >
+                <Phone {...sidebarIconProps} aria-hidden="true" />
+              </PillButton>
+            ) : undefined
+          }
+          actionsPinned={callCount > 0}
         />
-        {/* Who is in the room, under the row (Discord); the roster is only fetched for non-empty rooms. */}
-        {isVoice && (voiceCount > 0 || isActive) && (
-          <VoiceChannelMembers channelId={ch.id} groupId={group.id} enabled={voiceCount > 0} />
+        {/* Who is in the channel's call, under the row (Discord); fetched only for a live call. */}
+        {(callCount > 0 || inThisCall) && (
+          <VoiceChannelMembers channelId={ch.id} groupId={group.id} enabled={callCount > 0} />
         )}
       </React.Fragment>
     );
@@ -181,10 +201,7 @@ export const SidebarGroupChannels: React.FC<SidebarGroupChannelsProps> = ({
               channelCount={block.channels.length}
               isCollapsed={collapsed}
               onToggle={() => toggleCategory(category.id)}
-              unread={blockUnread(
-                block.channels.filter((c) => c.channel_type !== "voice"),
-                (id) => unreadCounts[id] ?? 0,
-              )}
+              unread={blockUnread(block.channels, (id) => unreadCounts[id] ?? 0)}
               isAdmin={isAdmin && !isPendingCategory(category.id)}
               drag={isPendingCategory(category.id) ? undefined : rowDrag("category", category.id, visible)}
               onNewChannel={() => {

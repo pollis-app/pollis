@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "چینل",
     "uncategorised": "کسے کیٹیگری وچ نہیں",
-    "voice": "وائس",
     "exists": "پہلاں توں موجود",
     "privateOnSource": "{{source}} تے نجی۔ گروپ دا ہر ممبر ایہنوں ویکھے گا۔",
     "emptyCategory": "خالی کیٹیگری",
     "noteAnnouncement": "اعلان والا چینل، ٹیکسٹ چینل وجوں امپورٹ کیتا",
     "noteForum": "فورم، ٹیکسٹ چینل وجوں امپورٹ کیتا",
-    "noteStage": "سٹیج، وائس چینل وجوں امپورٹ کیتا",
     "noteRenamed": "{{from}} توں ناں بدلیا",
     "noteArchived": "{{source}} تے آرکائیو کیتا",
     "overwriteRole": "{{target}}: {{rules}}",

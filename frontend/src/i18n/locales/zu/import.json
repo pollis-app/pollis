@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "Iziteshi",
     "uncategorised": "Asikho isigaba",
-    "voice": "izwi",
     "exists": "sekuvele kukhona",
     "privateOnSource": "Siyimfihlo ku-{{source}}. Wonke amalungu eqembu azosibona.",
     "emptyCategory": "Isigaba esingenalutho",
     "noteAnnouncement": "Isiteshi sezimemezelo, singeniswa njengesiteshi sombhalo",
     "noteForum": "Iforamu, ingeniswa njengesiteshi sombhalo",
-    "noteStage": "Isiteji, singeniswa njengesiteshi sezwi",
     "noteRenamed": "Siqanjwe kabusha kusuka ku-{{from}}",
     "noteArchived": "Sisengobeni yomlando ku-{{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

@@ -21,11 +21,11 @@
     "turnOnCamera": "Tan kámẹ́rà",
     "turnOffCamera": "Pa kámẹ́rà",
     "cancelCameraPicker": "Fagilé olùyàn kámẹ́rà",
-    "leaveChannel": "Kúrò nínú ìkànnì ohùn"
+    "leaveChannel": "Kúrò nínú ìpè"
   },
   "bar": {
     "returnToCall": "Padà sí ìpè",
-    "goToChannel": "Lọ sí ìkànnì ohùn {{name}}",
+    "goToChannel": "Lọ sí ìpè inú {{name}}",
     "participants_other": "Olùkópa {{count}}",
     "settings": "Ètò ohùn",
     "reconnecting": "Ó ń tún sopọ̀…",
@@ -33,11 +33,10 @@
     "sharingMany_other": "Ènìyàn {{count}} ń pín ojú ẹ̀rọ wọn"
   },
   "stage": {
-    "emptyRoster": "Kò sí ẹnìkan nínú ìkànnì yìí",
-    "joinVoice": "Darapọ̀ mọ́ Ohùn",
+    "emptyRoster": "Kò sí ẹnìkan nínú ìpè",
+    "joinVoice": "Darapọ̀ mọ́ ìpè",
     "join": "Darapọ̀",
     "leave": "Kúrò",
-    "leaveTitle": "Kúrò nínú ìkànnì",
     "hangUp": "Gé ìpè",
     "noActiveStream": "kò sí ìgbéjáde tó ń lọ",
     "connecting": "Ó ń sopọ̀…",
@@ -104,7 +103,7 @@
     "closeTitle": "Pa ìgbéjáde dé (Esc)"
   },
   "sidebar": {
-    "membersLabel": "Nínú ìkànnì ohùn yìí",
+    "membersLabel": "Nínú ìpè",
     "memberMuted": "A ti pa ohùn",
     "memberLive": "Ó ń pín ojú ẹ̀rọ rẹ̀"
   },
@@ -114,14 +113,6 @@
     "pushToTalk": "Tẹ̀ láti Sọ̀rọ̀",
     "voiceActivityHint": "Máíkì rẹ máa wà ní ṣíṣí nígbàkígbà tí o kò bá pa ohùn rẹ. Ó dára jùlọ pẹ̀lú ẹ̀rọ agbọ́rọ̀-sétí àti yàrá tó dákẹ́.",
     "pushToTalkHint": "Máíkì rẹ máa wà ní pípa títí o fi máa di <combo>{{combo}}</combo> mú, yóò sì tún padé ní kété tí o bá fi sílẹ̀ — tàbí tí fèrèsé bá pàdánù àfiyèsí. Yí i padà nínú Àwọn Bọ́tìnnì Ọ̀nà Àbùjá."
-  },
-  "channel": {
-    "renameLabel": "Yí orúkọ ìkànnì padà",
-    "deleteLabel": "Pa ìkànnì rẹ́",
-    "deleteHeading": "pa ìkànnì rẹ́",
-    "deleteCancelLabel": "Fagilé ìparẹ́",
-    "deleteWarning": "A máa pa ìkànnì ohùn yìí àti ipò ìpè èyíkéyìí rẹ́ títí láé. A kò lè dá èyí padà.",
-    "deleting": "Ó ń pa á rẹ́…"
   },
   "call": {
     "defaultTitle": "Ìpè",
@@ -196,8 +187,6 @@
     "cameraResolution": "Ìmọ́lẹ̀ Àwòrán Kámẹ́rà",
     "cameraResolutionHint": "Ó ń fi ààlà sí bí àwòrán kámẹ́rà rẹ ṣe tóbi tó nígbà tí a bá ń fi ránṣẹ́. Orísun ń fi ohun tí kámẹ́rà rẹ gbà ránṣẹ́; ìpele tó kéré ń dín lílo CPU àti bandiwidi kù lórí ẹ̀rọ tàbí nẹ́tíwọ̀ọ̀kì tó lọ́ra. Àyípadà máa ṣiṣẹ́ lẹ́sẹ̀kẹsẹ̀, títí kan kámẹ́rà tó ti wà ní títàn.",
     "behaviorHeading": "Ìhùwàsí",
-    "autoJoinVoice": "Darapọ̀ mọ́ Ohùn Fúnra Rẹ̀",
-    "autoJoinVoiceDescription": "Darapọ̀ mọ́ ohùn fúnra rẹ̀ nígbà tí o bá ṣí ìkànnì ohùn. Pa á láti rí àwọn tó wà nínú ìkànnì kí o tó darapọ̀.",
     "screenShareAudio": "Pín ohùn ní àìyípadà",
     "screenShareAudioDescription": "Fi ohùn kọ̀ǹpútà rẹ kún un nígbà tí o bá pín ojú ẹ̀rọ. Ohùn ìpè fúnra rẹ̀ kì í wà nínú rẹ̀ láé. Lórí Linux, ibí yìí nìkan ni o ti lè tàn án, nítorí pé fèrèsé ẹ̀rọ ìṣiṣẹ́ ló ń ṣe yíyan orísun."
   },
@@ -240,5 +229,11 @@
     "decline": "Kọ̀",
     "acceptAria": "Gba ìpè láti ọ̀dọ̀ @{{username}}",
     "declineAria": "Kọ̀ ìpè láti ọ̀dọ̀ @{{username}}"
+  },
+  "channelCall": {
+    "start": "Bẹ̀rẹ̀ ìpè",
+    "joinIn": "Darapọ̀ mọ́ ìpè inú {{name}}",
+    "messages": "Àwọn ìfiránṣẹ́",
+    "label": "Ìpè nínú ìkànnì yìí"
   }
 }

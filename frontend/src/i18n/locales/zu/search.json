@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Yeqela esiteshini, kwezwi, ku-DM, kumsebenzisi, noma kuzilungiselelo...",
+    "placeholder": "Yeqela esiteshini, ku-DM, kumsebenzisi, noma kuzilungiselelo...",
     "hintNavigate": "zulazula",
     "hintSelect": "Enter ukuze ukhethe",
     "hintClose": "Esc ukuze uvale",
     "permalinkMissing": "Awunawo lo mlayezo kule divayisi.",
     "permalinkResolving": "Ivula umlayezo…",
     "noMatches": "Akutholakalanga okufanayo",
-    "emptyHint": "Yeqela esiteshini, esiteshini sezwi, ku-DM, kumsebenzisi, noma ekhasini lezilungiselelo",
+    "emptyHint": "Yeqela esiteshini, ku-DM, kumsebenzisi, noma ekhasini lezilungiselelo",
     "live": "Bukhoma",
     "liveTerminal": "[bukhoma]",
     "searchMessagesFor": "Sesha imilayezo ethi \"{{query}}\""

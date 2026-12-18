@@ -11,7 +11,6 @@ type Media = { Local: string } | { Remote: string };
 export type ChannelNote =
   | { kind: "announcement" }
   | { kind: "forum" }
-  | { kind: "stage" }
   | { kind: "renamed"; from: string }
   | { kind: "archived" };
 
@@ -83,7 +82,6 @@ export interface ChannelPlan {
   source_id: string;
   source_name: string;
   name: string;
-  kind: "text" | "voice";
   category: string | null;
   description: string | null;
   exists: boolean;

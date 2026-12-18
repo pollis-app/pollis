@@ -41,8 +41,7 @@ export const GroupsPage: React.FC = observer(() => {
           },
         ]
       : groups.map((g) => {
-        const textChannels = g.channels.filter((ch) => ch.channel_type === "text");
-        const totalUnread = appStore.unreadFor(textChannels);
+        const totalUnread = appStore.unreadFor(g.channels);
         const pendingJoinCount = joinRequestCountByGroup[g.id] ?? 0;
 
         // Build description: prefer join request alert over static description text

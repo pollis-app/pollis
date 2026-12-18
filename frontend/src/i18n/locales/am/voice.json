@@ -21,11 +21,11 @@
     "turnOnCamera": "ካሜራ አብራ",
     "turnOffCamera": "ካሜራ አጥፋ",
     "cancelCameraPicker": "የካሜራ መምረጫውን ተው",
-    "leaveChannel": "የድምፅ ቻናሉን ልቀቅ"
+    "leaveChannel": "ጥሪውን ልቀቅ"
   },
   "bar": {
     "returnToCall": "ወደ ጥሪው ተመለስ",
-    "goToChannel": "ወደ {{name}} የድምፅ ቻናል ሂድ",
+    "goToChannel": "በ{{name}} ወዳለው ጥሪ ይሂዱ",
     "participants_one": "{{count}} ተሳታፊ",
     "participants_other": "{{count}} ተሳታፊዎች",
     "settings": "የድምፅ ቅንብሮች",
@@ -35,11 +35,10 @@
     "sharingMany_other": "{{count}} ሰዎች ስክሪናቸውን እያጋሩ ነው"
   },
   "stage": {
-    "emptyRoster": "በዚህ ቻናል ውስጥ ማንም የለም",
-    "joinVoice": "ድምፅ ተቀላቀል",
+    "emptyRoster": "በጥሪው ውስጥ ማንም የለም",
+    "joinVoice": "ጥሪውን ተቀላቀል",
     "join": "ተቀላቀል",
     "leave": "ልቀቅ",
-    "leaveTitle": "ቻናሉን ልቀቅ",
     "hangUp": "ዝጋ",
     "noActiveStream": "ንቁ ስርጭት የለም",
     "connecting": "በመገናኘት ላይ…",
@@ -106,7 +105,7 @@
     "closeTitle": "ስርጭቱን ዝጋ (Esc)"
   },
   "sidebar": {
-    "membersLabel": "በዚህ የድምፅ ቻናል ውስጥ",
+    "membersLabel": "በጥሪው ውስጥ",
     "memberMuted": "ድምፁ ጠፍቷል",
     "memberLive": "ስክሪናቸውን እያጋሩ ነው"
   },
@@ -116,14 +115,6 @@
     "pushToTalk": "ለመናገር ይጫኑ",
     "voiceActivityHint": "ድምፅዎ እስካልጠፋ ድረስ ማይክሮፎንዎ ሁልጊዜ ክፍት ነው። በጆሮ ማዳመጫ እና ጸጥ ባለ ክፍል ውስጥ የተሻለ ነው።",
     "pushToTalkHint": "<combo>{{combo}}</combo>ን እስኪይዙ ድረስ ማይክሮፎንዎ ጠፍቷል፣ እንደለቀቁት ወዲያውኑ ይዘጋል — ወይም መስኮቱ ትኩረት ካጣ። በቁልፍ ማያያዣዎች ውስጥ ይቀይሩት።"
-  },
-  "channel": {
-    "renameLabel": "የቻናሉን ስም ቀይር",
-    "deleteLabel": "ቻናሉን ሰርዝ",
-    "deleteHeading": "ቻናል ሰርዝ",
-    "deleteCancelLabel": "መሰረዙን ተው",
-    "deleteWarning": "ይህ የድምፅ ቻናል እና ማንኛውም የጥሪ ውስጥ ሁኔታ እስከመጨረሻው ይሰረዛሉ። ይህ ሊቀለበስ አይችልም።",
-    "deleting": "በመሰረዝ ላይ…"
   },
   "call": {
     "defaultTitle": "ጥሪ",
@@ -198,8 +189,6 @@
     "cameraResolution": "የካሜራ ጥራት",
     "cameraResolutionHint": "የካሜራዎ ምስል የሚላክበትን ከፍተኛ መጠን ይገድባል። ምንጭ ካሜራዎ የሚቀርጸውን ይልካል፤ ዝቅተኛ ቅንብር በቀርፋፋ ማሽን ወይም አውታረ መረብ ላይ CPU እና የመተላለፊያ ይዘት ይቆጥባል። ለውጡ ወዲያውኑ ተግባራዊ ይሆናል፣ አሁን በበራ ካሜራም ላይ።",
     "behaviorHeading": "ባህሪ",
-    "autoJoinVoice": "ድምፅን በራስ-ሰር ተቀላቀል",
-    "autoJoinVoiceDescription": "የድምፅ ቻናል ሲከፍቱ በራስ-ሰር ድምፁን ይቀላቀሉ። ከመቀላቀልዎ በፊት በቻናሉ ውስጥ ማን እንዳለ ለማየት ያሰናክሉት።",
     "screenShareAudio": "በነባሪ ድምፅ አጋራ",
     "screenShareAudioDescription": "ስክሪን ሲያጋሩ የኮምፒውተርዎን ድምፅ ያካትቱ። የጥሪው ድምፅ ራሱ በፍጹም አይካተትም። በLinux ላይ ይህን ማብራት የሚቻለው እዚህ ብቻ ነው፣ ምክንያቱም ምንጩን የሚመርጠው የሲስተሙ መገናኛ ሳጥን ነው።"
   },
@@ -242,5 +231,11 @@
     "decline": "አትቀበል",
     "acceptAria": "ከ@{{username}} የመጣውን ጥሪ ተቀበል",
     "declineAria": "ከ@{{username}} የመጣውን ጥሪ አትቀበል"
+  },
+  "channelCall": {
+    "start": "ጥሪ ጀምር",
+    "joinIn": "በ{{name}} ያለውን ጥሪ ተቀላቀል",
+    "messages": "መልዕክቶች",
+    "label": "በዚህ ቻናል ያለ ጥሪ"
   }
 }

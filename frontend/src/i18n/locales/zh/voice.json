@@ -21,11 +21,11 @@
     "turnOnCamera": "打开摄像头",
     "turnOffCamera": "关闭摄像头",
     "cancelCameraPicker": "取消摄像头选择",
-    "leaveChannel": "退出语音频道"
+    "leaveChannel": "离开通话"
   },
   "bar": {
     "returnToCall": "返回通话",
-    "goToChannel": "前往 {{name}} 语音频道",
+    "goToChannel": "前往 {{name}} 的通话",
     "participants_other": "{{count}} 人参与",
     "settings": "语音设置",
     "reconnecting": "正在重新连接…",
@@ -33,11 +33,10 @@
     "sharingMany_other": "{{count}} 人正在共享屏幕"
   },
   "stage": {
-    "emptyRoster": "此频道中还没有人",
-    "joinVoice": "加入语音",
+    "emptyRoster": "通话中没有人",
+    "joinVoice": "加入通话",
     "join": "加入",
     "leave": "退出",
-    "leaveTitle": "退出频道",
     "hangUp": "挂断",
     "noActiveStream": "没有进行中的画面",
     "connecting": "连接中…",
@@ -104,7 +103,7 @@
     "closeTitle": "关闭画面（Esc）"
   },
   "sidebar": {
-    "membersLabel": "在此语音频道中",
+    "membersLabel": "通话中",
     "memberMuted": "已静音",
     "memberLive": "正在共享屏幕"
   },
@@ -114,14 +113,6 @@
     "pushToTalk": "按键通话",
     "voiceActivityHint": "只要没有静音，麦克风就保持开启。建议在安静的环境中配合耳机使用。",
     "pushToTalkHint": "麦克风保持关闭，只有按住 <combo>{{combo}}</combo> 时才开启，松开或窗口失去焦点时立即关闭。可在快捷键中重新绑定。"
-  },
-  "channel": {
-    "renameLabel": "重命名频道",
-    "deleteLabel": "删除频道",
-    "deleteHeading": "删除频道",
-    "deleteCancelLabel": "取消删除",
-    "deleteWarning": "此语音频道及其通话状态将被永久删除，且无法撤销。",
-    "deleting": "删除中…"
   },
   "call": {
     "defaultTitle": "通话",
@@ -196,8 +187,6 @@
     "cameraResolution": "摄像头分辨率",
     "cameraResolutionHint": "限制摄像头画面发送时的最大尺寸。“原始”会发送摄像头拍摄的原始画面；在较慢的机器或网络上，较低的设置可以节省 CPU 和带宽。更改会立即生效，也适用于已开启的摄像头。",
     "behaviorHeading": "行为",
-    "autoJoinVoice": "自动加入语音",
-    "autoJoinVoiceDescription": "打开语音频道时自动加入语音。关闭后可以先查看频道中有谁，再决定是否加入。",
     "screenShareAudio": "默认共享声音",
     "screenShareAudioDescription": "共享屏幕时一并共享电脑的声音。通话本身绝不会被包含在内。在 Linux 上，这里是唯一的开启位置，因为来源由系统对话框选择。"
   },
@@ -240,5 +229,11 @@
     "decline": "拒绝",
     "acceptAria": "接听 @{{username}} 的来电",
     "declineAria": "拒绝 @{{username}} 的来电"
+  },
+  "channelCall": {
+    "start": "发起通话",
+    "joinIn": "加入 {{name}} 的通话",
+    "messages": "消息",
+    "label": "此频道的通话"
   }
 }

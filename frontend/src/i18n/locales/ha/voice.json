@@ -21,11 +21,11 @@
     "turnOnCamera": "Kunna kyamara",
     "turnOffCamera": "Kashe kyamara",
     "cancelCameraPicker": "Soke zaɓin kyamara",
-    "leaveChannel": "Bar tashar murya"
+    "leaveChannel": "Bar kira"
   },
   "bar": {
     "returnToCall": "Koma cikin kira",
-    "goToChannel": "Je zuwa tashar murya ta {{name}}",
+    "goToChannel": "Je zuwa kiran da ke {{name}}",
     "participants_one": "mahalarci {{count}}",
     "participants_other": "mahalarta {{count}}",
     "settings": "Saitunan murya",
@@ -35,11 +35,10 @@
     "sharingMany_other": "Mutane {{count}} suna raba allo"
   },
   "stage": {
-    "emptyRoster": "Babu kowa a wannan tasha",
-    "joinVoice": "Shiga Murya",
+    "emptyRoster": "Babu kowa a cikin kiran",
+    "joinVoice": "Shiga kira",
     "join": "Shiga",
     "leave": "Bari",
-    "leaveTitle": "Bar tasha",
     "hangUp": "Ajiye waya",
     "noActiveStream": "babu watsa shirye-shirye mai aiki",
     "connecting": "Ana haɗawa…",
@@ -106,7 +105,7 @@
     "closeTitle": "Rufe watsawa (Esc)"
   },
   "sidebar": {
-    "membersLabel": "A cikin wannan tashar murya",
+    "membersLabel": "A cikin kiran",
     "memberMuted": "An kashe sauti",
     "memberLive": "Yana raba allo"
   },
@@ -116,14 +115,6 @@
     "pushToTalk": "Danna don Magana",
     "voiceActivityHint": "Makirofo yana buɗe a duk lokacin da ba a kashe shi ba. Ya fi kyau da belun kunne a ɗaki mai shiru.",
     "pushToTalkHint": "Makirofo a kashe yake har sai an riƙe <combo>{{combo}}</combo>, kuma yana sake kashewa nan take da aka sake shi — ko idan taga ta rasa hankali. Canja maɓallin a Gajerun hanyoyin madannai."
-  },
-  "channel": {
-    "renameLabel": "Sake sunan tasha",
-    "deleteLabel": "Goge tasha",
-    "deleteHeading": "goge tasha",
-    "deleteCancelLabel": "Soke gogewa",
-    "deleteWarning": "Za a goge wannan tashar murya da duk wani yanayin kira har abada. Ba za a iya mayar da wannan ba.",
-    "deleting": "Ana gogewa…"
   },
   "call": {
     "defaultTitle": "Kira",
@@ -198,8 +189,6 @@
     "cameraResolution": "Ƙudurin Kyamara",
     "cameraResolutionHint": "Yana iyakance girman bidiyon kyamara da ake aikawa. Asali yana aika abin da kyamara ke ɗauka; ƙaramin saiti yana adana CPU da bandwidth a na'ura ko hanyar sadarwa mai jinkiri. Canji yana aiki nan take, har ga kyamarar da ke kunne.",
     "behaviorHeading": "Halayya",
-    "autoJoinVoice": "Shiga Murya da Kansa",
-    "autoJoinVoiceDescription": "Shiga murya kai tsaye idan aka buɗe tashar murya. Kashe shi don ganin waɗanda ke cikin tashar kafin shiga.",
     "screenShareAudio": "Raba sauti a koyaushe",
     "screenShareAudioDescription": "Haɗa sautin kwamfuta yayin raba allo. Ba a taɓa haɗa sautin kiran kansa ba. A Linux wannan ne kaɗai wurin kunna shi, saboda akwatin tsarin ne ke zaɓar tushen."
   },
@@ -242,5 +231,11 @@
     "decline": "Ƙi",
     "acceptAria": "Karɓi kira daga @{{username}}",
     "declineAria": "Ƙi kira daga @{{username}}"
+  },
+  "channelCall": {
+    "start": "Fara kira",
+    "joinIn": "Shiga kiran da ke {{name}}",
+    "messages": "Saƙonni",
+    "label": "Kira a wannan tashar"
   }
 }
