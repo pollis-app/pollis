@@ -1,0 +1,3 @@
+New
+• Secret channels: anyone in a group can start one and add people from it. Only its members can see or read it.
+• Every channel is now a place to chat. Channels set up for calls show their messages and take new ones.
