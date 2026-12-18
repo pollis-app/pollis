@@ -305,3 +305,61 @@ test("typing and a call in a secret channel go to its own room, never the group'
   await page.getByTestId("channel-start-call").click();
   await expect.poll(() => lastArgs(page, "join_voice_channel")).toMatchObject({ channelId: "c_plans", groupId: "c_plans" });
 });
+
+/** Someone else changes the channel's members on the mock DS, then its room wakes this device. */
+async function remoteMembership(page: Page, channelId: string, change: { add?: string; remove?: string }) {
+  await page.evaluate(
+    ({ groupId, channelId, change }) => {
+      const w = window as unknown as {
+        __tauriMock: { channels: Record<string, { id: string; members?: { user_id: string; added_by: string; added_at: string }[] }[]> };
+        __emitRealtimeEvent: (event: unknown) => number;
+      };
+      const channel = w.__tauriMock.channels[groupId].find((c) => c.id === channelId)!;
+      if (change.add) {
+        channel.members = [...(channel.members ?? []), { user_id: change.add, added_by: "u_bo", added_at: new Date().toISOString() }];
+      }
+      if (change.remove) {
+        channel.members = (channel.members ?? []).filter((m) => m.user_id !== change.remove);
+      }
+      // The core's `membership_changed` on the secret channel's own room (`kind: "leave"` for a leave).
+      w.__emitRealtimeEvent({ type: "membership_changed", conversation_id: channelId, kind: change.remove ? "leave" : null });
+    },
+    { groupId: GROUP_ID, channelId, change },
+  );
+}
+
+test("someone else adding or leaving while you're on the member page updates the list live", async ({ page }) => {
+  await boot(page, {
+    channels: [{ id: "c_plans", group_id: GROUP_ID, name: "plans", visibility: "secret", members: [member(ME.id), member("u_bo")] }],
+  });
+  await openGroup(page);
+  await page.getByTestId("channel-option-c_plans").click();
+  await page.getByTestId("secret-channel-members-trigger").click();
+  const list = page.getByTestId("secret-members-list");
+  await expect(list.locator("li")).toHaveCount(2);
+  const reads = await page.evaluate(
+    () => (window as unknown as { __tauriInvokeCounts: Record<string, number> }).__tauriInvokeCounts.list_secret_channel_members ?? 0,
+  );
+
+  // Bo adds Dee from their own device: the room's wake refetches the list, no reload, no timer.
+  await remoteMembership(page, "c_plans", { add: "u_dee" });
+  await expect(page.getByTestId("secret-member-u_dee")).toBeVisible();
+  await expect(list.locator("li")).toHaveCount(3);
+  await shot(page, "secret-members-live-add");
+
+  // Bo leaves: gone from the list, and with two of you left, leaving is no longer the last one out.
+  await remoteMembership(page, "c_plans", { remove: "u_bo" });
+  await expect(page.getByTestId("secret-member-u_bo")).toHaveCount(0);
+  await expect(list.locator("li")).toHaveCount(2);
+
+  // Dee leaves too: now you are the last one, and the confirmation says so.
+  await remoteMembership(page, "c_plans", { remove: "u_dee" });
+  await expect(list.locator("li")).toHaveCount(1);
+  await page.getByTestId("secret-leave-button").click();
+  await expect(page.getByTestId("secret-leave-confirm")).toContainText("leaving deletes the channel and its history");
+  const after = await page.evaluate(
+    () => (window as unknown as { __tauriInvokeCounts: Record<string, number> }).__tauriInvokeCounts.list_secret_channel_members ?? 0,
+  );
+  // One read per wake.
+  expect(after - reads).toBe(3);
+});
