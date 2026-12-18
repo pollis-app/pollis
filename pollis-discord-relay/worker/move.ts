@@ -38,7 +38,7 @@ import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
 import { resultPage } from "./page.ts";
-import { announceChannel, escapeMarkdown, everyonePermissions } from "./guild-channels.ts";
+import { announceChannel, escapeMarkdown, everyonePermissions, visibleToEveryone } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
@@ -203,6 +203,12 @@ export interface MoveChannel {
   name: string;
   cursor: string;
   done: boolean;
+  /**
+   * Private on Discord (`@everyone` cannot view it), as read at configure (#2555). A claim lists
+   * each such channel the person could view, so the DS adds them to its secret channel. Absent
+   * on a channel configured before secret channels.
+   */
+  secret?: boolean;
 }
 
 /** An imported record before sealing. */
@@ -387,6 +393,13 @@ export class Move {
           return json(await this.guildRemoved());
         case "status":
           return json({ meta: await this.meta(), channels: await this.channels() });
+        case "secret_channels":
+          // For a claim (#2555): the channels private on Discord, and where each one went.
+          return json({
+            channels: (await this.channels())
+              .filter((c) => c.secret === true)
+              .map((c) => ({ discord_id: c.discord_id, pollis_channel_id: c.pollis_channel_id })),
+          });
         default:
           return json({ error: "not_found", message: "Unknown operation." }, 404);
       }
@@ -685,6 +698,13 @@ export class Move {
       throw discordFailure(chans);
     }
     const byId = new Map((chans.body as Record<string, unknown>[]).map((c) => [String(c.id), c]));
+    // Which channels are private on Discord (#2555); when `@everyone` cannot be read, every
+    // channel counts as private, so a claim vouches only for those its holder could view.
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    if (guild.kind !== "ok") {
+      throw discordFailure(guild);
+    }
+    const everyone = everyonePermissions(guild.body, meta.guild_id);
     const picked: MoveChannel[] = [];
     const seen = new Set<string>();
     for (const raw of body.channels as Record<string, unknown>[]) {
@@ -698,7 +718,8 @@ export class Move {
         throw badRequest(`Channel ${id} is not a text channel of this server.`);
       }
       seen.add(id);
-      picked.push({ discord_id: id, pollis_channel_id: target, name: typeof d.name === "string" ? d.name : "", cursor: "0", done: false });
+      const secret = everyone === null || !visibleToEveryone(d, meta.guild_id, everyone);
+      picked.push({ discord_id: id, pollis_channel_id: target, name: typeof d.name === "string" ? d.name : "", cursor: "0", done: false, secret });
     }
     if (!(await this.pinned())) {
       throw new HttpError(409, "no_key", "The group has no ingest key.");

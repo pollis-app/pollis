@@ -13,7 +13,8 @@ import { ATTESTATION_DOMAIN, attest, recordSigMessage, returnTarget } from "../w
 import { base64url } from "../worker/crypto.ts";
 import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
 import type { Env } from "../worker/env.ts";
-import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, claimState, G1, G2, linkMove, makeRelay, ORIGIN, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
+import { canViewChannel } from "../worker/discord.ts";
+import { CH, CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, claimState, configureMove, G1, G2, linkMove, makeRelay, ORIGIN, R_MEMBER, R_MOD, U_ADMIN_EVERYONE, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
 const N = "A".repeat(43);
 const VECTOR =
@@ -145,6 +146,66 @@ test("a claim for a moving server proves membership, and says who manages it (#1
   assert.equal((await claimAs(U_OWNER2))?.guild, undefined, "not a member: no proof");
   // A server that is not moving proves nothing.
   assert.equal((await claimAs(U_PLAIN, await claimState(relay, N, "app", G2)))?.guild, undefined);
+});
+
+test("a claim lists the private channels its holder could view, by the Pollis channel each went to (#2555)", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  // #quiet is for Mods only: @everyone is denied View Channel, the Mods role allowed it.
+  const g1 = relay.mock.guilds.get(G1)!;
+  const quiet = g1.channels.find((c) => c.id === CH.QUIET)!;
+  quiet.permission_overwrites = [
+    { id: G1, type: 0, allow: "0", deny: "1024" },
+    { id: R_MOD, type: 0, allow: "1024", deny: "0" },
+  ];
+  const r = await configureMove(relay, [
+    { discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" },
+    { discord_id: CH.QUIET, pollis_channel_id: "01JPOLLISQUIET" },
+  ]);
+  assert.equal(r.status, 200, r.text);
+  const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
+  const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
+  const claimAs = async (user: string) => {
+    const code = relay.mock.identify(user);
+    const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
+    const token = new URL(back.headers.get("location") as string).searchParams.get("attestation") as string;
+    return (await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild;
+  };
+  // A public channel is never listed: everyone in the group reads it anyway.
+  assert.deepEqual(await claimAs(U_PLAIN), { id: G1, manage: false }, "a member who could not view it");
+  assert.deepEqual(await claimAs(U_MOD), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] });
+  assert.deepEqual(await claimAs(U_OWNER), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] }, "the owner sees every channel");
+});
+
+test("a channel's visibility follows Discord's own order: everyone, roles, then the member", () => {
+  const guild = {
+    id: G1,
+    owner_id: U_OWNER,
+    roles: [
+      { id: G1, permissions: "1024" },
+      { id: R_MOD, permissions: "32" },
+      { id: R_MEMBER, permissions: "0" },
+      { id: "300000000000000009", permissions: "8" },
+    ],
+  };
+  const hidden = { permission_overwrites: [{ id: G1, type: 0, allow: "0", deny: "1024" }] };
+  assert.equal(canViewChannel(guild, { roles: [] }, U_PLAIN, { permission_overwrites: [] }), true, "a public channel");
+  assert.equal(canViewChannel(guild, { roles: [R_MEMBER] }, U_PLAIN, hidden), false, "@everyone denied");
+  assert.equal(canViewChannel(guild, { roles: [] }, U_OWNER, hidden), true, "the owner");
+  assert.equal(canViewChannel(guild, { roles: ["300000000000000009"] }, U_ADMIN_EVERYONE, hidden), true, "Administrator");
+  assert.equal(canViewChannel(guild, null, U_PLAIN, { permission_overwrites: [] }), false, "not a member");
+  const roleAllowed = { permission_overwrites: [...hidden.permission_overwrites, { id: R_MOD, type: 0, allow: "1024", deny: "0" }] };
+  assert.equal(canViewChannel(guild, { roles: [R_MOD] }, U_MOD, roleAllowed), true, "a role overwrite allows");
+  // Role overwrites are combined (an allow on one role beats a deny on another), and the
+  // member's own overwrite decides last.
+  const mixed = {
+    permission_overwrites: [...roleAllowed.permission_overwrites, { id: R_MEMBER, type: 0, allow: "0", deny: "1024" }],
+  };
+  assert.equal(canViewChannel(guild, { roles: [R_MOD, R_MEMBER] }, U_MOD, mixed), true);
+  const memberDenied = { permission_overwrites: [...roleAllowed.permission_overwrites, { id: U_MOD, type: 1, allow: "0", deny: "1024" }] };
+  assert.equal(canViewChannel(guild, { roles: [R_MOD] }, U_MOD, memberDenied), false, "a member overwrite denies");
+  const memberAllowed = { permission_overwrites: [...hidden.permission_overwrites, { id: U_PLAIN, type: 1, allow: "1024", deny: "0" }] };
+  assert.equal(canViewChannel(guild, { roles: [] }, U_PLAIN, memberAllowed), true, "a member overwrite allows");
 });
 
 /** Pinned in `pollis-api`'s `discord_claim::tests`: the apps verify exactly what the relay signs. */

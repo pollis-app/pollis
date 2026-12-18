@@ -1041,3 +1041,96 @@ async fn the_test_peers_move_from_a_test_server_is_joined_and_read_like_a_real_o
         "{texts:?}"
     );
 }
+
+/// #2555: a channel private on Discord comes across as a secret channel. The people who could
+/// view it on Discord join it as each claims their account, and read its history; the others
+/// never see it, nor its imported records.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_private_discord_channel_moves_as_a_secret_channel_its_viewers_join_by_claiming() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    relay.call("/__test/private", json!({ "channel": ids.quiet }));
+    let mut alice = TestClient::new().await;
+    alice.sign_up("secret-alice@test.local").await;
+    let group = alice.create_group("Secrets").await;
+    let general = alice.general_channel_id(&group).await;
+
+    link(&alice, &relay, &group, &ids).await;
+    let preview = discord_move::discord_move_preview(&alice.state, group.clone()).await.unwrap();
+    let quiet_plan = preview.channels.iter().find(|c| c.discord_id == ids.quiet).unwrap();
+    assert!(quiet_plan.private);
+    assert_eq!(quiet_plan.proposed, Proposed::Create, "a private channel is proposed as a new secret channel");
+    // A private channel never merges into one the whole group reads.
+    let refused = discord_move::discord_move_configure(
+        &alice.state,
+        group.clone(),
+        vec![MappingEntry { discord_id: ids.quiet.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }],
+    )
+    .await;
+    assert!(matches!(refused, Err(Error::User(UserError::DiscordMoveFailed))), "{refused:?}");
+
+    let mapping = vec![
+        MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) },
+        MappingEntry { discord_id: ids.quiet.clone(), action: MappingAction::Create, pollis_channel_id: None },
+    ];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.expect("configure");
+    drain(&relay, &group);
+    let quiet = alice.list_group_channels(&group).await.into_iter().find(|c| c["name"] == "quiet").expect("created");
+    assert_eq!(quiet["visibility"], "secret");
+    let quiet = quiet["id"].as_str().unwrap().to_string();
+    assert!(
+        imported(&alice.fetch_channel_messages(&quiet).await).iter().any(|m| m["content"].as_str().is_some_and(|c| c.contains("quiet 0"))),
+        "the admin who moved it reads it"
+    );
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+
+    // Bob could view #quiet on Discord (the Mods role): his claim puts him in it.
+    let mut bob = TestClient::new().await;
+    bob.sign_up("secret-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&bob.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined);
+    assert!(
+        bob.list_group_channels(&group).await.iter().any(|c| c["id"] == quiet.as_str()),
+        "a viewer on Discord is in the secret channel"
+    );
+    alice.process_commits_for(&quiet).await;
+    alice.process_commits_for(&general).await;
+    bob.poll().await;
+    assert!(
+        imported(&bob.fetch_channel_messages(&quiet).await).iter().any(|m| m["content"].as_str().is_some_and(|c| c.contains("quiet 0"))),
+        "and reads its imported history"
+    );
+    alice.send_channel_message(&quiet, "welcome bob").await;
+    assert!(bob.fetch_channel_messages(&quiet).await.iter().any(|m| m["content"] == "welcome bob"));
+
+    // Carol could not view it on Discord: she joins the group, never the channel.
+    let mut carol = TestClient::new().await;
+    carol.sign_up("secret-carol@test.local").await;
+    let start = discord_claim::discord_claim_begin(&carol.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&carol.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined && !claim.admin);
+    carol.poll().await;
+    assert!(!carol.list_group_channels(&group).await.iter().any(|c| c["id"] == quiet.as_str()));
+    carol.fetch_channel_messages(&general).await;
+    assert!(
+        !imported(&carol.fetch_channel_messages(&quiet).await).iter().any(|m| m["content"].as_str().is_some_and(|c| c.contains("quiet 0"))),
+        "a non-member is served none of its imported records"
+    );
+    let found = pollis_core::commands::messages::search_messages("quiet".into(), None, Some(group.clone()), None, Some(10), None, &carol.state)
+        .await
+        .unwrap();
+    assert!(found.results.iter().all(|r| r.conversation_id != quiet), "nor finds them");
+}

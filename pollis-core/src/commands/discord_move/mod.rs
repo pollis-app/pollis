@@ -517,7 +517,8 @@ fn retention_warning(days: i64, server_id: &str, now_ms: i64) -> Option<String> 
 }
 
 /// The review: each Discord channel the relay can read, matched to the group's channels by
-/// slug. Private channels propose skip.
+/// slug. A channel private on Discord proposes a new secret channel (#2555): only the people
+/// who could view it there read it here, each added as they claim their account.
 pub async fn discord_move_preview(state: &Arc<AppState>, group_id: String) -> Result<MovePreview> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
     let g = admin_group(state, &user_id, &group_id).await?;
@@ -536,9 +537,12 @@ fn channel_slug_of(c: &groups::Channel) -> String {
 
 fn build_preview(export: &pollis_import::model::Export, g: &GroupWithChannels, days: i64, now_ms: i64) -> MovePreview {
     use pollis_import::model::ChannelKind;
+    // A public Discord channel merges by slug into a public channel only: a secret one would
+    // hide its history from the group's other members.
     let by_slug: BTreeMap<String, String> = g
         .channels
         .iter()
+        .filter(|c| c.visibility == pollis_api::directory::CHANNEL_PUBLIC)
         .map(|c| (channel_slug_of(c), c.id.clone()))
         .collect();
     // Discord says a channel is private only through its overwrites, which the plan reads.
@@ -573,7 +577,7 @@ fn build_preview(export: &pollis_import::model::Export, g: &GroupWithChannels, d
                 let slug = pollis_api::channel_slug::derive_channel_slug(&c.name);
                 let private = c.private || private_of.get(c.id.as_str()).copied().unwrap_or(false);
                 let proposed = if private {
-                    Proposed::Skip
+                    Proposed::Create
                 } else {
                     match by_slug.get(&slug) {
                         Some(id) => Proposed::Merge { pollis_channel_id: id.clone() },
@@ -633,8 +637,12 @@ pub(crate) async fn configure_inner(
             MappingAction::Skip => continue,
             MappingAction::Merge => {
                 let id = entry.pollis_channel_id.clone().ok_or(Error::User(UserError::DiscordMoveFailed))?;
-                if !g.channels.iter().any(|ch| ch.id == id) {
+                let Some(target) = g.channels.iter().find(|ch| ch.id == id) else {
                     return Err(Error::User(UserError::ChannelGone));
+                };
+                // Private on Discord goes into a secret channel only, never one the whole group reads.
+                if c.private && target.visibility != pollis_api::directory::CHANNEL_SECRET {
+                    return Err(Error::User(UserError::DiscordMoveFailed));
                 }
                 id
             }
@@ -653,13 +661,16 @@ pub(crate) async fn configure_inner(
                         }
                     },
                 };
+                // Private on Discord: a secret channel (#2555). The admin moving it starts it; the
+                // people who could view it on Discord join as each claims their account.
+                let visibility = c.private.then(|| pollis_api::directory::CHANNEL_SECRET.to_string());
                 let created = groups::create_channel(
                     group_id.clone(),
                     name.clone(),
                     None,
                     user_id.clone(),
                     category_id,
-                    None,
+                    visibility,
                     None,
                     state,
                 )

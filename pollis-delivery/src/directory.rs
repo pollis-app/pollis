@@ -97,6 +97,7 @@ pub(crate) async fn catch_up_answer(
         blocked: None,
         advanced,
         ingest: None,
+        group_id: None,
     };
     let Some((mls_group_id, kind)) = first.resolved else {
         // Unknown id: unauthorized, never invented.
@@ -184,9 +185,11 @@ pub(crate) async fn catch_up_answer(
         None
     };
 
-    // Where the group's imported records stand (#1180), for a group's catch-up only.
+    // Where the group's imported records stand (#1180), for a group's catch-up only: a
+    // secret channel's are its group's (#2555), the ones the caller may read.
+    let ingest_group = first.owning_group.clone().unwrap_or_else(|| mls_group_id.clone());
     let ingest = if parsed.want_envelopes && kind != ConversationKind::Dm {
-        crate::ingest::ingest_head(&conn, &mls_group_id).await?
+        crate::ingest::ingest_head_for(&conn, &ingest_group, Some(&who)).await?
     } else {
         None
     };
@@ -206,6 +209,7 @@ pub(crate) async fn catch_up_answer(
         blocked,
         advanced,
         ingest,
+        group_id: first.owning_group,
     })
 }
 
@@ -505,6 +509,8 @@ struct CatchUpProbe {
     channel_ids: Vec<String>,
     /// [`membership_version`] of the resolved group.
     membership_version: i64,
+    /// The group owning the requested id when it is a channel (#2555).
+    owning_group: Option<String>,
 }
 
 /// One statement of scalar subqueries over the shared definitions: the
@@ -526,7 +532,8 @@ async fn catch_up_probe(
                   WHERE (group_id = {group} AND visibility = 'public') \
                      OR (id = {group} AND visibility = 'secret')), \
                 COALESCE((SELECT version FROM conversation_membership_version \
-                          WHERE conversation_id = {group}), 0)",
+                          WHERE conversation_id = {group}), 0), \
+                (SELECT group_id FROM channels WHERE id = :resolve_id)",
         member = crate::writes::member_predicate(RESOLVED_GROUP_SQL, ":user_id"),
         group = RESOLVED_GROUP_SQL,
     );
@@ -549,6 +556,7 @@ async fn catch_up_probe(
         member: row.get::<i64>(3)? != 0,
         channel_ids: serde_json::from_str(&channels)?,
         membership_version: row.get(5)?,
+        owning_group: row.get::<Option<String>>(6)?,
     })
 }
 

@@ -26,12 +26,13 @@
  *   POST /__test/fail_undo { count }                  the next `count` undo calls answer 503
  *   POST /__test/state { group }                      the move's stored meta and key (null once forgotten), and the servers the bot left
  *   POST /__test/fail_key { count }                   the next `count` rotation reports answer 503
+ *   POST /__test/private { channel }                  the channel is for the Mods role only (#2555)
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { CH, G1, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
+import { CH, G1, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
 
 /** How many more `/v1/moves/undo` calls answer 503 (`/__test/fail_undo`). */
 let failUndo = 0;
@@ -125,6 +126,18 @@ const server = createServer(async (req, res) => {
         const m = relay.mock.addMessage(channel, relay.clock.t, input.content, input.author ?? U_PLAIN);
         const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
         send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
+        return;
+      }
+      case "/__test/private": {
+        // @everyone denied View Channel, the Mods role allowed it: private on Discord.
+        const ch = relay.mock.guilds.get(G1)?.channels.find((c) => c.id === input.channel);
+        if (ch) {
+          ch.permission_overwrites = [
+            { id: G1, type: 0, allow: "0", deny: "1024" },
+            { id: R_MOD, type: 0, allow: "1024", deny: "0" },
+          ];
+        }
+        send(res, 200, "application/json", JSON.stringify({ ok: ch !== undefined }));
         return;
       }
       case "/__test/edit":

@@ -247,6 +247,32 @@ pub async fn leave_all_in_group(
     Ok(channels)
 }
 
+/// Add `user_id` to the channels of `channels` that are secret channels of `group_id`: the ones
+/// a Discord claim proves they could view on Discord (#2555, the relay's signed list). Anything
+/// else in the list (a public channel, another group's, a gone one) is ignored. The caller has
+/// checked the proof; `user_id` must be a member of the group already. Their devices join the
+/// channel's MLS group by external commit, which membership now admits.
+pub async fn admit_from_discord(
+    conn: &Connection,
+    group_id: &str,
+    user_id: &str,
+    channels: &[String],
+) -> anyhow::Result<Vec<String>> {
+    let mut admitted = Vec::new();
+    for channel in channels.iter().take(MAX_MEMBERS_PER_REQUEST) {
+        match secret_channel(conn, channel).await? {
+            Some((g, _)) if g == group_id => {}
+            _ => continue,
+        }
+        if is_secret_member(conn, channel, user_id).await? {
+            continue;
+        }
+        insert_members(conn, channel, std::slice::from_ref(&user_id.to_string()), user_id).await?;
+        admitted.push(channel.clone());
+    }
+    Ok(admitted)
+}
+
 /// Tear down every channel of `candidates` that is a secret channel with no member left, history
 /// and all, inside the caller's transaction. Returns the ones torn down, whose commit-log rows the
 /// caller purges after commit. A candidate that still has a member, or is gone, is left alone.

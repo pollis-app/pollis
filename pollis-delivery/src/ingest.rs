@@ -727,23 +727,36 @@ pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Res
         return Ok(AuthRejection::Forbidden.into_response());
     }
     let limit = parsed.limit.unwrap_or(MAX_FETCH).clamp(1, MAX_FETCH);
-    Ok(ok_response::<IngestFetchBody>(read_records(&conn, &parsed.group_id, parsed.after_seq, limit).await?))
+    Ok(ok_response::<IngestFetchBody>(read_records(&conn, &parsed.group_id, parsed.after_seq, limit, &who).await?))
 }
 
-/// The group's records past `after_seq`, its reset counter and head.
+/// The records of `group_id` that `reader` may read: every one but those of a secret channel
+/// (#2555) it is not in. As SQL over `ingest_record` (unaliased), the reader bound as `{reader}`.
+fn readable_record_sql(reader: &str) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM channels c \
+                     WHERE c.id = ingest_record.conversation_id AND c.visibility = 'secret' \
+                       AND NOT {})",
+        crate::writes::secret_member_predicate("c.id", reader)
+    )
+}
+
+/// The group's records past `after_seq` that `reader` may read, its reset counter and head.
 pub async fn read_records(
     conn: &Connection,
     group_id: &str,
     after_seq: i64,
     limit: u32,
+    reader: &str,
 ) -> anyhow::Result<IngestFetchResponse> {
-    let head = ingest_head(conn, group_id).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    let head = ingest_head_for(conn, group_id, Some(reader)).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    let sql = format!(
+        "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid \
+         FROM ingest_record WHERE group_id = ?1 AND seq > ?2 AND {} ORDER BY seq LIMIT ?3",
+        readable_record_sql("?4"),
+    );
     let mut rows = conn
-        .query(
-            "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid \
-             FROM ingest_record WHERE group_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
-            libsql::params![group_id.to_string(), after_seq, i64::from(limit)],
-        )
+        .query(&sql, libsql::params![group_id.to_string(), after_seq, i64::from(limit), reader.to_string()])
         .await?;
     let mut records = Vec::new();
     while let Some(row) = rows.next().await? {
@@ -767,12 +780,26 @@ pub async fn read_records(
 
 /// Where a group's records stand, or `None` when it never had any and never undid a move.
 pub async fn ingest_head(conn: &Connection, group_id: &str) -> anyhow::Result<Option<IngestHead>> {
+    ingest_head_for(conn, group_id, None).await
+}
+
+/// [`ingest_head`] over the records `reader` may read (#2555), or all of them for `None`, so a
+/// member is never told it is behind on records it will not be served.
+pub async fn ingest_head_for(
+    conn: &Connection,
+    group_id: &str,
+    reader: Option<&str>,
+) -> anyhow::Result<Option<IngestHead>> {
+    let visible = match reader {
+        Some(_) => readable_record_sql("?2"),
+        None => "1".to_string(),
+    };
+    let sql = format!(
+        "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1 AND {visible}), 0), \
+                COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)"
+    );
     let mut rows = conn
-        .query(
-            "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1), 0), \
-                    COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)",
-            libsql::params![group_id.to_string()],
-        )
+        .query(&sql, libsql::params![group_id.to_string(), reader.unwrap_or_default().to_string()])
         .await?;
     Ok(match rows.next().await? {
         Some(row) => {
@@ -820,6 +847,10 @@ pub async fn apply_claim_role(
     else {
         return Ok(None);
     };
+    // The secret channels they could view on Discord (#2555), whatever their role.
+    if let Some(g) = att.guild.as_ref() {
+        crate::secret_channels::admit_from_discord(conn, &body.group_id, actor, &g.channels).await?;
+    }
     if role == "admin" {
         return Ok(Some(true));
     }

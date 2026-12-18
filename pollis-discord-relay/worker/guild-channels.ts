@@ -49,7 +49,7 @@ export function everyonePermissions(guild: unknown, guildId: string): bigint | n
 }
 
 /** Whether `@everyone` can view `c`: the role's permissions with the channel's own overwrite. */
-function visibleToEveryone(c: ChannelLike, guildId: string, everyone: bigint): boolean {
+export function visibleToEveryone(c: ChannelLike, guildId: string, everyone: bigint): boolean {
   if ((everyone & ADMINISTRATOR) !== 0n) {
     return true;
   }

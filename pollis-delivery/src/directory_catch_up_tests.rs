@@ -155,6 +155,7 @@ mod legacy {
                 blocked: None,
                 advanced: Some(0),
                 ingest: None,
+                group_id: None,
             });
         };
         if !is_member(&conn, &mls_group_id, &who).await? {
@@ -174,6 +175,7 @@ mod legacy {
                 blocked: None,
                 advanced: Some(0),
                 ingest: None,
+                group_id: None,
             });
         }
         let conversation_ids = match kind {
@@ -224,6 +226,7 @@ mod legacy {
             blocked: None,
             advanced: Some(0),
             ingest: None,
+            group_id: crate::secret_channels::owning_group(&conn, &parsed.conversation_id).await?,
         })
     }
 }

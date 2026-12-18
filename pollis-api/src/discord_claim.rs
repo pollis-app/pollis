@@ -113,6 +113,11 @@ pub struct GuildProof {
     pub id: String,
     /// Owner, Administrator or Manage Server there.
     pub manage: bool,
+    /// The moved group's secret channels (#2555) whose Discord channel this person could view:
+    /// Pollis channel ids, as the relay mapped them. The DS adds the person to each one that is
+    /// a secret channel of the group. Absent from a relay before secret channels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub channels: Vec<String>,
 }
 
 /// A verified attestation.
@@ -306,7 +311,7 @@ mod tests {
         let att = test_key::attest_with("1001", &n, now, Some(("555", true)));
         let proof = DiscordProof { attestation: att, r: B64.encode(r) };
         let ok = check_proof(&proof, "g1", "alice", "555", now, true).unwrap();
-        assert_eq!(ok.guild, Some(GuildProof { id: "555".into(), manage: true }));
+        assert_eq!(ok.guild, Some(GuildProof { id: "555".into(), manage: true, channels: Vec::new() }));
         assert_eq!(check_proof(&proof, "g1", "bob", "555", now, true), Err(ProofError::Invalid));
         assert_eq!(check_proof(&proof, "g2", "alice", "555", now, true), Err(ProofError::Invalid));
         assert_eq!(check_proof(&proof, "g1", "alice", "556", now, true), Err(ProofError::WrongServer));

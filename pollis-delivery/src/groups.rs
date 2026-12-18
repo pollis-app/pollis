@@ -1775,6 +1775,8 @@ pub async fn apply_redeem_invite_link_with(
 
     // A gated link: the claim must prove membership of the moving server.
     let mut admin = false;
+    // The secret channels the proof says they could view on Discord (#2555).
+    let mut discord_channels: Vec<String> = Vec::new();
     if discord_gated {
         let guild = crate::ingest::move_guild(conn, &group_id).await?;
         let checked = match (guild, body.discord_proof.as_ref()) {
@@ -1793,7 +1795,10 @@ pub async fn apply_redeem_invite_link_with(
             record_redemption(conn, &body.attempt_id, Some(&link_id), &user, false).await?;
             return Ok(RedeemOutcome::Rejected);
         };
-        admin = att.guild.is_some_and(|g| g.manage);
+        if let Some(g) = att.guild {
+            admin = g.manage;
+            discord_channels = g.channels;
+        }
     }
 
     // Already a member: idempotent success, no use burned.
@@ -1805,6 +1810,7 @@ pub async fn apply_redeem_invite_link_with(
             )
             .await?;
         }
+        crate::secret_channels::admit_from_discord(conn, &group_id, &user, &discord_channels).await?;
         let group_name = group_name(conn, &group_id).await?;
         return Ok(RedeemOutcome::Joined {
             group_id,
@@ -1846,6 +1852,8 @@ pub async fn apply_redeem_invite_link_with(
         libsql::params![body.attempt_id.clone(), link_id, user.clone()],
     )
     .await?;
+    // Now a member: into the secret channels they could view on Discord (#2555).
+    crate::secret_channels::admit_from_discord(&tx, &group_id, &user, &discord_channels).await?;
     tx.commit().await?;
 
     let group_name = group_name(conn, &group_id).await?;

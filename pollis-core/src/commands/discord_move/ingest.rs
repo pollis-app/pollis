@@ -863,6 +863,17 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
     Ok(())
 }
 
+/// Read the group's imported records again from the first one (#2555): a secret channel's
+/// records are served to its members only, so a device that just joined one is owed records it
+/// passed over. Stored records are kept (each store is `INSERT OR IGNORE`).
+pub(crate) async fn reread_from_start(state: &Arc<AppState>, group_id: &str) -> Result<()> {
+    super::with_db(state, |conn| {
+        conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
+        Ok(())
+    })
+    .await
+}
+
 /// Remove every imported row of the group from this device (Undo, here or on another device).
 pub(crate) async fn purge_local(state: &Arc<AppState>, group_id: &str) -> Result<()> {
     super::with_db(state, |conn| {

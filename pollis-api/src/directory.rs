@@ -168,6 +168,11 @@ pub struct CatchUpResponse {
     /// fetches what it has not read. `None` for a group with none, and from an older DS.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ingest: Option<crate::ingest::IngestHead>,
+    /// The group a channel belongs to (#2555), when the id named a channel: a secret channel's
+    /// `mls_group_id` is the channel itself, not its group, whose imported records (`ingest`)
+    /// it shares. `None` for a DM, a group id, and from an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
 }
 
 /// A position in the commit log: the next epoch a commit in `generation` would
