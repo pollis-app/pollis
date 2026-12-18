@@ -132,7 +132,7 @@ run "$t"
 if [ "$rc" -ne 0 ] && [[ "$out" == *"no facts declared"* ]]; then ok "an empty registry fails"; else bad "empty registry should fail: $out"; fi
 
 t="$(fresh_tree words)"
-mutate "$t/website/retention.html" "<strong>twelve months</strong>" "<strong>12 months</strong>"
+mutate "$t/website/retention.html" "unused for more than 12 months" "unused for more than twelve months"
 run "$t"
 if [ "$rc" -eq 0 ]; then ok "\"12\" and \"twelve\" are the same value"; else bad "digit form should satisfy a word-form fact: $out"; fi
 
