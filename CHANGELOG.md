@@ -23,6 +23,17 @@ tag date, UTC.
 
 ---
 
+## v1.19.32 — 2026-12-18
+
+- **Secret channels.** Anyone in a group can create a secret channel. Only its members can see
+  it or read it, and any member can add someone else from the group. Admins see how many secret
+  channels a group has and can delete one, but can't open them. Each secret channel is encrypted
+  for its members alone.
+- **One kind of channel.** There are no separate text and voice channels any more. Every channel
+  holds messages, and you can start or join a call in any channel. The sidebar shows who is in a
+  call. Channels that were voice channels keep working and now show their messages too.
+- **Typing line lines up.** "Someone is typing" now starts where message text starts, in both looks.
+
 ## v1.19.31 — 2026-12-17
 
 - **Moving from Discord, smoother.**
