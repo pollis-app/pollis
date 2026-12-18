@@ -62,7 +62,8 @@ echo "==> building the peer"
 (cd "$REPO" && cargo build -q -p pollis-tui --example pending_badge_peer)
 PEER_BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/pending_badge_peer"
 PEER_DIR="$(mktemp -d)"
-trap 'rm -rf "$PEER_DIR"' EXIT
+# Keep the script's exit status: under bash 3.2 a trap's last command replaces it.
+trap 'rc=$?; rm -rf "$PEER_DIR"; exit "$rc"' EXIT
 
 # Run one peer to completion; fail with its stderr if it does not print $2.
 run_peer() {
@@ -87,7 +88,7 @@ FLOW_ENV=(-e REQ_A_HANDLE="$REQ_A_HANDLE"
   -e REQ_B_NAME="$REQ_B_NAME" -e OWNER_HANDLE="$OWNER_HANDLE" -e GROUP_NAME="$GROUP_NAME")
 
 echo "==> 1/3 device signs up with a 32-character handle"
-maestro --device "$DEVICE" test "${DEBUG_ARGS[@]}" "${ENV_ARGS[@]}" \
+maestro --device "$DEVICE" test ${DEBUG_ARGS[@]+"${DEBUG_ARGS[@]}"} ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} \
   -e MAESTRO_EMAIL="$PRIMARY_EMAIL" "${FLOW_ENV[@]}" "$FLOWS/1-signup.yaml"
 
 echo "==> two long-handled strangers ask to message the device; a third invites it"
@@ -96,10 +97,10 @@ run_peer req-b PEER_REQUESTED "$REQ_B_HANDLE" "$REQ_B_NAME" request "$REQ_B_EMAI
 run_peer owner PEER_INVITED "$OWNER_HANDLE" "" invite "$OWNER_EMAIL" "$PRIMARY_EMAIL"
 
 echo "==> 2/3 Message requests, Direct and Members"
-maestro --device "$DEVICE" test "${DEBUG_ARGS[@]}" "${ENV_ARGS[@]}" "${FLOW_ENV[@]}" \
+maestro --device "$DEVICE" test ${DEBUG_ARGS[@]+"${DEBUG_ARGS[@]}"} ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} "${FLOW_ENV[@]}" \
   "$FLOWS/2-lists.yaml"
 
 echo "==> 3/3 sign out through the sheet"
-maestro --device "$DEVICE" test "${DEBUG_ARGS[@]}" "${ENV_ARGS[@]}" "${FLOW_ENV[@]}" \
+maestro --device "$DEVICE" test ${DEBUG_ARGS[@]+"${DEBUG_ARGS[@]}"} ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} "${FLOW_ENV[@]}" \
   "$FLOWS/3-sign-out.yaml"
 echo "==> long-handles passed"
