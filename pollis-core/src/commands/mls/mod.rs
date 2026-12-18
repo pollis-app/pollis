@@ -46,6 +46,9 @@ pub(crate) use ds_client::{
     ds_post_session_ok, ds_post_signed_or_session, ds_post_signed_or_session_json,
     ds_post_signed_or_session_ok, EnvelopePost,
 };
+// Test peers post a request as an older client would (#2557: a voice channel made the old way).
+#[cfg(feature = "test-harness")]
+pub use ds_client::ds_post_json as ds_post_json_for_test;
 // Desktop-only (voice roster); mobile has no Rust-side participants path.
 #[cfg(feature = "realtime")]
 pub(crate) use ds_client::ds_livekit_participants;

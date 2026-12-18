@@ -55,7 +55,6 @@ import AlertCircle from "lucide-react-native/icons/circle-alert";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ArrowRight from "lucide-react-native/icons/arrow-right";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
-import Volume2 from "lucide-react-native/icons/volume-2";
 import Info from "lucide-react-native/icons/info";
 import CloudOff from "lucide-react-native/icons/cloud-off";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
@@ -202,7 +201,6 @@ export const Icon = {
   appearance: wrap(Contrast),
   gear: wrap(Settings, 16),
   inbox: wrap(Inbox, 14),
-  speak: wrap(Volume2, 14),
   mic: wrap(Mic, 14),
   micOff: wrap(MicOff, 14),
   headphones: wrap(Headphones, 14),

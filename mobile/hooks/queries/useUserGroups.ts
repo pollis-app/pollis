@@ -8,10 +8,8 @@ import type { Channel, ChannelCategory, Group } from "../../types";
 import { groupInviteQueryKeys, type GroupMember } from "./useGroupInvites";
 
 export interface GroupWithChannels extends Group {
-  /** Text channels in display order (#2031); mobile shows no voice rooms (#185). */
+  /** Every channel, in display order (#2031). One channel kind (#2557): each holds text; mobile has no call UI. */
   channels: Channel[];
-  /** Every channel, voice rooms included, in display order: what Edit mode arranges (#2031). */
-  allChannels?: Channel[];
   /** In display order (#2031). */
   categories?: ChannelCategory[];
   /** The viewer's role in this group ("admin" | "member"). */
@@ -119,14 +117,8 @@ export function useUserGroupsWithChannels() {
         "list_user_groups_with_channels",
         { userId: currentUser.id },
       );
-      // Mobile has no voice UI (#185): drop voice channels here, the groups-tab path's single filter.
-      // Edit mode still arranges them (#2031), so the whole list is kept beside.
-      return groups.map((g) => ({
-        ...g,
-        allChannels: g.channels,
-        categories: g.categories ?? [],
-        channels: g.channels.filter((c) => c.channel_type !== "voice"),
-      }));
+      // One channel kind (#2557): a former voice channel is an ordinary channel here too.
+      return groups.map((g) => ({ ...g, categories: g.categories ?? [] }));
     },
     enabled: !!currentUser,
     staleTime: 1000 * 60,
@@ -153,7 +145,6 @@ export function useCreateGroup() {
         description: vars.description ?? null,
         ownerId: currentUser.id,
         createDefaultTextChannel: vars.createDefaultTextChannel ?? false,
-        createDefaultVoiceChannel: false,
       });
     },
     onSuccess: (group) => {
@@ -205,7 +196,6 @@ export function useCreateChannel(groupId: string | null) {
         groupId,
         name: vars.name,
         description: vars.description ?? null,
-        channelType: "text",
         creatorId: currentUser.id,
         categoryId: vars.categoryId ?? null,
       });
@@ -230,12 +220,10 @@ export function useGroupChannels(groupId: string | null) {
       if (!groupId || !currentUser) {
         throw new Error("No group ID provided");
       }
-      const channels = await invoke<Channel[]>("list_group_channels", {
+      return await invoke<Channel[]>("list_group_channels", {
         groupId,
         requesterId: currentUser.id,
       });
-      // Mobile has no voice UI (#185).
-      return channels.filter((c) => c.channel_type !== "voice");
     },
     enabled: !!groupId && !!currentUser,
     staleTime: 1000 * 60,

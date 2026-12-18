@@ -34,10 +34,8 @@ type Block = ChannelBlock<Channel, ChannelCategory>;
 type Kind = "channel" | "category";
 
 interface Props {
-  /** Text channels, display order (what the list shows). */
+  /** Every channel, display order: what the list shows and Edit mode arranges. */
   channels: Channel[];
-  /** Every channel, voice rooms included: what Edit mode arranges. */
-  allChannels: Channel[];
   categories: ChannelCategory[];
   editing: boolean;
   selectedChannelId?: string | null;
@@ -104,8 +102,8 @@ function GroupChannelListImpl(props: Props) {
     toggleCategoryCollapsed(id);
   };
   const blocks = useMemo(
-    () => channelBlocks(editing ? props.allChannels : props.channels, categories),
-    [editing, props.allChannels, props.channels, categories],
+    () => channelBlocks(props.channels, categories),
+    [props.channels, categories],
   );
   const layouts = useRef(new Map<string, { y: number; h: number }>());
   const [drag, setDragState] = useState<Drag | null>(null);
@@ -248,7 +246,6 @@ function GroupChannelListImpl(props: Props) {
 
   const renderChannel = (c: Channel) => {
     const unread = unreadCounts[c.id] ?? 0;
-    const isVoice = c.channel_type === "voice";
     const selected = !editing && props.selectedChannelId === c.id;
     const isMuted = props.mutedChannels?.has(c.id) ?? false;
     const color = selected ? semantic.accent : isMuted ? semantic.muted : unread > 0 ? semantic.text : semantic.dim;
@@ -258,7 +255,8 @@ function GroupChannelListImpl(props: Props) {
         ? t("group.panel.channelUnread", { name: c.name, count: unread })
         : c.name;
     const label = isMuted ? joinList(base, t("channels:channel.mutedHint")) : base;
-    const icon = isVoice ? <Icon.speak size={16} color={color} /> : <Icon.hash size={16} color={color} />;
+    // One channel kind (#2557): every channel is a text channel on mobile, with no call UI.
+    const icon = <Icon.hash size={16} color={color} />;
     if (editing) {
       return (
         <View
