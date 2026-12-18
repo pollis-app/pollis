@@ -498,7 +498,7 @@ pub(crate) async fn pairing_app_view(
     );
     let me = crate::commands::mls::current_user_id(state).await?;
     let channels: Vec<ChannelOption> =
-        text_channels(state, group_id, &me).await?.into_iter().filter(|c| manifest.requests_channel(&c.name)).collect();
+        group_channels(state, group_id, &me).await?.into_iter().filter(|c| manifest.requests_channel(&c.name)).collect();
     let suggested_grants = full_grants(&manifest, &channels);
     Ok(PairingAppView {
         device_name,
@@ -516,11 +516,10 @@ pub(crate) async fn pairing_app_view(
     })
 }
 
-async fn text_channels(state: &Arc<AppState>, group_id: &str, me: &str) -> Result<Vec<ChannelOption>> {
+async fn group_channels(state: &Arc<AppState>, group_id: &str, me: &str) -> Result<Vec<ChannelOption>> {
     let channels = crate::commands::groups::list_group_channels(group_id.to_string(), me.to_string(), state).await?;
     Ok(channels
         .into_iter()
-        .filter(|c| c.channel_type == "text")
         .map(|c| ChannelOption { id: c.id, name: c.name })
         .collect())
 }
@@ -537,7 +536,7 @@ async fn load(state: &Arc<AppState>, group_id: &str, bot_user_id: &str, audit: &
     let Some(app) = apps.into_iter().find(|a| a.bot_user_id == bot_user_id) else {
         return Err(crate::error::Error::UserDetail(crate::error::UserError::BotGone, "no bot with that id in this group".into()));
     };
-    let channels = text_channels(state, group_id, &me).await?;
+    let channels = group_channels(state, group_id, &me).await?;
     let latest_seq = app.approval.as_ref().map_or(0, |a| a.seq);
     let (verified, approval_refusal) = match &app.approval {
         None => (None, None),

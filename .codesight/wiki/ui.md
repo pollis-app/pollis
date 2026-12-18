@@ -115,8 +115,8 @@ guard shared by a list's rows) for anything else. The rule is pure in
   over its trigger does not get the release's click either (the click's
   target is the common ancestor of the press and the release).
 
-Converted: Sidebar rows and headers (not voice channels — arriving can
-auto-join, which others see), the chevrons and Close; the breadcrumb bar
+Converted: Sidebar rows and headers (an admin's draggable rows stay on click;
+opening a channel never joins its call, #2557), the chevrons and Close; the breadcrumb bar
 (back, forward, crumbs, search, settings); conversation headers (pins, rename,
 the DM name); message Reply, Edit, More and Reply in thread; reply-quote
 jumps; the thread count; the emoji picker trigger and category rail; opening
@@ -584,8 +584,8 @@ optimistic moves that mirror the DS and the one-slot steps for keyboard and scre
 
 - **Desktop** (`Sidebar` → `SidebarGroupChannels`): a label is a `SidebarRow` with
   `variant="label"` at the channels' indent; channels under it are not indented further. Collapsed,
-  it shows the summed unread of its text channels and keeps the open channel and a joined voice
-  room. Admins only: rows are dragged with the pointer (`useSidebarArrange`, pointer events rather
+  it shows the summed unread of its channels and keeps the open channel and the channel whose call
+  this device is in. Admins only: rows are dragged with the pointer (`useSidebarArrange`, pointer events rather
   than HTML5 drag and drop; the slot is a 2px accent line, never an edge stripe), Alt+↑/↓ moves a
   focused row a slot, the group row's "+" opens New channel / New category in place, and a
   label's "+" and ⋯ (Rename inline with `InlineInput`; Delete as an inline confirmation that
@@ -1341,7 +1341,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**285 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**287 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1602,9 +1602,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **TextInput** — props: label, ariaLabel, value, onChange, placeholder, description, error, disabled, type, className, id, required, autoFocus, autoComplete — `frontend/src/components/ui/TextInput.tsx`
 - **ThemedQr** — props: value, size, title — `frontend/src/components/ui/ThemedQr.tsx`
 
-### `components/Voice` (14)
+### `components/Voice` (16)
 
 - **CameraPicker** — `frontend/src/components/Voice/CameraPicker.tsx`
+- **ChannelCallBar** — `frontend/src/components/Voice/ChannelCallBar.tsx`
 - **MicLevelMeter** — props: subscribe, label, testId — `frontend/src/components/Voice/MicLevelMeter.tsx`
 - **RemoteUserVolumeSlider** — props: identity, participantName — `frontend/src/components/Voice/RemoteUserVolumeSlider.tsx`
 - **RemoteVideoTile** — `frontend/src/components/Voice/RemoteVideoTile.tsx`
@@ -1615,6 +1616,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SignalBars** — props: quality, testId, className — `frontend/src/components/Voice/SignalBars.tsx`
 - **SourceCard** — props: disabled, onPick, testId, title, subtitle, thumbnail, icon — `frontend/src/components/Voice/SourceCard.tsx`
 - **SpeakingAnnouncer** — `frontend/src/components/Voice/SpeakingAnnouncer.tsx`
+- **StartChannelCallButton** — `frontend/src/components/Voice/StartChannelCallButton.tsx`
 - **VoiceBar** — props: channelId, channelName — `frontend/src/components/Voice/VoiceBar.tsx`
 - **VoiceChannelMembers** — props: channelId, groupId, enabled — `frontend/src/components/Voice/VoiceChannelMembers.tsx`
 - **VoiceInputModeSelect** — props: value, onChange — `frontend/src/components/Voice/VoiceInputModeSelect.tsx`

@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "ቻናሎች",
     "uncategorised": "በምድብ ውስጥ ያልሆኑ",
-    "voice": "ድምፅ",
     "exists": "አስቀድሞ አለ",
     "privateOnSource": "በ{{source}} ላይ የግል ነው። እያንዳንዱ የቡድን አባል ያየዋል።",
     "emptyCategory": "ባዶ ምድብ",
     "noteAnnouncement": "የማስታወቂያ ቻናል፣ እንደ ጽሑፍ ቻናል ይገባል",
     "noteForum": "መድረክ፣ እንደ ጽሑፍ ቻናል ይገባል",
-    "noteStage": "Stage፣ እንደ ድምፅ ቻናል ይገባል",
     "noteRenamed": "ከ{{from}} ተሰይሟል",
     "noteArchived": "በ{{source}} ላይ በማህደር ተቀምጧል",
     "overwriteRole": "{{target}}፦ {{rules}}",

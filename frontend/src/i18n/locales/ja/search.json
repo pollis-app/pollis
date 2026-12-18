@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "チャンネル、ボイス、DM、ユーザー、設定へ移動...",
+    "placeholder": "チャンネル、DM、ユーザー、設定へ移動...",
     "hintNavigate": "移動",
     "hintSelect": "Enterで選択",
     "hintClose": "Escで閉じる",
     "permalinkMissing": "このメッセージはこのデバイスにありません。",
     "permalinkResolving": "メッセージを開いています…",
     "noMatches": "一致する項目はありません",
-    "emptyHint": "チャンネル、ボイスチャンネル、DM、ユーザー、設定ページへ移動",
+    "emptyHint": "チャンネル、DM、ユーザー、設定ページへ移動",
     "live": "ライブ",
     "liveTerminal": "[ライブ]",
     "searchMessagesFor": "「{{query}}」でメッセージを検索"

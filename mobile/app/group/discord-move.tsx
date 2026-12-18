@@ -59,7 +59,7 @@ function DiscordMoveScreen() {
       setCopied("failed");
     }
   };
-  const textChannels = channels.filter((c) => c.channel_type !== "voice").map((c) => ({ id: c.id, name: c.name }));
+  const pollisChannels = channels.map((c) => ({ id: c.id, name: c.name }));
 
   const beginButton = (label: string, testID: string, variant: "primary" | "secondary") => (
     <Button
@@ -173,7 +173,7 @@ function DiscordMoveScreen() {
         <MoveReviewForm
           key={preview.data.server.id}
           preview={preview.data}
-          pollisChannels={textChannels}
+          pollisChannels={pollisChannels}
           isPending={configure.isPending}
           error={configure.isError ? errorText(configure.error, t("move.review.failed")) : null}
           onStart={(mapping) => configure.mutate(mapping)}

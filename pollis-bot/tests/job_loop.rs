@@ -76,6 +76,20 @@ async fn a_handler_error_discards_every_action_and_claims_nothing() {
     assert_eq!(core.claim_calls.load(Ordering::SeqCst), 0);
 }
 
+/// #2557: one channel kind. A former voice channel is an ordinary channel of the group, so a bot
+/// posts there like anywhere else in its group.
+#[tokio::test]
+async fn a_former_voice_channel_takes_posts() {
+    let ds = Arc::new(FakeDs::default());
+    let core = FakeCore::new("01HOSTA", ds.clone());
+    let alerts = Installation::new(core, Arc::new(PostHandler));
+    let report = alerts.run_job(hook("d2", "standup", "hello")).await.unwrap();
+    assert!(matches!(webhook_outcome(&report), TriggerOutcome::Applied { posted: 1, .. }), "{report:?}");
+    let posts = ds.posts();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(posts[0].1, "01VOICE");
+}
+
 #[tokio::test]
 async fn an_action_outside_the_grants_is_refused_and_never_applied() {
     let ds = Arc::new(FakeDs::default());
@@ -90,8 +104,6 @@ async fn an_action_outside_the_grants_is_refused_and_never_applied() {
             refused: vec![Refusal::ChannelNotGranted { channel: "01OTHERGROUPCHANNEL".into() }],
         }
     );
-    let report = alerts.run_job(hook("d2", "standup", "voice")).await.unwrap();
-    assert!(matches!(webhook_outcome(&report), TriggerOutcome::Applied { posted: 0, .. }));
     assert!(ds.posts().is_empty());
 
     // Refusing one action does not take the granted one with it.

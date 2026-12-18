@@ -22,7 +22,6 @@
     "joinRequests": "加入申请",
     "bots": "机器人",
     "leave": "退出群组",
-    "joinVoiceChat": "加入语音聊天",
     "inCall_other": "{{count}} 人在通话中"
   },
   "channel": {
@@ -43,8 +42,6 @@
     "slugPlaceholder": "general",
     "descriptionLabel": "描述",
     "descriptionPlaceholder": "描述（可选）…",
-    "voiceLabel": "语音频道",
-    "voiceDescription": "语音频道用于音视频通话，而不是文字消息。",
     "submit": "创建频道",
     "submitting": "创建中…",
     "selectGroupFirst": "请先选择一个群组",
@@ -76,8 +73,6 @@
     "descriptionPlaceholder": "描述（可选）…",
     "textChannelLabel": "创建默认文字频道",
     "textChannelDescription": "为新群组添加一个 #General 文字频道。之后随时可以添加更多频道。",
-    "voiceChannelLabel": "创建默认语音频道",
-    "voiceChannelDescription": "为新群组添加一个语音聊天频道。之后随时可以添加更多频道。",
     "submit": "创建群组",
     "submitting": "创建中…",
     "slugInvalid": "标识必须至少包含一个字母或数字",

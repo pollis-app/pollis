@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "ወደ ቻናል፣ ድምፅ፣ ቀጥታ መልዕክት፣ ተጠቃሚ ወይም ቅንብሮች ይሂዱ...",
+    "placeholder": "ወደ ቻናል፣ ቀጥታ መልዕክት፣ ተጠቃሚ ወይም ቅንብሮች ይሂዱ...",
     "hintNavigate": "አስስ",
     "hintSelect": "ለመምረጥ Enter",
     "hintClose": "ለመዝጋት Esc",
     "permalinkMissing": "ይህ መልዕክት በዚህ መሣሪያ ላይ የለዎትም።",
     "permalinkResolving": "መልዕክቱን በመክፈት ላይ…",
     "noMatches": "ምንም የሚዛመድ አልተገኘም",
-    "emptyHint": "ወደ ቻናል፣ የድምፅ ቻናል፣ ቀጥታ መልዕክት፣ ተጠቃሚ ወይም የቅንብሮች ገጽ ይሂዱ",
+    "emptyHint": "ወደ ቻናል፣ ቀጥታ መልዕክት፣ ተጠቃሚ ወይም የቅንብሮች ገጽ ይሂዱ",
     "live": "ቀጥታ",
     "liveTerminal": "[ቀጥታ]",
     "searchMessagesFor": "\"{{query}}\"ን በመልዕክቶች ውስጥ ፈልግ"

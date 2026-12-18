@@ -18,13 +18,11 @@ export const isPendingCategory = (id: string) => id.startsWith(PENDING_CATEGORY_
 
 type Snapshot = { tree: GroupWithChannels[] | undefined; channels: Channel[] | undefined };
 
-/** The arranged form of one group: every channel (voice too) and the categories. */
+/** The arranged form of one group: every channel and the categories. */
 interface Arranged {
   all: Channel[];
   categories: ChannelCategory[];
 }
-
-const textOnly = (all: Channel[]) => all.filter((c) => c.channel_type !== "voice");
 
 async function editGroup(
   queryClient: QueryClient,
@@ -46,17 +44,13 @@ async function editGroup(
   if (!group) {
     return snapshot;
   }
-  const next = edit({ all: group.allChannels ?? group.channels, categories: group.categories ?? [] });
+  const next = edit({ all: group.channels, categories: group.categories ?? [] });
   queryClient.setQueryData<GroupWithChannels[]>(treeKey, (tree) =>
-    tree?.map((g) =>
-      g.id === groupId
-        ? { ...g, allChannels: next.all, channels: textOnly(next.all), categories: next.categories }
-        : g,
-    ),
+    tree?.map((g) => (g.id === groupId ? { ...g, channels: next.all, categories: next.categories } : g)),
   );
   // The panel prefers the group's own channel read; keep it in step.
   if (snapshot.channels) {
-    queryClient.setQueryData<Channel[]>(channelsKey, textOnly(next.all));
+    queryClient.setQueryData<Channel[]>(channelsKey, next.all);
   }
   return snapshot;
 }
@@ -91,8 +85,8 @@ function useArrangement<V extends { groupId: string }, R>(
           if (g.id !== vars.groupId) {
             return g;
           }
-          const next = landed({ all: g.allChannels ?? g.channels, categories: g.categories ?? [] }, data);
-          return { ...g, allChannels: next.all, channels: textOnly(next.all), categories: next.categories };
+          const next = landed({ all: g.channels, categories: g.categories ?? [] }, data);
+          return { ...g, channels: next.all, categories: next.categories };
         }),
       );
     },

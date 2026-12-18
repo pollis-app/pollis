@@ -52,7 +52,7 @@ function DiscordClaimsScreen() {
   // The claim is posted through a channel of the group: the one it was started from, else the
   // first text channel.
   const channelId =
-    channel ?? group?.channels.find((c) => c.channel_type !== "voice")?.id ?? null;
+    channel ?? group?.channels[0]?.id ?? null;
   const waiting = !!pending && pending.groupId === gid;
 
   const nameOf = (userId: string) => {

@@ -21,11 +21,11 @@
     "turnOnCamera": "Washa kamera",
     "turnOffCamera": "Zima kamera",
     "cancelCameraPicker": "Ghairi kichagua kamera",
-    "leaveChannel": "Ondoka kwenye chaneli ya sauti"
+    "leaveChannel": "Ondoka kwenye simu"
   },
   "bar": {
     "returnToCall": "Rudi kwenye simu",
-    "goToChannel": "Nenda kwenye chaneli ya sauti ya {{name}}",
+    "goToChannel": "Nenda kwenye simu ya {{name}}",
     "participants_one": "Mshiriki {{count}}",
     "participants_other": "Washiriki {{count}}",
     "settings": "Mipangilio ya sauti",
@@ -35,11 +35,10 @@
     "sharingMany_other": "Watu {{count}} wanashiriki skrini zao"
   },
   "stage": {
-    "emptyRoster": "Hakuna mtu kwenye chaneli hii",
-    "joinVoice": "Jiunge na sauti",
+    "emptyRoster": "Hakuna mtu kwenye simu",
+    "joinVoice": "Jiunge na simu",
     "join": "Jiunge",
     "leave": "Ondoka",
-    "leaveTitle": "Ondoka kwenye chaneli",
     "hangUp": "Kata simu",
     "noActiveStream": "hakuna mtiririko unaoendelea",
     "connecting": "Inaunganisha…",
@@ -106,7 +105,7 @@
     "closeTitle": "Funga mtiririko (Esc)"
   },
   "sidebar": {
-    "membersLabel": "Kwenye chaneli hii ya sauti",
+    "membersLabel": "Kwenye simu",
     "memberMuted": "Sauti imezimwa",
     "memberLive": "Anashiriki skrini yake"
   },
@@ -116,14 +115,6 @@
     "pushToTalk": "Bonyeza ili uzungumze",
     "voiceActivityHint": "Maikrofoni yako iko wazi wakati wowote ambapo haijazimwa. Inafaa zaidi ukiwa na vipokea sauti vya masikioni na chumba kimya.",
     "pushToTalkHint": "Maikrofoni yako imezimwa hadi ushikilie <combo>{{combo}}</combo>, na inajifunga tena mara tu unapoachilia — au dirisha likipoteza mwelekeo. Ibadilishe kwenye Mikato ya kibodi."
-  },
-  "channel": {
-    "renameLabel": "Badilisha jina la chaneli",
-    "deleteLabel": "Futa chaneli",
-    "deleteHeading": "futa chaneli",
-    "deleteCancelLabel": "Ghairi ufutaji",
-    "deleteWarning": "Chaneli hii ya sauti na hali yoyote ya simu inayoendelea vitafutwa kabisa. Hatua hii haiwezi kutenduliwa.",
-    "deleting": "Inafuta…"
   },
   "call": {
     "defaultTitle": "Simu",
@@ -198,8 +189,6 @@
     "cameraResolution": "Ubora wa picha ya kamera",
     "cameraResolutionHint": "Huweka kikomo cha ukubwa wa picha ya kamera yako inapotumwa. Asili hutuma kile kamera yako inachonasa; kiwango cha chini huokoa CPU na kipimo data kwenye mashine au mtandao wa polepole. Mabadiliko yanaanza kutumika mara moja, hata kwa kamera iliyowashwa tayari.",
     "behaviorHeading": "Tabia",
-    "autoJoinVoice": "Jiunge na sauti kiotomatiki",
-    "autoJoinVoiceDescription": "Jiunge na sauti kiotomatiki unapofungua chaneli ya sauti. Zima ili kuona walio kwenye chaneli kabla ya kujiunga.",
     "screenShareAudio": "Shiriki sauti kwa chaguomsingi",
     "screenShareAudioDescription": "Jumuisha sauti ya kompyuta yako unaposhiriki skrini. Sauti ya simu yenyewe haijumuishwi kamwe. Kwenye Linux hapa ndipo mahali pekee pa kuiwasha, kwa sababu kidirisha cha mfumo ndicho huchagua chanzo."
   },
@@ -242,5 +231,11 @@
     "decline": "Kataa",
     "acceptAria": "Pokea simu kutoka kwa @{{username}}",
     "declineAria": "Kataa simu kutoka kwa @{{username}}"
+  },
+  "channelCall": {
+    "start": "Anzisha simu",
+    "joinIn": "Jiunge na simu ya {{name}}",
+    "messages": "Ujumbe",
+    "label": "Simu katika chaneli hii"
   }
 }

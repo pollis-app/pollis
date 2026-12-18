@@ -107,7 +107,6 @@ export interface PreferencesData {
   camera_max_height?: number;
   /** Share machine sound; stored because Linux has no in-app picker. Absent → off. */
   screen_share_audio?: boolean;
-  auto_join_voice?: boolean;
   /** Whether the left sidebar is open by default at app start. */
   sidebar_open_by_default?: boolean;
   /** Tri-state (#824): `undefined` follows the skin; a boolean holds across skins. */
@@ -373,7 +372,6 @@ export function usePreferences() {
           "screen_share_audio",
           SCREEN_SHARE_AUDIO_DEFAULT,
         ),
-        auto_join_voice: getPreference<boolean>(json, "auto_join_voice", false),
         // Must be read back, or a refetch reverts the gate out of push-to-talk.
         voice_input_mode: normalizeVoiceInputMode(
           getPreference<string | undefined>(json, "voice_input_mode", undefined),

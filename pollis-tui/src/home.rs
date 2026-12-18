@@ -568,7 +568,6 @@ mod tests {
                     group_id: id.to_string(),
                     name: cname.to_string(),
                     description: None,
-                    channel_type: "text".to_string(),
                     slug: None,
                     category_id: None,
                 })

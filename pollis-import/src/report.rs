@@ -7,7 +7,7 @@ use std::fmt::Write;
 use crate::model::Media;
 use crate::plan::{
     ChannelNote, EmojiNote, HistorySummary, ImportPlan, Note, OverwritePlan, Permission, PersonPlan,
-    RoleTarget, SkipReason, TargetKind,
+    RoleTarget, SkipReason,
 };
 use crate::snowflake::utc_date;
 
@@ -38,17 +38,13 @@ pub fn render(plan: &ImportPlan) -> String {
                 let _ = writeln!(out, "  {cat}{}", if exists { " [exists]" } else { "" });
             }
         }
-        let kind = match c.kind {
-            TargetKind::Text => "text",
-            TargetKind::Voice => "voice",
-        };
         let exists = if c.exists { " [exists, skipped]" } else { "" };
         let private = if c.private {
             format!(" [private on {source}; every member will see it]")
         } else {
             String::new()
         };
-        let _ = writeln!(out, "    #{} ({kind}){exists}{private}", c.name);
+        let _ = writeln!(out, "    #{}{exists}{private}", c.name);
         if let Some(d) = &c.description {
             let _ = writeln!(out, "      {}", d.replace('\n', " / "));
         }
@@ -235,7 +231,6 @@ fn channel_note(n: &ChannelNote) -> String {
     match n {
         ChannelNote::Announcement => "announcement channel imported as a text channel".into(),
         ChannelNote::Forum => "forum imported as a text channel".into(),
-        ChannelNote::Stage => "stage imported as a voice channel".into(),
         ChannelNote::Renamed { from } => format!("renamed from \"{from}\""),
         ChannelNote::Archived => "archived on the source; included as asked".into(),
     }

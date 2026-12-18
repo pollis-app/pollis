@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Nenda kwenye chaneli, sauti, DM, mtumiaji au mipangilio...",
+    "placeholder": "Nenda kwenye chaneli, DM, mtumiaji au mipangilio...",
     "hintNavigate": "sogea",
     "hintSelect": "Enter ili kuchagua",
     "hintClose": "Esc ili kufunga",
     "permalinkMissing": "Huna ujumbe huu kwenye kifaa hiki.",
     "permalinkResolving": "Inafungua ujumbe…",
     "noMatches": "Hakuna kinacholingana",
-    "emptyHint": "Nenda kwenye chaneli, chaneli ya sauti, DM, mtumiaji au ukurasa wa mipangilio",
+    "emptyHint": "Nenda kwenye chaneli, DM, mtumiaji au ukurasa wa mipangilio",
     "live": "Moja kwa moja",
     "liveTerminal": "[moja kwa moja]",
     "searchMessagesFor": "Tafuta ujumbe wenye \"{{query}}\""

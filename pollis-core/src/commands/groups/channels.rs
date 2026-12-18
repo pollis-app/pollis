@@ -66,8 +66,6 @@ pub async fn create_channel(
     group_id: String,
     name: String,
     description: Option<String>,
-    // 'text' (default) or 'voice' — stored in the channel_type column.
-    channel_type: Option<String>,
     _creator_id: String,
     category_id: Option<String>,
     state: &Arc<AppState>,
@@ -79,14 +77,14 @@ pub async fn create_channel(
     refuse_taken_name(&name, &group.channels, None)?;
 
     let id = Ulid::new().to_string();
-    let channel_type = channel_type.unwrap_or_else(|| "text".to_string());
 
     let body = pollis_api::groups::CreateChannelBody {
         id: id.clone(),
         group_id: group_id.clone(),
         name: name.clone(),
         description: description.clone(),
-        channel_type: channel_type.clone(),
+        // One channel kind (#2557): the column keeps its default, never read.
+        channel_type: "text".to_string(),
         creator_id: Some(_creator_id),
         category_id: category_id.clone(),
     };
@@ -97,7 +95,7 @@ pub async fn create_channel(
     // Tell other members a channel appeared (#874).
     notify_group(state, &group_id, "create_channel").await;
 
-    Ok(Channel { id, group_id, name, description, channel_type, slug, category_id })
+    Ok(Channel { id, group_id, name, description, slug, category_id })
 }
 
 /// Tell the group's other members (and this account's other devices) that its
@@ -246,8 +244,8 @@ pub async fn update_channel(
         group_id: updated_group_id,
         name,
         description,
-        channel_type,
         slug,
+        ..
     } = crate::commands::mls::ds_post_json(state, &body).await?;
     let group_id = if group_id.is_empty() {
         updated_group_id.clone()
@@ -268,7 +266,6 @@ pub async fn update_channel(
         group_id: updated_group_id,
         name,
         description,
-        channel_type,
         slug,
         // The update response does not carry it; callers re-read the list.
         category_id: None,

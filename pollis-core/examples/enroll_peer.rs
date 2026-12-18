@@ -243,7 +243,6 @@ async fn seed_history(state: &Arc<AppState>, user_id: &str, username: &str, n: u
         None,
         user_id.to_string(),
         Some(true),
-        Some(false),
         state,
     )
     .await

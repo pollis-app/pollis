@@ -99,7 +99,7 @@ async function joinVoiceChannel(page: Page, skin: Skin) {
   await page.getByTestId(`channel-option-${VOICE_CHANNEL_ID}`).click();
   // Until the session joins, the stage shows its observer preview and a Join
   // CTA; the tray only mounts once `voiceState.kind === 'joined'`.
-  await expect(page.getByTestId("voice-join-cta")).toBeVisible();
+  await page.getByTestId("channel-start-call").click();
 
   // The store transition the real join event drives. `voiceJoined` only
   // accepts a `joining` predecessor, so both steps are needed.

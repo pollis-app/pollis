@@ -21,11 +21,11 @@
     "turnOnCamera": "Turn on camera",
     "turnOffCamera": "Turn off camera",
     "cancelCameraPicker": "Cancel camera picker",
-    "leaveChannel": "Leave voice channel"
+    "leaveChannel": "Leave call"
   },
   "bar": {
     "returnToCall": "Return to call",
-    "goToChannel": "Go to {{name}} voice channel",
+    "goToChannel": "Go to the call in {{name}}",
     "participants_one": "{{count}} participant",
     "participants_other": "{{count}} participants",
     "settings": "Voice settings",
@@ -35,11 +35,10 @@
     "sharingMany_other": "{{count}} people are sharing their screens"
   },
   "stage": {
-    "emptyRoster": "No one in this channel",
-    "joinVoice": "Join Voice",
+    "emptyRoster": "No one is in the call",
+    "joinVoice": "Join call",
     "join": "Join",
     "leave": "Leave",
-    "leaveTitle": "Leave channel",
     "hangUp": "Hang up",
     "noActiveStream": "no active stream",
     "connecting": "Connecting…",
@@ -106,7 +105,7 @@
     "closeTitle": "Close stream (Esc)"
   },
   "sidebar": {
-    "membersLabel": "In this voice channel",
+    "membersLabel": "In the call",
     "memberMuted": "Muted",
     "memberLive": "Sharing their screen"
   },
@@ -116,14 +115,6 @@
     "pushToTalk": "Push to Talk",
     "voiceActivityHint": "Your microphone is open whenever you are not muted. Best with headphones and a quiet room.",
     "pushToTalkHint": "Your microphone is off until you hold <combo>{{combo}}</combo>, and closes again the moment you let go — or if the window loses focus. Rebind it in Key Bindings."
-  },
-  "channel": {
-    "renameLabel": "Rename channel",
-    "deleteLabel": "Delete channel",
-    "deleteHeading": "delete channel",
-    "deleteCancelLabel": "Cancel delete",
-    "deleteWarning": "This voice channel and any in-call state will be permanently deleted. This cannot be undone.",
-    "deleting": "Deleting…"
   },
   "call": {
     "defaultTitle": "Call",
@@ -198,8 +189,6 @@
     "cameraResolution": "Camera Resolution",
     "cameraResolutionHint": "Caps how large your camera is sent. Source sends what your camera captures; a lower setting saves CPU and bandwidth on a slow machine or network. A change applies at once, also to a camera already on.",
     "behaviorHeading": "Behavior",
-    "autoJoinVoice": "Auto Join Voice",
-    "autoJoinVoiceDescription": "Automatically join voice when opening a voice channel. Disable to preview who's in the channel before joining.",
     "screenShareAudio": "Share sound by default",
     "screenShareAudioDescription": "Include your computer's audio when you share a screen. The call itself is never included. On Linux this is the only place to turn it on, because the system dialog handles source selection."
   },
@@ -242,5 +231,11 @@
     "decline": "Decline",
     "acceptAria": "Accept call from @{{username}}",
     "declineAria": "Decline call from @{{username}}"
+  },
+  "channelCall": {
+    "start": "Start a call",
+    "joinIn": "Join the call in {{name}}",
+    "messages": "Messages",
+    "label": "Call in this channel"
   }
 }

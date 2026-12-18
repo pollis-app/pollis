@@ -30,6 +30,7 @@ interface MockChannel {
   group_id: string;
   name: string;
   description?: string;
+  /** The stored kind of a channel made before #2557 ("voice"): clients no longer read it. */
   channel_type?: string;
   /** #2031: the category it sits in; absent = the uncategorised block. */
   category_id?: string | null;
@@ -369,7 +370,16 @@ interface MockDiscordInvite {
   channels: { id: string; group_id: string; name: string }[];
 }
 
+/** One person in a channel's call, as `list_voice_participants` answers (#2557). */
+interface MockCallMember {
+  identity: string;
+  name: string;
+  avatar_url?: string | null;
+}
+
 interface MockStore {
+  /** #2557: who is in each channel's call, by channel id (a test edits it, then emits `voice_joined`). */
+  voiceRooms: Record<string, MockCallMember[]>;
   /** #1180: each group's Discord move, by group id. */
   discordMoves: Record<string, MockDiscordMove>;
   /** #1180: each moved group's imported authors. */
@@ -596,6 +606,7 @@ const store: MockStore = {
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
   groupCommands: (preload.groupCommands as Record<string, unknown[]> | undefined) ?? {},
   groupAliases: (preload.groupAliases as MockGroupAlias[] | undefined) ?? [],
+  voiceRooms: (preload.voiceRooms as Record<string, MockCallMember[]> | undefined) ?? {},
   uploadedFiles: {},
   deviceRevoked: false,
   lastLogoutDeleteData: null,
@@ -1427,7 +1438,6 @@ function importApply(
       group_id: groupId,
       name: c.name,
       description: c.description ?? undefined,
-      channel_type: c.kind,
       category_id: categoryId,
     };
     store.channels[groupId] = appendChannel(store.channels[groupId] ?? [], store.categories[groupId] ?? [], channel);
@@ -3072,12 +3082,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
 
     case 'create_channel': {
-      const { groupId, name, description, channelType, categoryId } = args as {
+      const { groupId, name, description, categoryId } = args as {
         groupId: string;
         name: string;
         description?: string | null;
         creatorId?: string;
-        channelType?: string;
         categoryId?: string | null;
       };
       refuseTakenChannelName(store.channels[groupId] ?? [], name, null);
@@ -3086,7 +3095,6 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         group_id: groupId,
         name,
         description: description ?? undefined,
-        channel_type: channelType ?? 'text',
         category_id: categoryId ?? null,
       };
       // #2031: at the bottom of its block.
@@ -3890,9 +3898,14 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'enumerate_screen_sources':
       return { displays: [], windows: [] };
 
-    case 'list_voice_participants':
-    case 'list_voice_room_counts':
-      return [];
+    case 'list_voice_participants': {
+      const { channelId } = args as { channelId: string };
+      return store.voiceRooms[channelId] ?? [];
+    }
+    case 'list_voice_room_counts': {
+      const { channelIds } = args as { channelIds: string[] };
+      return channelIds.map((id) => ({ channel_id: id, count: (store.voiceRooms[id] ?? []).length }));
+    }
 
     // cpal device ids and server descriptions, as the PulseAudio host lists them (#1989).
     case 'list_audio_devices':

@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "चैनल",
     "uncategorised": "किसी कैटेगरी में नहीं",
-    "voice": "वॉइस",
     "exists": "पहले से मौजूद",
     "privateOnSource": "{{source}} पर निजी। ग्रुप का हर सदस्य इसे देखेगा।",
     "emptyCategory": "खाली कैटेगरी",
     "noteAnnouncement": "घोषणा चैनल, टेक्स्ट चैनल के रूप में इंपोर्ट किया गया",
     "noteForum": "फ़ोरम, टेक्स्ट चैनल के रूप में इंपोर्ट किया गया",
-    "noteStage": "स्टेज, वॉइस चैनल के रूप में इंपोर्ट किया गया",
     "noteRenamed": "{{from}} से नाम बदला गया",
     "noteArchived": "{{source}} पर आर्काइव किया गया",
     "overwriteRole": "{{target}}: {{rules}}",

@@ -74,13 +74,11 @@
   "plan": {
     "channelsTitle": "Канали",
     "uncategorised": "Без категорії",
-    "voice": "голосовий",
     "exists": "уже є",
     "privateOnSource": "Приватний у {{source}}. Його бачитимуть усі учасники групи.",
     "emptyCategory": "Порожня категорія",
     "noteAnnouncement": "Канал оголошень, імпортується як текстовий канал",
     "noteForum": "Форум, імпортується як текстовий канал",
-    "noteStage": "Трибуна, імпортується як голосовий канал",
     "noteRenamed": "Попередня назва: {{from}}",
     "noteArchived": "В архіві в {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

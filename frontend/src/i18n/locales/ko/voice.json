@@ -21,11 +21,11 @@
     "turnOnCamera": "카메라 켜기",
     "turnOffCamera": "카메라 끄기",
     "cancelCameraPicker": "카메라 선택 취소",
-    "leaveChannel": "음성 채널 나가기"
+    "leaveChannel": "통화 나가기"
   },
   "bar": {
     "returnToCall": "통화로 돌아가기",
-    "goToChannel": "{{name}} 음성 채널로 이동",
+    "goToChannel": "{{name}}의 통화로 이동",
     "participants_other": "참여자 {{count}}명",
     "settings": "음성 설정",
     "reconnecting": "다시 연결하는 중…",
@@ -33,11 +33,10 @@
     "sharingMany_other": "{{count}}명이 화면을 공유하고 있습니다"
   },
   "stage": {
-    "emptyRoster": "이 채널에 아무도 없습니다",
-    "joinVoice": "음성 참여",
+    "emptyRoster": "통화에 아무도 없습니다",
+    "joinVoice": "통화 참여",
     "join": "참여",
     "leave": "나가기",
-    "leaveTitle": "채널 나가기",
     "hangUp": "통화 종료",
     "noActiveStream": "활성 스트림 없음",
     "connecting": "연결 중…",
@@ -104,7 +103,7 @@
     "closeTitle": "스트림 닫기 (Esc)"
   },
   "sidebar": {
-    "membersLabel": "이 음성 채널에 있는 사람",
+    "membersLabel": "통화 중",
     "memberMuted": "음소거됨",
     "memberLive": "화면 공유 중"
   },
@@ -114,14 +113,6 @@
     "pushToTalk": "눌러서 말하기",
     "voiceActivityHint": "음소거하지 않은 동안에는 마이크가 항상 켜져 있습니다. 헤드폰을 쓰고 조용한 곳에서 사용하는 것이 가장 좋습니다.",
     "pushToTalkHint": "<combo>{{combo}}</combo>를 누르고 있는 동안에만 마이크가 켜지며, 손을 떼는 즉시 — 또는 창이 포커스를 잃으면 — 다시 꺼집니다. 단축키에서 다시 지정할 수 있습니다."
-  },
-  "channel": {
-    "renameLabel": "채널 이름 변경",
-    "deleteLabel": "채널 삭제",
-    "deleteHeading": "채널 삭제",
-    "deleteCancelLabel": "삭제 취소",
-    "deleteWarning": "이 음성 채널과 통화 중 상태가 모두 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
-    "deleting": "삭제 중…"
   },
   "call": {
     "defaultTitle": "통화",
@@ -196,8 +187,6 @@
     "cameraResolution": "카메라 해상도",
     "cameraResolutionHint": "카메라 영상을 보내는 최대 크기를 제한합니다. 원본은 카메라가 캡처한 그대로 보냅니다. 느린 컴퓨터나 네트워크에서는 낮은 설정으로 CPU와 대역폭을 절약할 수 있습니다. 변경 사항은 이미 켜져 있는 카메라에도 즉시 적용됩니다.",
     "behaviorHeading": "동작",
-    "autoJoinVoice": "음성 자동 참여",
-    "autoJoinVoiceDescription": "음성 채널을 열면 자동으로 음성에 참여합니다. 참여하기 전에 채널에 누가 있는지 미리 보려면 끄세요.",
     "screenShareAudio": "기본적으로 소리 공유",
     "screenShareAudioDescription": "화면을 공유할 때 컴퓨터 오디오를 포함합니다. 통화 자체는 절대 포함되지 않습니다. Linux에서는 시스템 대화 상자가 소스 선택을 처리하므로 여기에서만 켤 수 있습니다."
   },
@@ -240,5 +229,11 @@
     "decline": "거절",
     "acceptAria": "@{{username}}님의 통화 받기",
     "declineAria": "@{{username}}님의 통화 거절"
+  },
+  "channelCall": {
+    "start": "통화 시작",
+    "joinIn": "{{name}}의 통화에 참여",
+    "messages": "메시지",
+    "label": "이 채널의 통화"
   }
 }

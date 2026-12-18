@@ -56,7 +56,7 @@ export const ConnectedAccountsPage: React.FC = observer(() => {
                   groupId={group.id}
                   groupName={group.name}
                   serverName={status.server_name ?? ""}
-                  channelId={group.channels.find((c) => c.channel_type !== "voice")?.id}
+                  channelId={group.channels[0]?.id}
                 />
               ))}
             </ul>

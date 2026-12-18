@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "Tashoshi",
     "uncategorised": "Ba a cikin wani sashe",
-    "voice": "murya",
     "exists": "yana nan tuni",
     "privateOnSource": "Mai zaman kanta ce a {{source}}. Kowane mamban rukuni zai gan ta.",
     "emptyCategory": "Sashe mara komai",
     "noteAnnouncement": "Tashar sanarwa, an shigo da ita a matsayin tashar rubutu",
     "noteForum": "Dandalin tattaunawa, an shigo da shi a matsayin tashar rubutu",
-    "noteStage": "Stage, an shigo da shi a matsayin tashar murya",
     "noteRenamed": "Tsohon suna: {{from}}",
     "noteArchived": "Yana ma'ajin bayanai a {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

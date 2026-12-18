@@ -92,7 +92,7 @@ async fn admin(email: &str, phone: &str, pending: &str) -> Result<()> {
     let group_name = std::env::var("POLLIS_GROUP_NAME").context("POLLIS_GROUP_NAME is required")?;
     let (state, me, _) = sign_up(email).await?;
 
-    let made = groups::create_group(group_name, None, me.clone(), Some(true), Some(false), &state)
+    let made = groups::create_group(group_name, None, me.clone(), Some(true), &state)
         .await
         .context("create the group")?;
     let group_id = made.id.clone();

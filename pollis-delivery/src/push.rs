@@ -125,6 +125,9 @@ pub struct PushAudience {
     /// Members named directly by `@username`. They are woken even if they muted
     /// the channel; everyone else who muted it is skipped.
     pub mentioned: Vec<String>,
+    /// Members in the channel's call (#2557). They are in the channel already,
+    /// so a message there wakes none of them, named or not.
+    pub in_call: Vec<String>,
 }
 
 impl PushAudience {
@@ -138,7 +141,7 @@ impl PushAudience {
         let push_to = push_to?;
         let mentioned = push_mentions.unwrap_or_else(|| push_to.clone());
         let only = if push_to.is_empty() { None } else { Some(push_to) };
-        Some(Self { only, mentioned })
+        Some(Self { only, mentioned, in_call: Vec::new() })
     }
 }
 
@@ -461,7 +464,7 @@ pub fn spawn_dm_request_push(
 
 /// The users a send wakes: every member but the sender, narrowed to
 /// `audience.only`, minus whoever muted the channel and is not named in
-/// `audience.mentioned`.
+/// `audience.mentioned`, and minus everyone in its call (`audience.in_call`).
 pub async fn push_recipients(
     conn: &Connection,
     conversation_id: &str,
@@ -473,6 +476,7 @@ pub async fn push_recipients(
     if let Some(allowed) = &audience.only {
         user_ids.retain(|u| allowed.contains(u));
     }
+    user_ids.retain(|u| !audience.in_call.contains(u));
     if user_ids.is_empty() {
         return Ok(user_ids);
     }
@@ -2856,6 +2860,27 @@ pub(crate) mod tests {
 
         // The sender is never pushed their own message.
         assert!(!woken(&c, &at_bob).await.contains(&"ExponentPushToken[alice]".to_string()));
+    }
+
+    /// #2557: a message in a channel whose call someone is in does not push
+    /// them, mentioned by name or not; everyone else is pushed as usual.
+    #[tokio::test]
+    async fn a_member_in_the_channels_call_is_not_pushed() {
+        let c = muted_channel_fixture().await;
+        let carol_only = vec!["ExponentPushToken[carol]".to_string()];
+
+        let mut at_bob =
+            PushAudience::from_send(Some(vec![]), Some(vec!["bob".to_string()])).unwrap();
+        at_bob.in_call = vec!["bob".to_string()];
+        assert_eq!(woken(&c, &at_bob).await, carol_only, "named, but in the call");
+
+        let mut chatter = PushAudience::from_send(Some(vec![]), Some(vec![])).unwrap();
+        chatter.in_call = vec!["carol".to_string()];
+        assert!(woken(&c, &chatter).await.is_empty(), "carol is in the call, bob muted it");
+
+        let mut someone_else = PushAudience::from_send(Some(vec![]), Some(vec![])).unwrap();
+        someone_else.in_call = vec!["alice".to_string()];
+        assert_eq!(woken(&c, &someone_else).await, carol_only, "the sender's own call changes nothing");
     }
 
     /// The oldest store build still works against a mute-aware DS.

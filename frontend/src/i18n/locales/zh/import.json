@@ -68,13 +68,11 @@
   "plan": {
     "channelsTitle": "频道",
     "uncategorised": "未分类",
-    "voice": "语音",
     "exists": "已存在",
     "privateOnSource": "在 {{source}} 上为私密频道。每位群组成员都能看到它。",
     "emptyCategory": "空分类",
     "noteAnnouncement": "公告频道，作为文字频道导入",
     "noteForum": "论坛，作为文字频道导入",
-    "noteStage": "舞台，作为语音频道导入",
     "noteRenamed": "由 {{from}} 重命名",
     "noteArchived": "已在 {{source}} 上归档",
     "overwriteRole": "{{target}}：{{rules}}",

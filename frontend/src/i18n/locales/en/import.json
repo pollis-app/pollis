@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "Channels",
     "uncategorised": "Not in a category",
-    "voice": "voice",
     "exists": "already there",
     "privateOnSource": "Private on {{source}}. Every group member will see it.",
     "emptyCategory": "Empty category",
     "noteAnnouncement": "Announcement channel, imported as a text channel",
     "noteForum": "Forum, imported as a text channel",
-    "noteStage": "Stage, imported as a voice channel",
     "noteRenamed": "Renamed from {{from}}",
     "noteArchived": "Archived on {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { RENEW_MS, activityReportDue, shouldMarkRead } from "../src/utils/notificationRules.ts";
+import { RENEW_MS, activityReportDue, quietForCall, shouldMarkRead } from "../src/utils/notificationRules.ts";
 import { UserActivityStore } from "../src/stores/userActivityStore.ts";
 
 const reading = { active: true, unread: 1, atLiveTail: true, fromBottomPx: 0, thresholdPx: 80 };
@@ -52,4 +52,15 @@ test("active means focused, visible and not idle", () => {
   assert.equal(s.isActive, false);
   s.noteInput(Date.now());
   assert.equal(s.isActive, true, "input ends idle");
+});
+
+/* #2557: a message in the channel whose call this device is in does not notify it. */
+test("a message in the channel whose call you are in stays quiet", () => {
+  assert.equal(quietForCall("ch-1", "ch-1"), true);
+});
+
+test("a message elsewhere, or with no call, notifies as usual", () => {
+  assert.equal(quietForCall("ch-2", "ch-1"), false);
+  assert.equal(quietForCall("ch-1", null), false);
+  assert.equal(quietForCall(undefined, null), false);
 });

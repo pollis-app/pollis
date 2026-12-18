@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
 import { isMoved, useDiscordMoveStatus } from "../hooks/queries/useDiscordMove";
-import { BellOff, Bot, Hash, History, Plus, Volume2, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { BellOff, Bot, Hash, History, Plus, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -12,7 +12,6 @@ import { useUserGroupsWithChannels, useGroupJoinRequests, useMutedChannels } fro
 import { LastMessagePreview } from "../components/Message/LastMessagePreview";
 import { useLastMessages } from "../hooks/queries/useMessages";
 import { useVoiceRoomCounts } from "../hooks/queries/useVoiceParticipants";
-import { warmVoiceChannel } from "../utils/voiceWarmup";
 
 export const GroupPage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
@@ -29,20 +28,14 @@ export const GroupPage: React.FC = observer(() => {
   const moved = isMoved(moveStatus);
   const { data: mutedChannels } = useMutedChannels();
 
-  const voiceChannelIds = useMemo(
-    () => (group?.channels ?? []).filter((ch) => ch.channel_type === "voice").map((ch) => ch.id),
-    [group]
-  );
-  const { data: voiceCounts = {} } = useVoiceRoomCounts(voiceChannelIds);
+  // One channel kind (#2557): every channel has messages, and any may have a call running.
+  const channelIds = useMemo(() => (group?.channels ?? []).map((ch) => ch.id), [group]);
+  const { data: callCounts = {} } = useVoiceRoomCounts(channelIds);
   const { data: joinRequests = [] } = useGroupJoinRequests(isAdmin ? groupId : null);
 
   // One batched preview fetch (#874); above the early returns since it's a hook.
-  const previewChannelIds = useMemo(
-    () => (group?.channels ?? []).filter((ch) => ch.channel_type !== "voice").map((ch) => ch.id),
-    [group]
-  );
   const { data: lastMessages = {}, isLoading: previewsLoading } =
-    useLastMessages(previewChannelIds);
+    useLastMessages(channelIds);
 
   if (isLoading) {
     return (
@@ -62,16 +55,20 @@ export const GroupPage: React.FC = observer(() => {
   }
 
   const channels = group.channels ?? [];
-  const textChannels = channels.filter((ch) => ch.channel_type !== "voice");
-  const voiceChannels = channels.filter((ch) => ch.channel_type === "voice");
 
-  const textChannelItems: TerminalMenuItem[] = textChannels.map((ch) => ({
+  const channelItems: TerminalMenuItem[] = channels.map((ch) => ({
     id: ch.id,
     label: ch.name,
     icon: <Hash size={14} />,
-    description: (
-      <LastMessagePreview message={lastMessages[ch.id]} isLoading={previewsLoading} aliases={aliases} />
-    ),
+    // A running call shows in place of the preview; opening the channel still joins nothing.
+    description:
+      (callCounts[ch.id] ?? 0) > 0 ? (
+        <span className="text-accent" data-testid={`channel-option-call-${ch.id}`}>
+          {t("group.inCall", { count: callCounts[ch.id] })}
+        </span>
+      ) : (
+        <LastMessagePreview message={lastMessages[ch.id]} isLoading={previewsLoading} aliases={aliases} />
+      ),
     action: () => {
       setSelectedChannelId(ch.id);
       markRead(ch.id);
@@ -79,7 +76,7 @@ export const GroupPage: React.FC = observer(() => {
     },
     badge: unreadCounts[ch.id] ?? 0,
     testId: `channel-option-${ch.id}`,
-    // Text channels open on press (#1529); voice rows may auto-join, so they stay on click.
+    // Opening a channel joins nothing, so it opens on press (#1529).
     activateOn: "press" as const,
     // Muted (#1431): dimmed plus a bell-off mark, not colour alone.
     ...(mutedChannels?.has(ch.id)
@@ -94,35 +91,8 @@ export const GroupPage: React.FC = observer(() => {
       : {}),
   }));
 
-  const voiceChannelItems: TerminalMenuItem[] = voiceChannels.map((ch) => {
-    const count = voiceCounts[ch.id] ?? 0;
-    return {
-      id: ch.id,
-      label: ch.name,
-      icon: <Volume2 size={14} />,
-      description:
-        count > 0
-          ? t("group.inCall", { count })
-          : (ch.description || t("group.joinVoiceChat")),
-      action: () => {
-        navigate({ to: "/groups/$groupId/voice/$channelId", params: { groupId, channelId: ch.id } });
-      },
-      // Pre-warm LiveKit on voice-row intent.
-      onSelect: () => warmVoiceChannel(ch.id),
-      badge: count > 0 ? count : 0,
-      testId: `channel-option-${ch.id}`,
-    };
-  });
-
-  const voiceSeparator: TerminalMenuItem[] =
-    textChannels.length > 0 && voiceChannels.length > 0
-      ? [{ id: "__voice-sep__", label: "", type: "separator" as const }]
-      : [];
-
   const items: TerminalMenuItem[] = [
-    ...textChannelItems,
-    ...voiceSeparator,
-    ...voiceChannelItems,
+    ...channelItems,
     { id: "__sep__", label: "", type: "separator" as const },
     {
       id: "members",

@@ -84,7 +84,7 @@ async fn alice_and_bob() -> (TestClient, TestClient, String, String) {
 
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
-async fn targets_leave_out_requests_blocked_dms_and_voice_channels() {
+async fn targets_leave_out_requests_and_blocked_dms_but_not_former_voice_channels() {
     wipe().await;
     let mut alice = TestClient::new().await;
     let mut bob = TestClient::new().await;
@@ -104,14 +104,16 @@ async fn targets_leave_out_requests_blocked_dms_and_voice_channels() {
 
     let group = alice.create_group("Targets").await;
     let general = alice.general_channel_id(&group).await;
-    let voice: serde_json::Value = alice
+    // An old client may still ask for a voice channel; there is one channel kind
+    // now (#2557), so it is an ordinary channel and a share target like any other.
+    let lounge: serde_json::Value = alice
         .invoke_json(
             "create_channel",
             json!({ "groupId": group, "name": "lounge", "description": null,
                     "channelType": "voice", "creatorId": alice.user_id() }),
         )
         .await;
-    let voice = voice["id"].as_str().expect("voice channel id").to_string();
+    let lounge = lounge["id"].as_str().expect("channel id").to_string();
     // Activity puts the channel first.
     alice.send_channel_message(&general, "hello").await;
 
@@ -121,7 +123,8 @@ async fn targets_leave_out_requests_blocked_dms_and_voice_channels() {
     assert_eq!(ids[0], pollis_core::share::targets::VAULT_TARGET, "the Vault first: {ids:?}");
     assert_eq!(ids.get(1).copied(), Some(general.as_str()), "then the most recent: {ids:?}");
     assert!(ids.contains(&with_bob.as_str()), "{ids:?}");
-    for (id, why) in [(&from_carol, "a request"), (&with_mallory, "a blocked DM"), (&voice, "a voice channel")] {
+    assert!(ids.contains(&lounge.as_str()), "every channel is a target: {ids:?}");
+    for (id, why) in [(&from_carol, "a request"), (&with_mallory, "a blocked DM")] {
         assert!(!ids.contains(&id.as_str()), "{why} is no target: {ids:?}");
     }
     let bob_row = all.iter().find(|t| t.conversation_id == with_bob).unwrap();

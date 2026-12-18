@@ -65,8 +65,7 @@ impl ConversationTree {
 /// Load the full conversation tree for `user_id` (§6 enumeration; the §8 "Group
 /// list" and "DM list" rows), so the caller never forgets the DM-requests leg.
 pub async fn load_conversations(state: &Arc<AppState>, user_id: &str) -> Result<ConversationTree> {
-    let mut groups = list_user_groups_with_channels(user_id.to_string(), state).await?;
-    drop_voice_channels(&mut groups);
+    let groups = list_user_groups_with_channels(user_id.to_string(), state).await?;
     let dm_channels = list_dm_channels(user_id.to_string(), state).await?;
     let dm_requests = list_dm_requests(user_id.to_string(), state).await?;
     let invites = get_pending_invites(user_id.to_string(), state).await?;
@@ -141,14 +140,6 @@ pub async fn thread_counts(state: &Arc<AppState>, conv_id: &str) -> Result<HashM
         .collect())
 }
 
-/// The TUI is built without `media`, so a voice channel has nothing to open —
-/// drop them from the tree, as mobile does; they carry no messages.
-fn drop_voice_channels(groups: &mut [GroupWithChannels]) {
-    for group in groups {
-        group.channels.retain(|c| c.channel_type != "voice");
-    }
-}
-
 /// One thread's replies, oldest first (local, #825). The root is not included.
 pub async fn thread_replies(state: &Arc<AppState>, root_id: &str) -> Result<Vec<ChannelMessage>> {
     Ok(read_thread_messages(root_id.to_string(), state).await?)
@@ -204,34 +195,28 @@ mod tests {
         assert!(tree.conversation_ids().is_empty());
     }
 
-    // Voice channels never reach the tree; text channels survive.
+    // One channel kind (#2557): a former voice channel is an ordinary channel in the tree.
     #[test]
-    fn voice_channels_are_dropped_from_the_tree() {
+    fn every_channel_reaches_the_tree() {
         use pollis_core::commands::groups::Channel;
-        let channel = |id: &str, kind: &str| Channel {
+        let channel = |id: &str| Channel {
             id: id.to_string(),
             group_id: "g1".to_string(),
             name: id.to_string(),
             description: None,
-            channel_type: kind.to_string(),
             slug: None,
             category_id: None,
         };
-        let mut groups = vec![GroupWithChannels {
+        let groups = vec![GroupWithChannels {
             id: "g1".to_string(),
             name: "g".to_string(),
             description: None,
             owner_id: "o".to_string(),
             created_at: "t".to_string(),
             current_user_role: "member".to_string(),
-            channels: vec![
-                channel("general", "text"),
-                channel("voice-chat", "voice"),
-                channel("dev", "text"),
-            ],
+            channels: vec![channel("general"), channel("voice-chat"), channel("dev")],
             categories: Vec::new(),
         }];
-        drop_voice_channels(&mut groups);
         let tree = ConversationTree {
             groups,
             dm_channels: vec![],
@@ -240,10 +225,9 @@ mod tests {
         };
         assert_eq!(
             tree.conversation_ids(),
-            vec!["general".to_string(), "dev".to_string()]
+            vec!["general".to_string(), "voice-chat".to_string(), "dev".to_string()]
         );
-        assert_eq!(group_of_channel(&tree, "dev"), Some("g1"));
-        assert_eq!(group_of_channel(&tree, "voice-chat"), None);
+        assert_eq!(group_of_channel(&tree, "voice-chat"), Some("g1"));
     }
 
     // A member row from a core or DS that predates bots reads as a person (#1182).

@@ -97,7 +97,7 @@ async fn main() -> Result<()> {
         "invite" => {
             let names = std::env::var("POLLIS_GROUP_NAMES").context("POLLIS_GROUP_NAMES is required")?;
             for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                let made = groups::create_group(name.to_string(), None, me.clone(), Some(true), Some(false), &state)
+                let made = groups::create_group(name.to_string(), None, me.clone(), Some(true), &state)
                     .await
                     .with_context(|| format!("create {name:?}"))?;
                 let group_id = made.id.clone();

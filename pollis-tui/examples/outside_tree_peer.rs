@@ -153,7 +153,7 @@ async fn creator(email: &str, owner_id: &str, owner_email: &str) -> Result<()> {
 
     // Each invite adds every owner device, claiming a package; the phone never refills.
     for i in 0..POOL {
-        let made = groups::create_group(format!("Outside the tree {i}"), None, me.clone(), Some(true), Some(false), &state)
+        let made = groups::create_group(format!("Outside the tree {i}"), None, me.clone(), Some(true), &state)
             .await
             .context("create a group")?;
         groups::send_group_invite(made.id.clone(), me.clone(), owner_email.to_string(), &state)

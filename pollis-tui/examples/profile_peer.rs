@@ -89,7 +89,7 @@ async fn admin(email: &str, phone: &str) -> Result<()> {
             .context("set the display name")?;
     }
 
-    let made = groups::create_group(group_name, None, me.clone(), Some(true), Some(false), &state)
+    let made = groups::create_group(group_name, None, me.clone(), Some(true), &state)
         .await
         .context("create the group")?;
     let group_id = made.id.clone();

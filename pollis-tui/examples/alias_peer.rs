@@ -80,7 +80,7 @@ async fn admin(email: &str, phone: &str) -> Result<()> {
     let alias = std::env::var("POLLIS_PEER_ALIAS").context("POLLIS_PEER_ALIAS is required")?;
     let (state, me, handle) = sign_up(email).await?;
 
-    let made = groups::create_group(group_name, None, me.clone(), Some(true), Some(false), &state)
+    let made = groups::create_group(group_name, None, me.clone(), Some(true), &state)
         .await
         .context("create the group")?;
     let group_id = made.id.clone();

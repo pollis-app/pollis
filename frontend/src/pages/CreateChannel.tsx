@@ -10,14 +10,14 @@ import { groupQueryKeys, useUserGroupsWithChannels } from "../hooks/queries/useG
 import { TextInput } from "../components/ui/TextInput";
 import { TextArea } from "../components/ui/TextArea";
 import { Button } from "../components/ui/Button";
-import { Switch } from "../components/ui/Switch";
 import type { Channel } from "../types";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormActions } from "../components/ui/FormActions";
 
 interface CreateChannelProps {
-  onSuccess?: (channelId: string, channelType: "text" | "voice") => void;
+  /** `channelId` is empty when there was nothing to create (no group chosen). */
+  onSuccess?: (channelId: string) => void;
 }
 
 export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess }) => {
@@ -26,7 +26,6 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
   const queryClient = useQueryClient();
   const { name, slug, onNameChange, onSlugChange, finalSlug: resolveFinalSlug } = useNameSlug();
   const [description, setDescription] = useState("");
-  const [channelType, setChannelType] = useState<"text" | "voice">("text");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,14 +60,13 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
     setIsLoading(true);
     setError(null);
     try {
-      const channel = await invoke<{ id: string; group_id: string; name: string; description?: string; channel_type: string; slug?: string | null }>(
+      const channel = await invoke<{ id: string; group_id: string; name: string; description?: string; slug?: string | null }>(
         'create_channel',
         {
           groupId: selectedGroupId,
           name: name.trim(),
           description: description.trim() || null,
           creatorId: currentUser.id,
-          channelType,
           categoryId: category?.id ?? null,
         },
       );
@@ -78,7 +76,6 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
         slug: channel.slug ?? finalSlug,
         name: channel.name,
         description: channel.description || '',
-        channel_type: channel.channel_type as Channel['channel_type'],
         category_id: category?.id ?? null,
         created_by: currentUser.id,
         created_at: Date.now(),
@@ -91,7 +88,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
         queryClient.invalidateQueries({ queryKey: groupQueryKeys.userGroupsWithChannels(currentUser.id) }),
         queryClient.invalidateQueries({ queryKey: groupQueryKeys.channels(selectedGroupId) }),
       ]);
-      onSuccess?.(channel.id, channel.channel_type as "text" | "voice");
+      onSuccess?.(channel.id);
     } catch (err) {
       setError(errorMessage(err, t("createChannel.createFailed")));
     } finally {
@@ -113,7 +110,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
           <Button
             variant="ghost"
             data-testid="create-channel-go-home-button"
-            onClick={() => onSuccess?.("", "text")}
+            onClick={() => onSuccess?.("")}
           >
             {t("createChannel.goHome")}
           </Button>
@@ -168,16 +165,6 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
         id="create-channel-description"
       />
       <input data-testid="create-channel-description-input" type="hidden" value={description} readOnly />
-
-      <Switch
-        label={t("createChannel.voiceLabel")}
-        checked={channelType === "voice"}
-        onChange={(checked) => setChannelType(checked ? "voice" : "text")}
-        disabled={isLoading}
-        id="create-channel-type"
-        description={t("createChannel.voiceDescription")}
-      />
-      <input data-testid="create-channel-type-input" type="hidden" value={channelType} readOnly />
 
       {error && (
         <p data-testid="create-channel-error" className="text-secondary font-mono text-danger">

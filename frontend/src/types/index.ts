@@ -73,7 +73,6 @@ export interface Channel {
   slug?: string | null;
   name: string;
   description?: string;
-  channel_type: 'text' | 'voice';
   /** The category it sits in (#2031); null/absent = the uncategorised block. */
   category_id?: string | null;
   created_by: string; // user_id

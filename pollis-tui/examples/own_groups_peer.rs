@@ -119,7 +119,6 @@ async fn main() -> Result<()> {
         None,
         me.id.clone(),
         Some(true),
-        Some(false),
         &state,
     )
     .await

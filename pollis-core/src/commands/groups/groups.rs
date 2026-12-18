@@ -78,7 +78,6 @@ pub(super) fn channel_from_wire(c: pollis_api::directory::ChannelWire) -> Channe
         group_id: c.group_id,
         name: c.name,
         description: c.description,
-        channel_type: c.channel_type,
         slug: c.slug,
         category_id: c.category_id,
     }
@@ -96,18 +95,15 @@ pub async fn create_group(
     name: String,
     description: Option<String>,
     owner_id: String,
-    // Opt-in to auto-creating a #General text channel.
+    // Opt-in to auto-creating a #General channel. There is no default voice
+    // channel any more (#2557): any channel can host a call.
     create_default_text_channel: Option<bool>,
-    // Opt-in to auto-creating a Voice Chat voice channel.
-    create_default_voice_channel: Option<bool>,
     state: &Arc<AppState>,
 ) -> Result<Group> {
     let id = Ulid::new().to_string();
     let now = chrono::Utc::now().to_rfc3339();
     let text_channel_id =
         create_default_text_channel.unwrap_or(false).then(|| Ulid::new().to_string());
-    let voice_channel_id =
-        create_default_voice_channel.unwrap_or(false).then(|| Ulid::new().to_string());
 
     let body = pollis_api::groups::CreateGroupBody {
         id: id.clone(),
@@ -115,7 +111,7 @@ pub async fn create_group(
         description: description.clone(),
         owner_id: Some(owner_id.clone()),
         default_text_channel_id: text_channel_id,
-        default_voice_channel_id: voice_channel_id,
+        default_voice_channel_id: None,
         created_at: now.clone(),
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;

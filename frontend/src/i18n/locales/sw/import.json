@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "Chaneli",
     "uncategorised": "Haiko kwenye kategoria",
-    "voice": "sauti",
     "exists": "tayari ipo",
     "privateOnSource": "Ya faragha kwenye {{source}}. Kila mwanachama wa kikundi ataiona.",
     "emptyCategory": "Kategoria tupu",
     "noteAnnouncement": "Chaneli ya matangazo, imeletwa kama chaneli ya maandishi",
     "noteForum": "Jukwaa, limeletwa kama chaneli ya maandishi",
-    "noteStage": "Jukwaa la sauti, limeletwa kama chaneli ya sauti",
     "noteRenamed": "Jina limebadilishwa kutoka {{from}}",
     "noteArchived": "Imehifadhiwa kwenye {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

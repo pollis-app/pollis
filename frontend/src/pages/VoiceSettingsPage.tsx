@@ -305,11 +305,6 @@ export const VoiceSettingsPage: React.FC = observer(() => {
   const aecEnabled = preferences.query.data?.echo_cancellation ?? true;
   const clickSuppression = preferences.query.data?.click_suppression ?? false;
 
-  const autoJoinVoice = preferences.query.data?.auto_join_voice ?? false;
-  const handleAutoJoinVoice = (enabled: boolean) => {
-    preferences.save({ ...preferences.query.data, auto_join_voice: enabled });
-  };
-
   const inputMode: VoiceInputMode =
     preferences.query.data?.voice_input_mode ?? VOICE_INPUT_MODE_DEFAULT;
   // Persist, then push to the Rust gate for mid-call effect.
@@ -646,20 +641,6 @@ export const VoiceSettingsPage: React.FC = observer(() => {
             onChange={handleScreenShareAudio}
             description={t("settings.screenShareAudioDescription")}
             data-testid="screenshare-audio-preference"
-          />
-        </section>
-
-        <section className="flex flex-col gap-4 mb-12">
-          <h2
-            className={SETTINGS_SECTION_HEADING}
-          >
-            {t("settings.behaviorHeading")}
-          </h2>
-          <Switch
-            label={t("settings.autoJoinVoice")}
-            checked={autoJoinVoice}
-            onChange={handleAutoJoinVoice}
-            description={t("settings.autoJoinVoiceDescription")}
           />
         </section>
       </PageColumn>

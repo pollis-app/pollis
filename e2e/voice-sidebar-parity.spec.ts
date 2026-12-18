@@ -102,7 +102,7 @@ async function joinVoice(page: Page, skin: Skin) {
     .getByTestId("sidebar")
     .getByRole("button", { name: VOICE_CHANNEL_NAME })
     .click();
-  await page.getByTestId("voice-join-cta").click();
+  await page.getByTestId("channel-start-call").click();
   await expect(page.getByTestId(STRIP[skin].strip)).toBeVisible();
 }
 

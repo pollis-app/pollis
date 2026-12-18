@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "رفتن به کانال، کانال صوتی، DM، کاربر یا تنظیمات...",
+    "placeholder": "رفتن به کانال، DM، کاربر یا تنظیمات...",
     "hintNavigate": "پیمایش",
     "hintSelect": "Enter برای انتخاب",
     "hintClose": "Esc برای بستن",
     "permalinkMissing": "شما این پیام را روی این دستگاه ندارید.",
     "permalinkResolving": "در حال باز کردن پیام…",
     "noMatches": "موردی پیدا نشد",
-    "emptyHint": "به یک کانال، کانال صوتی، پیام مستقیم، کاربر یا صفحه تنظیمات بروید",
+    "emptyHint": "به یک کانال، پیام مستقیم، کاربر یا صفحه تنظیمات بروید",
     "live": "زنده",
     "liveTerminal": "[زنده]",
     "searchMessagesFor": "جستجوی «{{query}}» در پیام‌ها"

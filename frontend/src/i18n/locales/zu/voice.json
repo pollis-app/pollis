@@ -21,11 +21,11 @@
     "turnOnCamera": "Vula ikhamera",
     "turnOffCamera": "Vala ikhamera",
     "cancelCameraPicker": "Khansela isikhethi sekhamera",
-    "leaveChannel": "Shiya isiteshi sezwi"
+    "leaveChannel": "Shiya ikholi"
   },
   "bar": {
     "returnToCall": "Buyela kukholi",
-    "goToChannel": "Iya esiteshini sezwi i-{{name}}",
+    "goToChannel": "Yiya kukholi ku-{{name}}",
     "participants_one": "umhlanganyeli ongu-{{count}}",
     "participants_other": "abahlanganyeli abangu-{{count}}",
     "settings": "Izilungiselelo zezwi",
@@ -35,11 +35,10 @@
     "sharingMany_other": "Abantu abangu-{{count}} babelana ngezikrini zabo"
   },
   "stage": {
-    "emptyRoster": "Akekho kulesi siteshi",
-    "joinVoice": "Joyina Izwi",
+    "emptyRoster": "Akekho kukholi",
+    "joinVoice": "Joyina ikholi",
     "join": "Joyina",
     "leave": "Shiya",
-    "leaveTitle": "Shiya isiteshi",
     "hangUp": "Vala ucingo",
     "noActiveStream": "akukho ukusakaza okusebenzayo",
     "connecting": "Iyaxhuma…",
@@ -106,7 +105,7 @@
     "closeTitle": "Vala ukusakaza (Esc)"
   },
   "sidebar": {
-    "membersLabel": "Kulesi siteshi sezwi",
+    "membersLabel": "Kukholi",
     "memberMuted": "Uthulisiwe",
     "memberLive": "Wabelana ngesikrini sakhe"
   },
@@ -116,14 +115,6 @@
     "pushToTalk": "Cindezela Ukuze Ukhulume",
     "voiceActivityHint": "Imakrofoni yakho ivuleka noma nini lapho ungathulisiwe. Kungcono ngama-headphone nasekamelweni elithule.",
     "pushToTalkHint": "Imakrofoni yakho ivaliwe kuze kube ubamba <combo>{{combo}}</combo>, futhi iphinde ivaleke ngokushesha uma uyeka — noma uma iwindi lingasagxilile. Yishintshe ku-Izinqamuleli Zekhibhodi."
-  },
-  "channel": {
-    "renameLabel": "Qamba kabusha isiteshi",
-    "deleteLabel": "Susa isiteshi",
-    "deleteHeading": "susa isiteshi",
-    "deleteCancelLabel": "Khansela ukususa",
-    "deleteWarning": "Lesi siteshi sezwi nanoma yisiphi isimo sekholi kuzosuswa unomphela. Lokhu akukwazi ukuhlehliswa.",
-    "deleting": "Iyasusa…"
   },
   "call": {
     "defaultTitle": "Ikholi",
@@ -198,8 +189,6 @@
     "cameraResolution": "Ukucaca Kwekhamera",
     "cameraResolutionHint": "Ibeka umkhawulo wobukhulu bekhamera yakho ethunyelwayo. Umthombo uthumela lokho ikhamera yakho ekuthwebulayo; isilungiselelo esiphansi songa i-CPU nomkhawulokudonsa emshinini noma kunethiwekhi ehamba kancane. Ushintsho lusebenza ngokushesha, nakukhamera esivele ivuliwe.",
     "behaviorHeading": "Ukuziphatha",
-    "autoJoinVoice": "Joyina Izwi Ngokuzenzakalela",
-    "autoJoinVoiceDescription": "Joyina izwi ngokuzenzakalela uma uvula isiteshi sezwi. Vala ukuze ubone kuqala ukuthi ubani osesiteshini ngaphambi kokujoyina.",
     "screenShareAudio": "Yabelana ngomsindo ngokuzenzakalelayo",
     "screenShareAudioDescription": "Faka umsindo wekhompyutha yakho uma wabelana ngesikrini. Ikholi ngokwayo ayilokothi ifakwe. Ku-Linux le yindawo yodwa yokukuvula, ngoba ibhokisi lesistimu yilo elikhetha umthombo."
   },
@@ -242,5 +231,11 @@
     "decline": "Yenqaba",
     "acceptAria": "Yamukela ikholi evela ku-@{{username}}",
     "declineAria": "Yenqaba ikholi evela ku-@{{username}}"
+  },
+  "channelCall": {
+    "start": "Qala ikholi",
+    "joinIn": "Joyina ikholi ku-{{name}}",
+    "messages": "Imilayezo",
+    "label": "Ikholi kulesi siteshi"
   }
 }

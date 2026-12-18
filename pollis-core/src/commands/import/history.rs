@@ -280,7 +280,7 @@ pub async fn import_channel_history(
     Ok(batch)
 }
 
-/// The Pollis text channel the structure import made for a planned one: the
+/// The Pollis channel the structure import made for a planned one: the
 /// same category and name, else the same name (uncategorised first).
 fn target_channel(g: &GroupWithChannels, category: Option<&str>, name: &str) -> Option<String> {
     let category_of = |id: Option<&str>| -> Option<&str> {
@@ -290,7 +290,7 @@ fn target_channel(g: &GroupWithChannels, category: Option<&str>, name: &str) -> 
     let named: Vec<_> = g
         .channels
         .iter()
-        .filter(|c| c.channel_type == "text" && c.name.eq_ignore_ascii_case(name))
+        .filter(|c| c.name.eq_ignore_ascii_case(name))
         .collect();
     let same_category = named.iter().find(|c| match (category_of(c.category_id.as_deref()), category) {
         (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),

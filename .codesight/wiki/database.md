@@ -354,11 +354,11 @@ credentials live.
 - `joined_at` TEXT NOT NULL DEFAULT now
 
 ### channels
-- `id` TEXT PK — also registered in `conversation` with `kind='channel'` (#880), including the default text/voice channels `groups/create` makes
+- `id` TEXT PK — also registered in `conversation` with `kind='channel'` (#880), including the default channels `groups/create` makes (`#General`; `Voice Chat` only for a client from before #2557)
 - `group_id` TEXT NOT NULL FK groups
 - `name` TEXT NOT NULL
 - `description` TEXT
-- `channel_type` TEXT NOT NULL DEFAULT 'text' _(text or voice)_
+- `channel_type` TEXT NOT NULL DEFAULT 'text' _(text or voice)_ — **not read since #2557**: one channel kind, every channel holds text and can host a call on desktop. Current clients write the default; the DS still returns the stored value for older clients, which tell the two apart.
 - `created_at` TEXT NOT NULL DEFAULT now
 - `category_id` TEXT _(migration 000052, #2031)_ — the `channel_category` it sits in; NULL = the uncategorised block. Triggers `channels_category_same_group_{insert,update}` refuse a category of another group.
 - `position` INTEGER _(migration 000052, #2031)_ — its place in its block, 0-based. NULL until the block is first arranged: a block sorts positioned channels first, then unpositioned ones by `created_at`, `id`, so a group nobody has arranged keeps its creation order and no row was rewritten by the migration. `UNIQUE (group_id, COALESCE(category_id, ''), position) WHERE position IS NOT NULL` (`idx_channels_block_position`) makes a duplicate position unrepresentable.

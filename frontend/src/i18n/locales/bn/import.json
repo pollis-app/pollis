@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "চ্যানেল",
     "uncategorised": "কোনো ক্যাটাগরিতে নেই",
-    "voice": "ভয়েস",
     "exists": "আগে থেকেই আছে",
     "privateOnSource": "{{source}}-এ প্রাইভেট। গ্রুপের প্রত্যেক সদস্য এটি দেখতে পাবেন।",
     "emptyCategory": "খালি ক্যাটাগরি",
     "noteAnnouncement": "ঘোষণা চ্যানেল, টেক্সট চ্যানেল হিসেবে ইমপোর্ট করা হয়েছে",
     "noteForum": "ফোরাম, টেক্সট চ্যানেল হিসেবে ইমপোর্ট করা হয়েছে",
-    "noteStage": "স্টেজ, ভয়েস চ্যানেল হিসেবে ইমপোর্ট করা হয়েছে",
     "noteRenamed": "আগের নাম {{from}}",
     "noteArchived": "{{source}}-এ আর্কাইভ করা",
     "overwriteRole": "{{target}}: {{rules}}",

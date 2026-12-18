@@ -1547,11 +1547,16 @@ pub async fn livekit_room_counts(
         rooms.clone()
     };
 
+    // #2557: every channel can host a call, so a sidebar asks about every
+    // channel it shows. One `ListRooms` finds the few rooms that exist; only
+    // those are listed. Without an answer, every room is listed as before.
+    let existing = existing_wire_rooms(&state, &authorized).await.map(std::sync::Arc::new);
     let mut set = tokio::task::JoinSet::new();
     for room in authorized {
         let state = state.clone();
+        let existing = existing.clone();
         set.spawn(async move {
-            let count = room_voice_count(&state, &room).await;
+            let count = room_voice_count(&state, &room, existing.as_deref()).await;
             (room, count)
         });
     }
@@ -1568,10 +1573,53 @@ pub async fn livekit_room_counts(
     Ok(ok_response::<LivekitRoomCountsBody>(LivekitRoomCountsResponse { counts }))
 }
 
+/// Which of `rooms`' LiveKit rooms exist, under every active key, by their
+/// wire names: one `RoomService/ListRooms` call. `None` when LiveKit gave no
+/// usable answer, so the caller lists each room instead.
+async fn existing_wire_rooms(
+    state: &AppState,
+    rooms: &[String],
+) -> Option<std::collections::HashSet<String>> {
+    let keys = state.broker.pseudonyms()?;
+    let (api_key, api_secret, _) = state.broker.livekit_ready()?;
+    let names: Vec<String> = keys
+        .active()
+        .into_iter()
+        .flat_map(|key| rooms.iter().map(move |room| crate::room_id::room_pseudonym(key, room)))
+        .collect();
+    if names.is_empty() {
+        return Some(std::collections::HashSet::new());
+    }
+    let token = sign_livekit_admin_token(api_key, api_secret, "", crate::util::now_unix()).ok()?;
+    let reply = crate::livekit::twirp(state, "ListRooms", &token, &serde_json::json!({ "names": names }))
+        .await
+        .ok()?;
+    if !reply.status.is_success() {
+        return None;
+    }
+    #[derive(Deserialize)]
+    struct Rooms {
+        #[serde(default)]
+        rooms: Vec<Room>,
+    }
+    #[derive(Deserialize)]
+    struct Room {
+        #[serde(default)]
+        name: String,
+    }
+    let listed: Rooms = serde_json::from_str(&reply.body).ok()?;
+    Some(listed.rooms.into_iter().map(|r| r.name).collect())
+}
+
 /// Voice participants in `room` via `RoomService/ListParticipants`: `view`
 /// receivers and identities that don't resolve under this room's key are not
-/// counted. Any failure is 0.
-async fn room_voice_count(state: &AppState, room: &str) -> u32 {
+/// counted. A wire room `existing` does not name is empty without asking. Any
+/// failure is 0.
+async fn room_voice_count(
+    state: &AppState,
+    room: &str,
+    existing: Option<&std::collections::HashSet<String>>,
+) -> u32 {
     let Some(keys) = state.broker.pseudonyms() else {
         return 0;
     };
@@ -1579,6 +1627,9 @@ async fn room_voice_count(state: &AppState, room: &str) -> u32 {
     let mut count = 0;
     for key in keys.active() {
         let wire_room = crate::room_id::room_pseudonym(key, room);
+        if existing.is_some_and(|e| !e.contains(&wire_room)) {
+            continue;
+        }
         let Ok(identities) = list_wire_room_identities(state, &wire_room).await else {
             continue;
         };
@@ -1591,6 +1642,50 @@ async fn room_voice_count(state: &AppState, room: &str) -> u32 {
             .count() as u32;
     }
     count
+}
+
+/// The users in `room`'s call right now (#2557): its voice participants under
+/// every active key, each once. `view` receivers watch a stream and are not in
+/// the call. Any failure is nobody.
+pub async fn call_members(state: &AppState, room: &str) -> Vec<String> {
+    let Some(keys) = state.broker.pseudonyms() else {
+        return Vec::new();
+    };
+    let mut users: Vec<String> = Vec::new();
+    for key in keys.active() {
+        let wire_room = crate::room_id::room_pseudonym(key, room);
+        let Ok(identities) = list_wire_room_identities(state, &wire_room).await else {
+            continue;
+        };
+        for identity in identities {
+            if let Some((user, crate::participant_id::ParticipantKind::Voice)) =
+                crate::participant_id::resolve_participant(key, room, &identity)
+            {
+                if !users.contains(&user) {
+                    users.push(user);
+                }
+            }
+        }
+    }
+    users
+}
+
+/// How long a message push waits to learn who is in the channel's call.
+const CALL_MEMBERS_FOR_PUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The members of a group channel's call, whom a message in it does not push
+/// (#2557): they are in the channel already. A DM's calls are rooms of their
+/// own, so a DM has none. Slow or failing LiveKit is nobody: the push goes out.
+pub async fn call_members_for_push(state: &AppState, conn: &Connection, conversation_id: &str) -> Vec<String> {
+    if state.broker.livekit_ready().is_none() {
+        return Vec::new();
+    }
+    if crate::push::is_dm(conn, conversation_id).await.unwrap_or(true) {
+        return Vec::new();
+    }
+    tokio::time::timeout(CALL_MEMBERS_FOR_PUSH_TIMEOUT, call_members(state, conversation_id))
+        .await
+        .unwrap_or_default()
 }
 
 /// Default presigned-URL lifetime, in seconds.

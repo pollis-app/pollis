@@ -205,7 +205,7 @@ export const BringInHistoryPage: React.FC = () => {
           <MoveReview
             key={preview.data.server.id}
             preview={preview.data}
-            pollisChannels={group.channels.filter((c) => c.channel_type !== "voice").map((c) => ({ id: c.id, name: c.name }))}
+            pollisChannels={group.channels.map((c) => ({ id: c.id, name: c.name }))}
             isPending={configure.isPending}
             error={configure.isError ? errorMessage(configure.error, t("move.review.failed")) : null}
             onSubmit={(mapping) => configure.mutate(mapping)}

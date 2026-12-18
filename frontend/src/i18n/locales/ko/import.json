@@ -68,13 +68,11 @@
   "plan": {
     "channelsTitle": "채널",
     "uncategorised": "카테고리 없음",
-    "voice": "음성",
     "exists": "이미 있음",
     "privateOnSource": "{{source}}에서 비공개입니다. 모든 그룹 멤버가 보게 됩니다.",
     "emptyCategory": "빈 카테고리",
     "noteAnnouncement": "공지 채널, 텍스트 채널로 가져옴",
     "noteForum": "포럼, 텍스트 채널로 가져옴",
-    "noteStage": "스테이지, 음성 채널로 가져옴",
     "noteRenamed": "{{from}}에서 이름 변경됨",
     "noteArchived": "{{source}}에서 아카이브됨",
     "overwriteRole": "{{target}}: {{rules}}",

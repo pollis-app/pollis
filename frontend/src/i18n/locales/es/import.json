@@ -72,13 +72,11 @@
   "plan": {
     "channelsTitle": "Canales",
     "uncategorised": "Sin categoría",
-    "voice": "voz",
     "exists": "ya existe",
     "privateOnSource": "Privado en {{source}}. Todos los miembros del grupo lo verán.",
     "emptyCategory": "Categoría vacía",
     "noteAnnouncement": "Canal de anuncios, importado como canal de texto",
     "noteForum": "Foro, importado como canal de texto",
-    "noteStage": "Escenario, importado como canal de voz",
     "noteRenamed": "Renombrado desde {{from}}",
     "noteArchived": "Archivado en {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

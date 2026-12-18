@@ -78,13 +78,11 @@
   "plan": {
     "channelsTitle": "القنوات",
     "uncategorised": "ليست في فئة",
-    "voice": "صوتية",
     "exists": "موجودة مسبقًا",
     "privateOnSource": "خاصة على {{source}}. سيراها كل أعضاء المجموعة.",
     "emptyCategory": "فئة فارغة",
     "noteAnnouncement": "قناة إعلانات، تُستورد كقناة نصية",
     "noteForum": "منتدى، يُستورد كقناة نصية",
-    "noteStage": "مسرح، يُستورد كقناة صوتية",
     "noteRenamed": "أُعيدت تسميتها من {{from}}",
     "noteArchived": "في الأرشيف على {{source}}",
     "overwriteRole": "{{target}}: {{rules}}",

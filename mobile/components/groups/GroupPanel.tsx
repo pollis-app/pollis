@@ -114,7 +114,6 @@ function GroupPanelImpl({
     ? t("group.detail.memberCount", { count: members.length })
     : null;
   const categories = group?.categories ?? [];
-  const allChannels = group?.allChannels ?? channels;
   const arranging = editing && isAdmin;
 
   return (
@@ -247,7 +246,6 @@ function GroupPanelImpl({
         ) : null}
         <GroupChannelList
           channels={channels}
-          allChannels={allChannels}
           categories={categories}
           editing={arranging}
           selectedChannelId={selectedChannelId}

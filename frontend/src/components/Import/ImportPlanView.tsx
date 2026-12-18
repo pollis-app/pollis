@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Volume2, Hash, EyeOff } from "lucide-react";
+import { Hash, EyeOff } from "lucide-react";
 import { writeClipboardText } from "../../bridge";
 import { Button } from "../ui/Button";
 import { activeLocale, formatFileSize } from "../../utils/format";
@@ -193,7 +193,6 @@ const ChannelRow: React.FC<{ channel: ChannelPlan; source: string; showHistory: 
   showHistory,
 }) => {
   const { t } = useTranslation("import");
-  const Icon = c.kind === "voice" ? Volume2 : Hash;
   return (
     <div
       className="flex flex-col gap-0.5 rounded-control bg-surface-raised px-3 py-2"
@@ -202,9 +201,8 @@ const ChannelRow: React.FC<{ channel: ChannelPlan; source: string; showHistory: 
     >
       <div className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-1.5 text-body text-fg">
-          <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
+          <Hash size={14} aria-hidden="true" className="shrink-0 text-muted" />
           <span className="truncate">{c.name}</span>
-          {c.kind === "voice" && <span className="sr-only">{t("plan.voice")}</span>}
         </span>
         {c.exists && <span className="shrink-0 text-secondary text-dim">{t("plan.exists")}</span>}
       </div>
@@ -283,8 +281,6 @@ function channelNote(t: TFunction<"import">, n: ChannelNote, source: string): st
       return t("plan.noteAnnouncement");
     case "forum":
       return t("plan.noteForum");
-    case "stage":
-      return t("plan.noteStage");
     case "renamed":
       return t("plan.noteRenamed", { from: n.from });
     case "archived":

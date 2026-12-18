@@ -16,7 +16,9 @@ pub struct CreateGroupBody {
     /// When present, also create a default `#General` text channel with this id.
     #[serde(default)]
     pub default_text_channel_id: Option<String>,
-    /// When present, also create a default `Voice Chat` voice channel with this id.
+    /// When present, also create a second default channel, `Voice Chat`, with
+    /// this id. Only clients from before #2557 send it: there is one channel
+    /// kind now, and any channel can host a call.
     #[serde(default)]
     pub default_voice_channel_id: Option<String>,
     pub created_at: String,
@@ -57,6 +59,9 @@ pub struct CreateChannelBody {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// Stored in the `channel_type` column and never read by a current client:
+    /// there is one channel kind (#2557). Current clients send `"text"`; only
+    /// older ones may send `"voice"`.
     pub channel_type: String,
     /// The creator; bound to the authenticated user when signed.
     #[serde(default)]

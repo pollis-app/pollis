@@ -2,6 +2,8 @@ import { sendNotification } from '../bridge';
 import { playSfx, type SfxName } from './sfx';
 import { logIgnored } from './log';
 import { appStore } from '../stores/appStore';
+import { voiceChannelId } from '../types/voice-state';
+import { quietForCall } from './notificationRules';
 import i18n from '../i18n';
 
 export type Category =
@@ -35,13 +37,16 @@ type CategoryConfig = {
   mutable?: boolean;
   // Shared per-room cooldown, so one @mention makes one sound and banner.
   cooldownGroup?: string;
+  // A message in the channel whose call this device is in (#2557): its people are there
+  // already, so it does not notify them; everyone else is notified as usual.
+  quietInCall?: boolean;
 };
 
 // Notification behaviour per category. Cooldown is per (category, roomId), sound and OS banner only; mutes are per channel (#1431).
 const CATEGORIES: Record<Category, CategoryConfig> = {
   // No badge here (#1628): unread counts come from Rust's read cursors, refetched after ingest.
   direct_message:    { sound: 'ping',  osNotif: true,  alert: true, cooldownMs: 2500 },
-  channel_message:   { sound: 'ping',  osNotif: true,               cooldownMs: 2500, mutable: true, cooldownGroup: 'channel' },
+  channel_message:   { sound: 'ping',  osNotif: true,               cooldownMs: 2500, mutable: true, cooldownGroup: 'channel', quietInCall: true },
   voice_other_join:  { sound: 'join'                                                              },
   voice_other_leave: { sound: 'leave'                                                             },
   voice_self_join:   { sound: 'join'                                                              },
@@ -56,14 +61,14 @@ const CATEGORIES: Record<Category, CategoryConfig> = {
   incoming_call:     {                  osNotif: true,                            honorsRingtonePref: true },
   // @all in a group. Silenced by a mute like chatter (it is addressed to the
   // room, not to you).
-  all_mention:       { sound: 'ping',  osNotif: true,                            cooldownMs: 2500, mutable: true, cooldownGroup: 'channel' },
+  all_mention:       { sound: 'ping',  osNotif: true,                            cooldownMs: 2500, mutable: true, cooldownGroup: 'channel', quietInCall: true },
   // @username in a group (#843) — someone spoke to YOU by name, which is a
   // personal event, so it is treated like a DM rather than like channel
   // chatter: ping, OS notification, AND the status-bar alert that names the
   // sender. It is deliberately louder than `all_mention` (which is addressed
   // to a room, not to you) — that alert is the difference. NOT
   // mutable: a direct mention reaches you in a muted channel (#1431).
-  user_mention:      { sound: 'ping',  osNotif: true,               alert: true, cooldownMs: 2500, cooldownGroup: 'channel' },
+  user_mention:      { sound: 'ping',  osNotif: true,               alert: true, cooldownMs: 2500, cooldownGroup: 'channel', quietInCall: true },
   // #2531: someone reacted to your message. Personal, so it names the reactor in the status-bar
   // alert (which opens the message); cooldown per MESSAGE (`cooldownKey`), so toggling emoji
   // sounds once; a muted channel stays silent.
@@ -139,6 +144,9 @@ export function setMutedChannels(ids: Iterable<string>): void {
 export function notify(category: Category, payload: NotifyPayload = {}): void {
   const config = CATEGORIES[category];
   if (!config) {
+    return;
+  }
+  if (config.quietInCall && quietForCall(payload.roomId, voiceChannelId(appStore.voiceState))) {
     return;
   }
 

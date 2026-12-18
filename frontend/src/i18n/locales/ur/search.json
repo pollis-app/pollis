@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "چینل، وائس، DM، صارف یا ترتیبات پر جائیں...",
+    "placeholder": "چینل، DM، صارف یا ترتیبات پر جائیں...",
     "hintNavigate": "نیویگیٹ کریں",
     "hintSelect": "منتخب کرنے کے لیے Enter",
     "hintClose": "بند کرنے کے لیے Esc",
     "permalinkMissing": "یہ پیغام اس ڈیوائس پر آپ کے پاس موجود نہیں ہے۔",
     "permalinkResolving": "پیغام کھل رہا ہے…",
     "noMatches": "کوئی نتیجہ نہیں ملا",
-    "emptyHint": "کسی چینل، وائس چینل، DM، صارف یا ترتیبات کے صفحے پر جائیں",
+    "emptyHint": "کسی چینل، DM، صارف یا ترتیبات کے صفحے پر جائیں",
     "live": "لائیو",
     "liveTerminal": "[لائیو]",
     "searchMessagesFor": "\"{{query}}\" کے لیے پیغامات میں تلاش کریں"

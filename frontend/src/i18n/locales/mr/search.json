@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "चॅनेल, व्हॉइस, DM, वापरकर्ता किंवा सेटिंग्जवर जा...",
+    "placeholder": "चॅनेल, DM, वापरकर्ता किंवा सेटिंग्जवर जा...",
     "hintNavigate": "नेव्हिगेट करा",
     "hintSelect": "निवडण्यासाठी Enter",
     "hintClose": "बंद करण्यासाठी Esc",
     "permalinkMissing": "हा मेसेज या डिव्हाइसवर तुमच्याकडे नाही.",
     "permalinkResolving": "मेसेज उघडत आहे…",
     "noMatches": "काहीही जुळले नाही",
-    "emptyHint": "चॅनेल, व्हॉइस चॅनेल, DM, वापरकर्ता किंवा सेटिंग्ज पेजवर जा",
+    "emptyHint": "चॅनेल, DM, वापरकर्ता किंवा सेटिंग्ज पेजवर जा",
     "live": "लाइव्ह",
     "liveTerminal": "[लाइव्ह]",
     "searchMessagesFor": "\"{{query}}\" साठी मेसेजमध्ये शोधा"

@@ -67,7 +67,7 @@ async function joinVoice(
   await page.getByTestId("menu-item-groups").click();
   await page.getByTestId(`group-option-${GROUP_ID}`).click();
   await page.getByTestId(`channel-option-${VOICE_CHANNEL_ID}`).click();
-  await expect(page.getByTestId("voice-join-cta")).toBeVisible();
+  await page.getByTestId("channel-start-call").click();
 
   await page.evaluate((channelId) => {
     const store = (window as unknown as TestWindow).__pollisStore;

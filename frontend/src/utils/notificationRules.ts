@@ -33,3 +33,12 @@ export function activityReportDue(
   }
   return active && now - prev.sentAt >= RENEW_MS;
 }
+
+/**
+ * #2557: is a message notification for `roomId` silenced because this device is in that
+ * channel's call (`callRoomId`)? The people in a call are in the channel already; everyone else
+ * is notified as usual. Starting or joining a call notifies nobody at all.
+ */
+export function quietForCall(roomId: string | undefined, callRoomId: string | null): boolean {
+  return !!roomId && roomId === callRoomId;
+}

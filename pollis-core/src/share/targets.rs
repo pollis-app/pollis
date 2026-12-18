@@ -114,11 +114,8 @@ pub(crate) fn eligible(user_id: &str, boot: &DirectoryBootstrapResponse) -> Vec<
         });
     }
     for group in &boot.groups {
+        // Every channel holds text (#2557), so every channel is a target.
         for channel in &group.channels {
-            // A voice channel has no composer: nothing can be posted there.
-            if channel.channel_type != "text" {
-                continue;
-            }
             out.push(Candidate {
                 target: ShareTarget {
                     conversation_id: channel.id.clone(),
@@ -331,8 +328,8 @@ mod tests {
         let got = ids(&all);
         assert!(!got.contains(&"d-request"), "an unaccepted request: {got:?}");
         assert!(!got.contains(&"d-mallory"), "a blocked DM: {got:?}");
-        assert!(!got.contains(&"c-voice"), "a voice channel: {got:?}");
-        for id in [VAULT_TARGET, "d-alice", "d-bob", "d-group", "c-general", "c-books"] {
+        // A former voice channel is an ordinary channel (#2557): a target like any other.
+        for id in [VAULT_TARGET, "d-alice", "d-bob", "d-group", "c-general", "c-voice", "c-books"] {
             assert!(got.contains(&id), "{id} is a target: {got:?}");
         }
         assert_eq!(
@@ -341,7 +338,7 @@ mod tests {
                 &boot(),
                 &[VAULT_TARGET.into(), "d-alice".into(), "d-request".into(), "c-voice".into(), "nope".into()]
             ),
-            vec!["d-request".to_string(), "c-voice".into(), "nope".into()]
+            vec!["d-request".to_string(), "nope".into()]
         );
     }
 
@@ -355,7 +352,7 @@ mod tests {
         assert_eq!(ids(&all)[0], VAULT_TARGET, "the Vault first, whatever the activity");
         assert_eq!(ids(&all)[1..3], ["c-books", "d-alice"]);
         // No activity: DMs newest-made first, then channels (no creation time), by name.
-        assert_eq!(ids(&all)[3..], ["d-bob", "d-group", "c-general"]);
+        assert_eq!(ids(&all)[3..], ["d-bob", "d-group", "c-general", "c-voice"]);
         assert_eq!(all[2].last_activity_at.as_deref(), Some("2026-06-01T00:00:00+00:00"));
         assert_eq!(all[0].kind, TargetKind::Vault);
     }
@@ -389,11 +386,11 @@ mod tests {
         assert_eq!(find("ali do"), ["d-alice", "d-group"]);
         assert_eq!(find("@bob"), ["d-bob"]);
         assert_eq!(find("#gen"), ["c-general"]);
-        assert_eq!(find("book"), ["c-books", "c-general"]);
+        assert_eq!(find("book"), ["c-books", "c-general", "c-voice"]);
         assert_eq!(find("BOOK club gen"), ["c-general"]);
         assert!(find("mallory").is_empty(), "a blocked DM never matches");
-        assert!(find("lounge").is_empty(), "a voice channel never matches");
-        assert_eq!(find("   ").len(), 6, "a blank query is no filter");
+        assert_eq!(find("lounge"), ["c-voice"], "a former voice channel matches like any other");
+        assert_eq!(find("   ").len(), 7, "a blank query is no filter");
         assert_eq!(find("vault"), [VAULT_TARGET]);
     }
 

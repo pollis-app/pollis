@@ -292,7 +292,7 @@ for (const skin of SKINS) {
     test("a group voice channel shows no DM panel", async ({ page }) => {
       await boot(page, skin);
       await page.getByTestId("sidebar").getByRole("button", { name: "lounge" }).click();
-      await page.getByTestId("voice-join-cta").click();
+      await page.getByTestId("channel-start-call").click();
       await expect(page.getByTestId("voice-tray-mute")).toBeEnabled();
       await expect(panel(page)).toBeVisible();
       await expect(panelDm(page)).toHaveCount(0);

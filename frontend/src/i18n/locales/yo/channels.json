@@ -22,7 +22,6 @@
     "joinRequests": "Àwọn ìbéèrè ìdarapọ̀",
     "bots": "Àwọn bọ́ọ̀tì",
     "leave": "Kúrò nínú ẹgbẹ́",
-    "joinVoiceChat": "Darapọ̀ mọ́ ìjíròrò ohùn",
     "inCall_other": "{{count}} wà lórí ìpè"
   },
   "channel": {
@@ -43,8 +42,6 @@
     "slugPlaceholder": "gbogbogbo",
     "descriptionLabel": "Àpèjúwe",
     "descriptionPlaceholder": "Àpèjúwe (kò pọndandan)…",
-    "voiceLabel": "Ìkànnì ohùn",
-    "voiceDescription": "Àwọn ìkànnì ohùn ń gba ìpè ohùn/fídíò dípò ìfiránṣẹ́ ọ̀rọ̀.",
     "submit": "Ṣẹ̀dá Ìkànnì",
     "submitting": "Ó ń ṣẹ̀dá…",
     "selectGroupFirst": "Kọ́kọ́ yan ẹgbẹ́ kan",
@@ -76,8 +73,6 @@
     "descriptionPlaceholder": "Àpèjúwe (kò pọndandan)…",
     "textChannelLabel": "Ṣẹ̀dá ìkànnì ọ̀rọ̀ àkọ́kọ́",
     "textChannelDescription": "Ó máa fi ìkànnì ọ̀rọ̀ #General kún ẹgbẹ́ tuntun náà. O lè fi àwọn ìkànnì míì kún un nígbàkúgbà.",
-    "voiceChannelLabel": "Ṣẹ̀dá ìkànnì ohùn àkọ́kọ́",
-    "voiceChannelDescription": "Ó máa fi ìkànnì Ìjíròrò Ohùn kún ẹgbẹ́ tuntun náà. O lè fi àwọn ìkànnì míì kún un nígbàkúgbà.",
     "submit": "Ṣẹ̀dá Ẹgbẹ́",
     "submitting": "Ó ń ṣẹ̀dá…",
     "slugInvalid": "Orúkọ àdírẹ́sì gbọ́dọ̀ ní ó kéré tán lẹ́tà tàbí nọ́mbà kan",

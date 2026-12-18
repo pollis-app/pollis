@@ -70,13 +70,11 @@
   "plan": {
     "channelsTitle": "چینلونه",
     "uncategorised": "په کومه کټګورۍ کې نه",
-    "voice": "غږیز",
     "exists": "دمخه شته",
     "privateOnSource": "په {{source}} کې خصوصي. د ګروپ هر غړی به یې ویني.",
     "emptyCategory": "خالي کټګوري",
     "noteAnnouncement": "د اعلانونو چینل، د متني چینل په توګه واردېږي",
     "noteForum": "فورم، د متني چینل په توګه واردېږي",
-    "noteStage": "سټېج، د غږیز چینل په توګه واردېږي",
     "noteRenamed": "له {{from}} څخه نوم بدل شوی",
     "noteArchived": "په {{source}} کې آرشیف شوی",
     "overwriteRole": "{{target}}: {{rules}}",

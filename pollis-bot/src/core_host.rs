@@ -302,12 +302,11 @@ impl CoreInstallation {
         .map(|_| ())
     }
 
-    async fn text_channels(&self) -> Result<Vec<String>, CoreError> {
+    async fn channel_ids(&self) -> Result<Vec<String>, CoreError> {
         Ok(self
             .channels()
             .await?
             .into_iter()
-            .filter(|c| c.is_text)
             .map(|c| c.id)
             .collect())
     }
@@ -484,7 +483,7 @@ impl InstallationCore for CoreInstallation {
             .await
             .map_err(core_err)?;
         let mut fresh = Vec::new();
-        for channel_id in self.text_channels().await? {
+        for channel_id in self.channel_ids().await? {
             // Ingest + decrypt through the normal read path; the newest page seeds a new channel's cursor.
             let newest = get_channel_messages(user.clone(), channel_id.clone(), Some(1), None, &state)
                 .await
@@ -561,7 +560,6 @@ impl InstallationCore for CoreInstallation {
         Ok(channels
             .into_iter()
             .map(|c| ChannelInfo {
-                is_text: c.channel_type == "text",
                 id: c.id,
                 name: c.name,
             })

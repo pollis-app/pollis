@@ -1,13 +1,13 @@
 {
   "panel": {
-    "placeholder": "Jump to channel, voice, DM, user, or settings...",
+    "placeholder": "Jump to channel, DM, user, or settings...",
     "hintNavigate": "navigate",
     "hintSelect": "Enter to select",
     "hintClose": "Esc to close",
     "permalinkMissing": "You do not have this message on this device.",
     "permalinkResolving": "Opening message…",
     "noMatches": "No matches found",
-    "emptyHint": "Jump to a channel, voice channel, DM, user, or settings page",
+    "emptyHint": "Jump to a channel, DM, user, or settings page",
     "live": "Live",
     "liveTerminal": "[live]",
     "searchMessagesFor": "Search messages for \"{{query}}\""

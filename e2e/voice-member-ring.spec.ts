@@ -41,7 +41,7 @@ async function boot(page: Page, skin: Skin) {
   await page.goto("/");
   await expect(page.getByTestId("app-ready")).toBeAttached();
   await page.getByTestId("sidebar").getByRole("button", { name: VOICE_CHANNEL_NAME }).click();
-  await page.getByTestId("voice-join-cta").click();
+  await page.getByTestId("channel-start-call").click();
   await expect(page.getByTestId("voice-tray-mute")).toBeEnabled();
   await page.evaluate(
     (e) => (window as unknown as TestWindow).__pollisVoice.injectEvent(e),
