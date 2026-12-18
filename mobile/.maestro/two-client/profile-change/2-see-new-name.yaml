@@ -5,10 +5,11 @@ tags:
 # PROFILE CHANGE (#2084), part 2 of 2 — driven by scripts/maestro-profile-change.sh.
 # The app is still on #General from part 1 (no relaunch). The peer has changed its
 # handle to ${NEW_HANDLE} and its display name to ${NEW_NAME}: the old message's
-# sender label follows within seconds, and so does the member list.
+# sender label follows within seconds, and so does the member list. A sender
+# with a display name is labelled by it, not by the handle (#2085).
 
 - extendedWaitUntil:
-    visible: "${NEW_HANDLE}: hello before the rename.*"
+    visible: "${NEW_NAME}: hello before the rename.*"
     timeout: 30000
 - assertNotVisible: "${MAESTRO_PEER_HANDLE}: hello before the rename.*"
 - takeScreenshot: profile-change-02-after
