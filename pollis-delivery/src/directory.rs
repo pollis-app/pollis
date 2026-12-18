@@ -393,8 +393,10 @@ pub async fn is_secret_channel(conn: &Connection, id: &str) -> anyhow::Result<bo
 /// The MLS groups `user_id` is in: every group, DM and secret channel. Read
 /// BEFORE the membership rows go, for [`bump_membership_version`].
 pub async fn mls_groups_of(conn: &Connection, user_id: &str) -> anyhow::Result<MlsGroupsOf> {
-    let mut out = MlsGroupsOf::default();
-    out.secret_channels = crate::secret_channels::secret_channels_of(conn, user_id, None).await?;
+    let mut out = MlsGroupsOf {
+        secret_channels: crate::secret_channels::secret_channels_of(conn, user_id, None).await?,
+        ..MlsGroupsOf::default()
+    };
     let mut rows = conn
         .query(
             "SELECT group_id FROM group_member WHERE user_id = ?1",

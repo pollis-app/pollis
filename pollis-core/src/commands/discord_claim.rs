@@ -510,10 +510,7 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
     if let Some(g) = att.guild.as_ref().filter(|g| !g.channels.is_empty()) {
         join_secret_channels(state, &entry.group_id, &entry.user_id, &g.channels).await;
     }
-    let conversation_id = match entry.conversation_id.clone() {
-        Some(c) => c,
-        None => first_channel(state, &entry.group_id, &entry.user_id).await?,
-    };
+    let conversation_id = claim_channel(state, &entry.group_id, &entry.user_id, entry.conversation_id.as_deref()).await?;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     let found = |c: &DiscordClaim| DiscordClaim { group_id: entry.group_id.clone(), joined, admin, ..c.clone() };
     if let Some(current) = claims.iter().find(|c| c.discord_user_id == att.discord_user_id && c.accepted) {
@@ -570,17 +567,32 @@ async fn join_secret_channels(state: &Arc<AppState>, group_id: &str, user_id: &s
 /// The group's first public text channel, where a claim record goes when none was named. Never
 /// a secret one (#2555): a claim is for the whole group, through the group's own MLS group.
 pub(crate) async fn first_channel(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<String> {
-    crate::commands::groups::list_user_groups_with_channels(user_id.to_string(), state)
-        .await?
-        .into_iter()
-        .find(|g| g.id == group_id)
-        .and_then(|g| {
-            g.channels
-                .into_iter()
-                .find(|c| c.visibility == pollis_api::directory::CHANNEL_PUBLIC)
-                .map(|c| c.id)
-        })
-        .ok_or(Error::User(UserError::ChannelGone))
+    claim_channel(state, group_id, user_id, None).await
+}
+
+/// Where a claim record goes: `preferred` when it is a public text channel of the group (the
+/// one the claim was started from), else the group's first public text channel. A secret
+/// channel is never used (#2555): the record must reach the whole group.
+async fn claim_channel(
+    state: &Arc<AppState>,
+    group_id: &str,
+    user_id: &str,
+    preferred: Option<&str>,
+) -> Result<String> {
+    let channels: Vec<crate::commands::groups::Channel> =
+        crate::commands::groups::list_user_groups_with_channels(user_id.to_string(), state)
+            .await?
+            .into_iter()
+            .find(|g| g.id == group_id)
+            .map(|g| g.channels)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| c.visibility == pollis_api::directory::CHANNEL_PUBLIC)
+            .collect();
+    if let Some(p) = preferred.filter(|p| channels.iter().any(|c| c.id == *p)) {
+        return Ok(p.to_string());
+    }
+    channels.into_iter().next().map(|c| c.id).ok_or(Error::User(UserError::ChannelGone))
 }
 
 /// Post `record` to the group through `conversation_id`, keep it locally (this device's own
@@ -645,6 +657,8 @@ pub async fn discord_claim_withdraw(
             "only group admins can revoke someone else's Discord claim".into(),
         ));
     };
+    // Through a public channel of the group, whichever one the page was opened from (#2555).
+    let conversation_id = claim_channel(state, &group_id, &user_id, Some(&conversation_id)).await?;
     post(state, &group_id, &conversation_id, &user_id, &record).await?;
     Ok(())
 }

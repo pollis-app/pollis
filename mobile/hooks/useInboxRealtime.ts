@@ -97,6 +97,12 @@ export function useInboxRealtime() {
     roomIds.push(`inbox-${userId}`);
     for (const g of groups) {
       roomIds.push(g.id);
+      // A secret channel (#2555) is its own MLS group with its own always-open room.
+      for (const c of g.channels) {
+        if (c.visibility === "secret") {
+          roomIds.push(c.id);
+        }
+      }
     }
     for (const d of dms) {
       roomIds.push(d.id);

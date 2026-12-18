@@ -464,6 +464,7 @@ export function useAcceptInvite() {
               channels: [],
               categories: [],
               current_user_role: 'member',
+              hidden_secret_channels: [],
             }),
           },
         ],

@@ -8,16 +8,35 @@ export interface CatchUpTarget {
   kind: ConversationKind;
 }
 
-/** ONE ingest per group (it catches up every channel) plus one per DM. */
+type ListedChannel = { id: string; visibility?: string };
+
+/**
+ * One channel per MLS group a group's channels stand for: its first public channel (every public
+ * channel shares the group's) and each secret channel (#2555, its own MLS group).
+ */
+export function mlsGroupHandles(channels: ReadonlyArray<ListedChannel>): string[] {
+  const out: string[] = [];
+  const firstPublic = channels.find((c) => c.visibility !== "secret");
+  if (firstPublic) {
+    out.push(firstPublic.id);
+  }
+  for (const c of channels) {
+    if (c.visibility === "secret") {
+      out.push(c.id);
+    }
+  }
+  return out;
+}
+
+/** ONE ingest per group (it catches up every public channel), one per secret channel, one per DM. */
 export function catchUpTargets(
-  groups: ReadonlyArray<{ channels: ReadonlyArray<{ id: string }> }>,
+  groups: ReadonlyArray<{ channels: ReadonlyArray<ListedChannel> }>,
   dms: ReadonlyArray<{ id: string }>,
 ): CatchUpTarget[] {
   const out: CatchUpTarget[] = [];
   for (const g of groups) {
-    const first = g.channels[0];
-    if (first) {
-      out.push({ id: first.id, kind: "channel" });
+    for (const id of mlsGroupHandles(g.channels)) {
+      out.push({ id, kind: "channel" });
     }
   }
   for (const d of dms) {
@@ -29,7 +48,7 @@ export function catchUpTargets(
 /** A DM room is named by conversation id, a group room by group id; the inbox has no messages. */
 export function roomCatchUpTarget(
   roomName: string,
-  groups: ReadonlyArray<{ id: string; channels: ReadonlyArray<{ id: string }> }>,
+  groups: ReadonlyArray<{ id: string; channels: ReadonlyArray<ListedChannel> }>,
   dms: ReadonlyArray<{ id: string }>,
 ): CatchUpTarget | null {
   if (roomName.startsWith("inbox-")) {
@@ -37,8 +56,12 @@ export function roomCatchUpTarget(
   }
   const group = groups.find((g) => g.id === roomName);
   if (group) {
-    const first = group.channels[0];
+    const first = group.channels.find((c) => c.visibility !== "secret");
     return first ? { id: first.id, kind: "channel" } : null;
+  }
+  // A secret channel's own room (#2555).
+  if (groups.some((g) => g.channels.some((c) => c.id === roomName && c.visibility === "secret"))) {
+    return { id: roomName, kind: "channel" };
   }
   if (dms.some((d) => d.id === roomName)) {
     return { id: roomName, kind: "dm" };

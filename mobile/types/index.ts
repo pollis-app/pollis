@@ -29,9 +29,34 @@ export interface Channel {
   description?: string;
   /** The category it sits in (#2031); null/absent = the uncategorised block. */
   category_id?: string | null;
+  /**
+   * #2555: `secret` = only its own members see and read it (its own MLS group); `public` (or
+   * absent, from an older core) = every member of the group. Fixed at creation.
+   */
+  visibility?: "public" | "secret";
   created_by: string;
   created_at: number;
   updated_at: number;
+}
+
+/**
+ * #2555: a secret channel the viewer is not in, as a group admin may know of it: under the
+ * `count` policy only its id, under `details` also its name and member count.
+ */
+export interface HiddenSecretChannel {
+  id: string;
+  name?: string | null;
+  member_count?: number | null;
+}
+
+/** #2555: one member of a secret channel, as `list_secret_channel_members` answers. */
+export interface SecretChannelMember {
+  user_id: string;
+  username?: string | null;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  added_by: string;
+  added_at: string;
 }
 
 /** A group's channel category (#2031): group-wide, admin-managed. */
