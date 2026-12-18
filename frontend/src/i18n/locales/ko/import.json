@@ -80,7 +80,7 @@
     "overwriteAllowed": "허용: {{list}}",
     "overwriteDenied": "거부: {{list}}",
     "overwriteOther_other": "그 밖의 권한 {{count}}개",
-    "overwritesNote": "Pollis 그룹의 모든 멤버는 모든 채널을 보므로, 각 채널 아래에 나열된 {{source}}의 채널별 권한은 유지되지 않습니다.",
+    "overwritesNote": "각 채널 아래에 표시된 {{source}}의 채널별 권한은 유지되지 않습니다. 가져온 채널은 그룹의 모든 사람이 볼 수 있습니다.",
     "perm": {
       "view": "보기",
       "send_messages": "메시지 보내기",
@@ -129,7 +129,7 @@
     "noteEmailInvites_other": "{{count}}명에게 이메일 주소가 있습니다. Pollis 계정의 이메일과 같으면 초대를 받습니다. 나머지 사람들은 초대 링크로 참여합니다.",
     "noteArchivedSkipped_other": "아카이브된 채널 {{count}}개는 제외됩니다.",
     "noteUserGroups_other": "사용자 그룹 {{count}}개는 표시되지만 가져오지 않습니다.",
-    "notePrivate_other": "채널 {{count}}개가 {{source}}에서 비공개였습니다. Pollis 그룹의 모든 멤버는 모든 채널을 볼 수 있습니다.",
+    "notePrivate_other": "채널 {{count}}개가 {{source}}에서 비공개였습니다. 가져온 채널은 그룹의 모든 사람이 볼 수 있습니다.",
     "noteRoles_other": "역할 {{count}}개는 Pollis에 해당하는 것이 없어 제외됩니다.",
     "noteHistory_other": "메시지는 가져오지 않습니다. 메시지 {{count}}개는 {{source}}에 남습니다.",
     "warningsTitle": "내보낸 파일을 읽는 중 발생한 문제",
@@ -184,6 +184,12 @@
       "link_failed": "링크가 더 이상 작동하지 않음",
       "too_large": "파일 크기 제한 초과",
       "not_allowed_host": "{{source}} 외의 곳으로 연결되는 링크"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Discord에서 비공개입니다. 비밀 채널로 옮겨집니다: 나, 그리고 Discord에서 볼 수 있던 사람이 계정을 연결하면 들어옵니다.",
+      "targetNewSecret": "새 비밀 채널 #{{slug}}"
     }
   }
 }

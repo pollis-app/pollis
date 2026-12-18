@@ -34,6 +34,17 @@ interface MockChannel {
   channel_type?: string;
   /** #2031: the category it sits in; absent = the uncategorised block. */
   category_id?: string | null;
+  /** #2555: `secret` = only `members` see it; absent = public. */
+  visibility?: 'public' | 'secret';
+  /** #2555: a secret channel's members, as `secret_channel_member` holds them. */
+  members?: MockSecretMember[];
+}
+
+/** #2555: one row of a secret channel's member list. */
+interface MockSecretMember {
+  user_id: string;
+  added_by: string;
+  added_at: string;
 }
 
 /** #2031: a group's channel category. */
@@ -415,6 +426,10 @@ interface MockStore {
   categories: Record<string, MockCategory[]>;
   /** #2031: refuse every arrangement write, as the DS does a non-admin. */
   failArrange: boolean;
+  /** #2555: users with no device whose build can show a secret channel. */
+  needsUpdate: string[];
+  /** #2555: the groups' `admin_visibility`; `count` (the default) names nothing. */
+  secretPolicy: 'none' | 'count' | 'details';
   messages: Record<string, MockMessage[]>;
   // Thread replies (#825), keyed by the ROOT message's id.
   threadMessages: Record<string, MockMessage[]>;
@@ -666,6 +681,8 @@ const store: MockStore = {
   mutedChannels: (preload.mutedChannels as string[] | undefined) ?? [],
   categories: (preload.categories as Record<string, MockCategory[]> | undefined) ?? {},
   failArrange: preload.failArrange === true,
+  needsUpdate: (preload.needsUpdate as string[] | undefined) ?? [],
+  secretPolicy: (preload.secretPolicy as 'none' | 'count' | 'details' | undefined) ?? 'count',
   readCursors:
     (preload.readCursors as Record<string, string> | undefined) ??
     Object.fromEntries(
@@ -2493,7 +2510,18 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         total += 1;
         if (entry.action === 'create') {
           const source = move.preview.channels.find((c) => c.discord_id === entry.discord_id);
-          channels.push({ id: `c_moved_${entry.discord_id}`, group_id: groupId, name: source?.slug ?? entry.discord_id });
+          // #2555: a channel private on Discord comes across as a secret channel, its mover first in it.
+          channels.push({
+            id: `c_moved_${entry.discord_id}`,
+            group_id: groupId,
+            name: source?.slug ?? entry.discord_id,
+            ...(source?.private
+              ? {
+                visibility: 'secret' as const,
+                members: [{ user_id: store.session?.id ?? '', added_by: store.session?.id ?? '', added_at: nowIso() }],
+              }
+              : {}),
+          });
         }
       }
       move.status = {
@@ -2993,12 +3021,16 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'list_user_groups_with_channels':
       // #2469: with the DS down the core serves the listing it saved; the mock's store is that copy.
       store.dsUnreachable = store.dsDown;
-      return store.groups.map((g) => ({
-        ...g,
-        channels: flattenBlocks(channelBlocks(store.channels[g.id] ?? [], store.categories[g.id] ?? [])),
-        categories: (store.categories[g.id] ?? []).map((k) => ({ ...k })),
-        current_user_role: g.current_user_role ?? 'admin',
-      }));
+      return store.groups.map((g) => {
+        const role = g.current_user_role ?? 'admin';
+        return {
+          ...g,
+          channels: flattenBlocks(channelBlocks(visibleChannels(g.id), store.categories[g.id] ?? [])).map(channelOut),
+          categories: (store.categories[g.id] ?? []).map((k) => ({ ...k })),
+          current_user_role: role,
+          hidden_secret_channels: role === 'admin' ? hiddenSecretChannels(g.id) : [],
+        };
+      });
 
     // #2031: arranging a group's channels, as the DS does it (pollis-delivery `channel_order`).
     case 'create_channel_category': {
@@ -3072,7 +3104,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'list_group_channels': {
       const { groupId } = args as { groupId: string; requesterId?: string };
       requireMemberMock(groupId);
-      return flattenBlocks(channelBlocks(store.channels[groupId] ?? [], store.categories[groupId] ?? []));
+      return flattenBlocks(channelBlocks(visibleChannels(groupId), store.categories[groupId] ?? [])).map(channelOut);
     }
 
     case 'get_group_members': {
@@ -3082,24 +3114,106 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
 
     case 'create_channel': {
-      const { groupId, name, description, categoryId } = args as {
+      const { groupId, name, description, categoryId, visibility, memberIds } = args as {
         groupId: string;
         name: string;
         description?: string | null;
         creatorId?: string;
         categoryId?: string | null;
+        visibility?: 'public' | 'secret' | null;
+        memberIds?: string[] | null;
       };
       refuseTakenChannelName(store.channels[groupId] ?? [], name, null);
+      const secret = visibility === 'secret';
+      const me = store.session?.id ?? '';
+      // #2555: the DS refuses a secret channel whose first members include an older build.
+      if (secret) {
+        refuseNeedsUpdate(groupId, [me, ...(memberIds ?? [])]);
+      }
       const channel: MockChannel = {
         id: generateId(),
         group_id: groupId,
         name,
         description: description ?? undefined,
         category_id: categoryId ?? null,
+        ...(secret
+          ? {
+            visibility: 'secret' as const,
+            members: [me, ...(memberIds ?? []).filter((id) => id !== me)].map((user_id) => ({
+              user_id,
+              added_by: me,
+              added_at: nowIso(),
+            })),
+          }
+          : {}),
       };
       // #2031: at the bottom of its block.
       store.channels[groupId] = appendChannel(store.channels[groupId] ?? [], store.categories[groupId] ?? [], channel);
-      return channel;
+      return channelOut(channel);
+    }
+
+    // #2555: a secret channel's own members, add and leave, as the DS does them.
+    case 'list_secret_channel_members': {
+      const { channelId } = args as { channelId: string; requesterId?: string };
+      const channel = secretChannelForMember(channelId);
+      const roster = store.groupMembers[channel.group_id] ?? [];
+      return (channel.members ?? []).map((m) => {
+        const row = roster.find((r) => r.user_id === m.user_id);
+        return {
+          user_id: m.user_id,
+          username: row?.username ?? null,
+          display_name: row?.display_name ?? null,
+          avatar_url: row?.avatar_url ?? null,
+          added_by: m.added_by,
+          added_at: m.added_at,
+        };
+      });
+    }
+
+    case 'add_secret_channel_members': {
+      const { channelId, userIds } = args as { channelId: string; userIds: string[]; requesterId?: string };
+      const channel = secretChannelForMember(channelId);
+      const roster = store.groupMembers[channel.group_id] ?? [];
+      if (userIds.some((id) => !roster.some((r) => r.user_id === id && !r.is_bot))) {
+        throw new Error('core_error:target_not_group_member: they are not a member of this group');
+      }
+      refuseNeedsUpdate(channel.group_id, userIds);
+      const me = store.session?.id ?? '';
+      for (const id of userIds) {
+        if (!(channel.members ?? []).some((m) => m.user_id === id)) {
+          channel.members = [...(channel.members ?? []), { user_id: id, added_by: me, added_at: nowIso() }];
+        }
+      }
+      return null;
+    }
+
+    case 'leave_secret_channel': {
+      const { channelId, userId } = args as { channelId: string; userId: string };
+      const channel = secretChannelForMember(channelId);
+      channel.members = (channel.members ?? []).filter((m) => m.user_id !== userId);
+      // The last member out deletes the channel, history and all.
+      if (channel.members.length === 0) {
+        store.channels[channel.group_id] = (store.channels[channel.group_id] ?? []).filter((c) => c.id !== channelId);
+        delete store.messages[channelId];
+      }
+      return null;
+    }
+
+    case 'delete_channel': {
+      const { channelId } = args as { channelId: string; requesterId?: string };
+      const groupId = Object.keys(store.channels).find((g) => store.channels[g].some((c) => c.id === channelId));
+      if (!groupId) {
+        throw new Error('core_error:channel_gone: channel not found');
+      }
+      const channel = store.channels[groupId].find((c) => c.id === channelId)!;
+      const isAdmin = roleInGroup(groupId) === 'admin';
+      // A secret channel: an admin not in it may delete it unless the policy hides it (#2555).
+      if (!isAdmin || (isHiddenFromMe(channel) && store.secretPolicy === 'none')) {
+        throw new Error('core_error:group_admin_only: only group admins can delete channels');
+      }
+      store.channels[groupId] = store.channels[groupId].filter((c) => c.id !== channelId);
+      delete store.messages[channelId];
+      return null;
     }
 
     case 'update_channel': {
@@ -4157,6 +4271,64 @@ function refuseTakenChannelName(channels: MockChannel[], name: string, except: s
   if (taken) {
     throw new Error(`core_error:channel_name_taken: There's already a channel called ${taken.name}.`);
   }
+}
+
+/** #2555: a secret channel this account is not in; it never appears in the account's listings. */
+function isHiddenFromMe(channel: MockChannel): boolean {
+  const me = store.session?.id;
+  return channel.visibility === 'secret' && !(channel.members ?? []).some((m) => m.user_id === me);
+}
+
+/** The group's channels this account sees: every public one, and the secret ones it is in. */
+function visibleChannels(groupId: string): MockChannel[] {
+  return (store.channels[groupId] ?? []).filter((c) => !isHiddenFromMe(c));
+}
+
+/** A channel as the core sends it: its visibility, never a secret channel's member rows. */
+function channelOut(channel: MockChannel) {
+  const { members: _members, ...rest } = channel;
+  return { ...rest, visibility: channel.visibility ?? 'public' };
+}
+
+/** #2555: an admin's `hidden_secret_channels`, as the group's policy allows. */
+function hiddenSecretChannels(groupId: string) {
+  if (store.secretPolicy === 'none') {
+    return [];
+  }
+  return (store.channels[groupId] ?? [])
+    .filter(isHiddenFromMe)
+    .map((c) =>
+      store.secretPolicy === 'details'
+        ? { id: c.id, name: c.name, member_count: (c.members ?? []).length }
+        : { id: c.id, name: null, member_count: null },
+    );
+}
+
+/** A secret channel this account is in, or `channel_gone`, as the DS answers anyone else. */
+function secretChannelForMember(channelId: string): MockChannel {
+  for (const channels of Object.values(store.channels)) {
+    const channel = channels.find((c) => c.id === channelId);
+    if (channel && channel.visibility === 'secret' && !isHiddenFromMe(channel)) {
+      return channel;
+    }
+  }
+  throw new Error('core_error:channel_gone: channel not found');
+}
+
+/** #2555: `secret_channel_needs_update`, naming whoever has no capable device, as the core does. */
+function refuseNeedsUpdate(groupId: string, userIds: string[]) {
+  const behind = userIds.filter((id) => store.needsUpdate.includes(id));
+  if (behind.length === 0) {
+    return;
+  }
+  const roster = store.groupMembers[groupId] ?? [];
+  const names = behind.map((id) => {
+    const row = roster.find((r) => r.user_id === id);
+    return row?.display_name || row?.username || id;
+  });
+  // The core's own English, joined as `secret_channels.rs` joins it; the bridge reads the names back out.
+  const coreSeparator = ', ';
+  throw new Error(`core_error:secret_channel_needs_update: ${names.join(coreSeparator)} needs to update Pollis first.`);
 }
 
 /** Messages from someone else past this device's read cursor, oldest first (#1628). */

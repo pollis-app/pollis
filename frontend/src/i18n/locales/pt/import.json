@@ -86,7 +86,7 @@
     "overwriteOther_one": "mais {{count}} permissão",
     "overwriteOther_many": "mais {{count}} permissões",
     "overwriteOther_other": "mais {{count}} permissões",
-    "overwritesNote": "Todos os membros de um grupo do Pollis veem todos os canais, por isso as permissões por canal do {{source}}, indicadas em cada canal, não são mantidas.",
+    "overwritesNote": "As permissões por canal de {{source}}, listadas em cada canal, não são mantidas: todos no grupo podem ver os canais importados.",
     "perm": {
       "view": "ver",
       "send_messages": "enviar mensagens",
@@ -145,9 +145,9 @@
     "noteUserGroups_one": "{{count}} grupo de utilizadores é listado, mas não importado.",
     "noteUserGroups_many": "{{count}} grupos de utilizadores são listados, mas não importados.",
     "noteUserGroups_other": "{{count}} grupos de utilizadores são listados, mas não importados.",
-    "notePrivate_one": "{{count}} canal era privado no {{source}}. Todos os membros de um grupo do Pollis veem todos os canais.",
-    "notePrivate_many": "{{count}} canais eram privados no {{source}}. Todos os membros de um grupo do Pollis veem todos os canais.",
-    "notePrivate_other": "{{count}} canais eram privados no {{source}}. Todos os membros de um grupo do Pollis veem todos os canais.",
+    "notePrivate_one": "{{count}} canal era privado no {{source}}. Todos no grupo podem ver os canais importados.",
+    "notePrivate_many": "{{count}} canais eram privados no {{source}}. Todos no grupo podem ver os canais importados.",
+    "notePrivate_other": "{{count}} canais eram privados no {{source}}. Todos no grupo podem ver os canais importados.",
     "noteRoles_one": "{{count}} cargo não tem equivalente no Pollis e é descartado.",
     "noteRoles_many": "{{count}} cargos não têm equivalente no Pollis e são descartados.",
     "noteRoles_other": "{{count}} cargos não têm equivalente no Pollis e são descartados.",
@@ -244,6 +244,12 @@
       "link_failed": "A ligação já não funciona",
       "too_large": "Maior do que o limite de tamanho de ficheiro",
       "not_allowed_host": "Uma ligação para um sítio que não é o {{source}}"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Privado no Discord. Vem como canal secreto: você e cada pessoa que podia vê-lo no Discord, assim que conectar a conta.",
+      "targetNewSecret": "Novo canal secreto #{{slug}}"
     }
   }
 }

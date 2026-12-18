@@ -491,5 +491,68 @@
     "renameFailed": "카테고리 이름을 변경하지 못했습니다.",
     "deleteFailed": "카테고리를 삭제하지 못했습니다.",
     "moveFailed": "이동하지 못했습니다. 목록이 원래대로 돌아갔습니다."
+  },
+  "secret": {
+    "lockLabel": "비밀 채널",
+    "picker": {
+      "search": "사람 검색",
+      "noMatch": "일치하는 사람이 없습니다.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "볼 수 있는 사람",
+      "public": "공개",
+      "publicDetail": "{{group}}의 모든 멤버가 보고 읽을 수 있습니다.",
+      "publicAdminsOnly": "그룹 전체가 보는 채널은 관리자만 만들 수 있습니다.",
+      "secret": "비밀",
+      "secretDetail": "추가한 사람만 보고 읽을 수 있습니다. 관리자를 포함한 그룹의 다른 사람에게는 보이지 않습니다.",
+      "fixed": "나중에 바꿀 수 없습니다.",
+      "membersLabel": "추가할 사람",
+      "membersHint": "나는 이미 들어 있습니다. 나중에 더 추가할 수 있습니다.",
+      "membersNone": "아직 그룹에 다른 사람이 없습니다. 나중에 추가할 수 있습니다."
+    },
+    "members": {
+      "trigger": "멤버",
+      "pageTitle": "멤버 — {{channel}}",
+      "gone": "이 채널을 사용할 수 없습니다.",
+      "heading": "들어 있는 사람",
+      "lead": "이 사람들만 이 채널을 보고 읽을 수 있습니다.",
+      "loadFailed": "들어 있는 사람을 불러오지 못했습니다.",
+      "addPeople": "사람 추가"
+    },
+    "leave": {
+      "heading": "나가기",
+      "question": "{{channel}}에서 나갈까요?",
+      "consequence": "더 이상 보이지 않습니다. 남아 있는 사람이 다시 추가할 수 있습니다.",
+      "consequenceLast": "마지막 사람이므로 나가면 채널과 기록이 삭제됩니다.",
+      "confirm": "채널 나가기",
+      "confirmLast": "나가고 삭제",
+      "leaving": "나가는 중…",
+      "failed": "채널에서 나가지 못했습니다."
+    },
+    "add": {
+      "pageTitle": "사람 추가 — {{channel}}",
+      "lead": "누구를 추가할까요?",
+      "leadDetail": "지금부터 보내는 메시지를 읽게 되며, 이전 메시지는 읽을 수 없습니다.",
+      "nobody": "그룹의 모든 사람이 이미 들어 있습니다.",
+      "failed": "추가하지 못했습니다.",
+      "adding": "추가하는 중…",
+      "submit": "추가"
+    },
+    "admin": {
+      "menuRow": "비밀 채널",
+      "pageTitle": "비밀 채널 — {{group}}",
+      "count_other": "내가 들어 있지 않은 비밀 채널 {{count}}개",
+      "lead": "이름, 멤버, 메시지는 볼 수 없습니다. 삭제는 할 수 있습니다.",
+      "none": "내가 들어 있지 않은 비밀 채널이 없습니다.",
+      "rowLabel": "비밀 채널",
+      "deleteQuestion": "이 비밀 채널을 삭제할까요?",
+      "deleteQuestionNamed": "{{name}}을(를) 삭제할까요?",
+      "deleteConsequence": "들어 있는 모든 사람에게서 모든 메시지와 함께 삭제됩니다. 되돌릴 수 없습니다.",
+      "delete": "삭제",
+      "deleting": "삭제하는 중…",
+      "deleteFailed": "채널을 삭제하지 못했습니다.",
+      "memberCount_other": "멤버 {{count}}명"
+    }
   }
 }

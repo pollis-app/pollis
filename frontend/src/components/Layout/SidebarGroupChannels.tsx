@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@tanstack/react-router";
-import { BellOff, FolderPlus, Hash, Phone } from "lucide-react";
+import { BellOff, FolderPlus, Hash, Lock, Phone } from "lucide-react";
 import type { GroupWithChannels } from "../../services/api";
 import type { Channel } from "../../types";
 import { appStore } from "../../stores/appStore";
 import { warmVoiceChannel } from "../../utils/voiceWarmup";
 import { joinChannelCall } from "../../voice/channelCall";
+import { isSecretChannel } from "../../utils/secretChannels";
 import { blockUnread, channelBlocks, collapsedVisible } from "../../utils/channelLayout";
 import {
   useCreateCategory,
@@ -124,7 +125,14 @@ export const SidebarGroupChannels: React.FC<SidebarGroupChannelsProps> = ({
           }
           // A running call is one click away: warm its connection on intent (#176).
           onIntent={callCount > 0 && !inThisCall ? () => warmVoiceChannel(ch.id) : undefined}
-          leading={<Hash {...sidebarIconProps} />}
+          // A secret channel (#2555) wears a lock in place of the hash, as in Slack: a glyph, no tint.
+          leading={
+            isSecretChannel(ch) ? (
+              <Lock {...sidebarIconProps} aria-label={t("channels:secret.lockLabel")} data-testid={`sidebar-channel-secret-${ch.id}`} />
+            ) : (
+              <Hash {...sidebarIconProps} />
+            )
+          }
           label={ch.name}
           badge={unread > 0 ? unread : null}
           dimmed={isMuted}
@@ -149,7 +157,7 @@ export const SidebarGroupChannels: React.FC<SidebarGroupChannelsProps> = ({
                 accent="var(--c-accent)"
                 square
                 onClick={() => {
-                  joinChannelCall(group.id, ch.id);
+                  joinChannelCall(group.id, ch);
                   router.navigate({
                     to: "/groups/$groupId/voice/$channelId",
                     params: { groupId: group.id, channelId: ch.id },

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
 import { isMoved, useDiscordMoveStatus } from "../hooks/queries/useDiscordMove";
-import { BellOff, Bot, Hash, History, Plus, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { BellOff, Bot, EyeOff, Hash, History, Lock, Plus, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -12,6 +12,7 @@ import { useUserGroupsWithChannels, useGroupJoinRequests, useMutedChannels } fro
 import { LastMessagePreview } from "../components/Message/LastMessagePreview";
 import { useLastMessages } from "../hooks/queries/useMessages";
 import { useVoiceRoomCounts } from "../hooks/queries/useVoiceParticipants";
+import { isSecretChannel } from "../utils/secretChannels";
 
 export const GroupPage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
@@ -55,11 +56,17 @@ export const GroupPage: React.FC = observer(() => {
   }
 
   const channels = group.channels ?? [];
+  const hiddenSecret = isAdmin ? group.hidden_secret_channels.length : 0;
 
   const channelItems: TerminalMenuItem[] = channels.map((ch) => ({
     id: ch.id,
     label: ch.name,
-    icon: <Hash size={14} />,
+    // A secret channel (#2555) wears a lock in place of the hash, as in Slack.
+    icon: isSecretChannel(ch) ? (
+      <Lock size={14} aria-label={t("secret.lockLabel")} data-testid={`channel-option-secret-${ch.id}`} />
+    ) : (
+      <Hash size={14} />
+    ),
     // A running call shows in place of the preview; opening the channel still joins nothing.
     description:
       (callCounts[ch.id] ?? 0) > 0 ? (
@@ -116,20 +123,6 @@ export const GroupPage: React.FC = observer(() => {
         activateOn: "press" as const,
       },
       {
-        id: "create-channel",
-        label: t("group.newChannel"),
-        icon: <Plus size={14} />,
-        action: () => {
-          setSelectedGroupId(group.id);
-          // The group's own "+": the uncategorised block (#2031).
-          appStore.setNewChannelCategoryId(null);
-          navigate({ to: "/groups/$groupId/channels/new", params: { groupId } });
-        },
-        type: "system" as const,
-        testId: "menu-item-create-channel",
-        activateOn: "press" as const,
-      },
-      {
         id: "join-requests",
         label: t("group.joinRequests"),
         icon: <Inbox size={14} />,
@@ -140,6 +133,21 @@ export const GroupPage: React.FC = observer(() => {
         activateOn: "press" as const,
       },
     ] : []),
+    // Anyone in the group may make a secret channel (#2555); only an admin a public one.
+    {
+      id: "create-channel",
+      label: t("group.newChannel"),
+      icon: <Plus size={14} />,
+      action: () => {
+        setSelectedGroupId(group.id);
+        // The group's own "+": the uncategorised block (#2031).
+        appStore.setNewChannelCategoryId(null);
+        navigate({ to: "/groups/$groupId/channels/new", params: { groupId } });
+      },
+      type: "system" as const,
+      testId: "menu-item-create-channel",
+      activateOn: "press" as const,
+    },
     // Any member may claim their Discord messages (#2465) in a group that moved from Discord (#1180).
     ...(moved ? [{
       id: "discord-claims",
@@ -191,6 +199,17 @@ export const GroupPage: React.FC = observer(() => {
         activateOn: "press" as const,
       },
     ] : []),
+    // Secret channels an admin is not in (#2555): only how many, and a way to delete one.
+    ...(hiddenSecret > 0 ? [{
+      id: "secret-channels",
+      label: t("secret.admin.menuRow"),
+      icon: <EyeOff size={14} />,
+      description: t("secret.admin.count", { count: hiddenSecret }),
+      action: () => navigate({ to: "/groups/$groupId/secret-channels", params: { groupId } }),
+      type: "system" as const,
+      testId: "menu-item-secret-channels",
+      activateOn: "press" as const,
+    }] : []),
     {
       id: "leave-group",
       label: t("group.leave"),

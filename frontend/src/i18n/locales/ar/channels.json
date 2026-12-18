@@ -551,5 +551,78 @@
     "renameFailed": "تعذّرت إعادة تسمية الفئة.",
     "deleteFailed": "تعذّر حذف الفئة.",
     "moveFailed": "تعذّر النقل. عادت القائمة كما كانت."
+  },
+  "secret": {
+    "lockLabel": "قناة سرية",
+    "picker": {
+      "search": "ابحث عن أشخاص",
+      "noMatch": "لا أحد يطابق.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "من يمكنه رؤيتها",
+      "public": "عامة",
+      "publicDetail": "يمكن لكل من في {{group}} رؤيتها وقراءتها.",
+      "publicAdminsOnly": "المشرف وحده يمكنه إنشاء قناة يراها كل من في المجموعة.",
+      "secret": "سرية",
+      "secretDetail": "لا يراها أو يقرؤها إلا من تضيفهم. لن يراها بقية المجموعة، ومنهم المشرفون.",
+      "fixed": "لا يمكنك تغيير هذا لاحقًا.",
+      "membersLabel": "أشخاص لإضافتهم",
+      "membersHint": "أنت فيها. يمكنك إضافة أشخاص آخرين لاحقًا.",
+      "membersNone": "لا يوجد أحد آخر في المجموعة بعد. يمكنك إضافة أشخاص لاحقًا."
+    },
+    "members": {
+      "trigger": "الأعضاء",
+      "pageTitle": "الأعضاء — {{channel}}",
+      "gone": "هذه القناة غير متاحة.",
+      "heading": "من فيها",
+      "lead": "لا يرى هذه القناة أو يقرؤها إلا هؤلاء الأشخاص.",
+      "loadFailed": "تعذّر تحميل من فيها.",
+      "addPeople": "إضافة أشخاص"
+    },
+    "leave": {
+      "heading": "مغادرة",
+      "question": "مغادرة {{channel}}؟",
+      "consequence": "لن تراها بعد الآن. يمكن لأحد الباقين فيها إضافتك من جديد.",
+      "consequenceLast": "أنت آخر من فيها، لذا تحذف المغادرة القناة وسجلّها.",
+      "confirm": "مغادرة القناة",
+      "confirmLast": "مغادرة وحذف",
+      "leaving": "جارٍ المغادرة…",
+      "failed": "تعذّرت مغادرة القناة."
+    },
+    "add": {
+      "pageTitle": "إضافة أشخاص — {{channel}}",
+      "lead": "من يجب أن ينضم؟",
+      "leadDetail": "سيقرؤون ما يُرسل من الآن فصاعدًا، لا ما سبقه.",
+      "nobody": "كل من في المجموعة فيها بالفعل.",
+      "failed": "تعذّرت إضافتهم.",
+      "adding": "جارٍ الإضافة…",
+      "submit": "إضافة"
+    },
+    "admin": {
+      "menuRow": "القنوات السرية",
+      "pageTitle": "القنوات السرية — {{group}}",
+      "count_zero": "{{count}} قناة سرية لست فيها",
+      "count_one": "{{count}} قناة سرية لست فيها",
+      "count_two": "{{count}} قناتان سريتان لست فيهما",
+      "count_few": "{{count}} قنوات سرية لست فيها",
+      "count_many": "{{count}} قناة سرية لست فيها",
+      "count_other": "{{count}} قناة سرية لست فيها",
+      "lead": "لا يمكنك رؤية أسمائها أو أعضائها أو رسائلها. يمكنك حذف إحداها.",
+      "none": "لا توجد قنوات سرية لست فيها.",
+      "rowLabel": "قناة سرية",
+      "deleteQuestion": "حذف هذه القناة السرية؟",
+      "deleteQuestionNamed": "حذف {{name}}؟",
+      "deleteConsequence": "تُحذف مع كل رسائلها لكل من فيها. لا يمكن التراجع عن هذا.",
+      "delete": "حذف",
+      "deleting": "جارٍ الحذف…",
+      "deleteFailed": "تعذّر حذف القناة.",
+      "memberCount_zero": "{{count}} عضو",
+      "memberCount_one": "{{count}} عضو",
+      "memberCount_two": "{{count}} عضوان",
+      "memberCount_few": "{{count}} أعضاء",
+      "memberCount_many": "{{count}} عضوًا",
+      "memberCount_other": "{{count}} عضو"
+    }
   }
 }

@@ -503,5 +503,70 @@
     "renameFailed": "Imeshindwa kubadilisha jina la kategoria.",
     "deleteFailed": "Imeshindwa kufuta kategoria.",
     "moveFailed": "Imeshindwa kuihamisha. Orodha imerudi kama ilivyokuwa."
+  },
+  "secret": {
+    "lockLabel": "Chaneli ya siri",
+    "picker": {
+      "search": "Tafuta watu",
+      "noMatch": "Hakuna anayelingana.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Nani anaweza kuiona",
+      "public": "Ya wazi",
+      "publicDetail": "Kila mtu katika {{group}} anaweza kuiona na kuisoma.",
+      "publicAdminsOnly": "Msimamizi pekee ndiye anayeweza kuunda chaneli ambayo kikundi chote kinaiona.",
+      "secret": "Ya siri",
+      "secretDetail": "Watu unaowaongeza pekee ndio wanaweza kuiona au kuisoma. Wengine katika kikundi, wasimamizi wakiwemo, hawataiona.",
+      "fixed": "Huwezi kubadilisha hili baadaye.",
+      "membersLabel": "Watu wa kuongeza",
+      "membersHint": "Uko ndani yake. Unaweza kuongeza watu zaidi baadaye.",
+      "membersNone": "Bado hakuna mtu mwingine katika kikundi. Unaweza kuongeza watu baadaye."
+    },
+    "members": {
+      "trigger": "Wanachama",
+      "pageTitle": "Wanachama — {{channel}}",
+      "gone": "Chaneli hii haipatikani.",
+      "heading": "Walio ndani yake",
+      "lead": "Watu hawa pekee ndio wanaweza kuiona au kuisoma chaneli hii.",
+      "loadFailed": "Imeshindwa kupakia walio ndani yake.",
+      "addPeople": "Ongeza watu"
+    },
+    "leave": {
+      "heading": "Ondoka",
+      "question": "Ondoka kwenye {{channel}}?",
+      "consequence": "Hutaiona tena. Mtu aliye bado ndani yake anaweza kukuongeza tena.",
+      "consequenceLast": "Wewe ndiye wa mwisho ndani yake, kwa hivyo ukiondoka chaneli na historia yake vitafutwa.",
+      "confirm": "Ondoka kwenye chaneli",
+      "confirmLast": "Ondoka na ufute",
+      "leaving": "Inaondoka…",
+      "failed": "Imeshindwa kuondoka kwenye chaneli."
+    },
+    "add": {
+      "pageTitle": "Ongeza watu — {{channel}}",
+      "lead": "Nani ajiunge?",
+      "leadDetail": "Watasoma kinachotumwa kuanzia sasa, si kilichotangulia.",
+      "nobody": "Kila mtu katika kikundi tayari yuko ndani yake.",
+      "failed": "Imeshindwa kuwaongeza.",
+      "adding": "Inaongeza…",
+      "submit": "Ongeza"
+    },
+    "admin": {
+      "menuRow": "Chaneli za siri",
+      "pageTitle": "Chaneli za siri — {{group}}",
+      "count_one": "Chaneli {{count}} ya siri ambayo haumo",
+      "count_other": "Chaneli {{count}} za siri ambazo haumo",
+      "lead": "Huwezi kuona majina, wanachama au ujumbe wake. Unaweza kufuta moja.",
+      "none": "Hakuna chaneli za siri ambazo haumo.",
+      "rowLabel": "Chaneli ya siri",
+      "deleteQuestion": "Futa chaneli hii ya siri?",
+      "deleteQuestionNamed": "Futa {{name}}?",
+      "deleteConsequence": "Inafutwa pamoja na ujumbe wake wote kwa kila aliye ndani yake. Hili haliwezi kutenduliwa.",
+      "delete": "Futa",
+      "deleting": "Inafuta…",
+      "deleteFailed": "Imeshindwa kufuta chaneli.",
+      "memberCount_one": "Mwanachama {{count}}",
+      "memberCount_other": "Wanachama {{count}}"
+    }
   }
 }

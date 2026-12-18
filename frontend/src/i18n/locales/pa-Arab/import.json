@@ -83,7 +83,7 @@
     "overwriteDenied": "منع: {{list}}",
     "overwriteOther_one": "{{count}} ہور اجازت",
     "overwriteOther_other": "{{count}} ہور اجازتاں",
-    "overwritesNote": "Pollis گروپ دا ہر ممبر ہر چینل ویکھدا اے، ایس لئی ہر چینل تھلے دتیاں {{source}} دیاں فی چینل اجازتاں نہیں رکھیاں جاندیاں۔",
+    "overwritesNote": "ہر چینل دے تھلے دتیاں {{source}} دیاں چینل وار اجازتاں نہیں رکھیاں جاندیاں: گروپ وچ ہر کوئی درآمد کیتے چینل ویکھ سکدا اے۔",
     "perm": {
       "view": "ویکھنا",
       "send_messages": "سنیہے بھیجنا",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "{{count}} آرکائیو کیتے چینل چھڈ دتے گئے نیں۔",
     "noteUserGroups_one": "{{count}} یوزر گروپ وکھایا گیا اے پر امپورٹ نہیں ہوندا۔",
     "noteUserGroups_other": "{{count}} یوزر گروپ وکھائے گئے نیں پر امپورٹ نہیں ہوندے۔",
-    "notePrivate_one": "{{count}} چینل {{source}} تے نجی سی۔ Pollis گروپ دا ہر ممبر ہر چینل ویکھ سکدا اے۔",
-    "notePrivate_other": "{{count}} چینل {{source}} تے نجی سن۔ Pollis گروپ دا ہر ممبر ہر چینل ویکھ سکدا اے۔",
+    "notePrivate_one": "{{count}} چینل {{source}} تے نجی سی۔ گروپ وچ ہر کوئی درآمد کیتے چینل ویکھ سکدا اے۔",
+    "notePrivate_other": "{{count}} چینل {{source}} تے نجی سن۔ گروپ وچ ہر کوئی درآمد کیتے چینل ویکھ سکدا اے۔",
     "noteRoles_one": "{{count}} رول دا Pollis وچ کوئی برابر نہیں، ایس لئی ایہنوں چھڈ دتا جاندا اے۔",
     "noteRoles_other": "{{count}} رولاں دا Pollis وچ کوئی برابر نہیں، ایس لئی ایہناں نوں چھڈ دتا جاندا اے۔",
     "noteHistory_one": "سنیہے امپورٹ نہیں ہوندے: {{count}} سنیہا {{source}} تے ای رہندا اے۔",
@@ -214,6 +214,12 @@
       "link_failed": "ایہدا لنک ہن کم نہیں کردا",
       "too_large": "فائل سائز دی حد توں وڈی",
       "not_allowed_host": "{{source}} توں علاوہ کسے ہور تھاں دا لنک"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Discord اُتے نجی۔ ایہ گُپت چینل وجوں آؤندا اے: تسیں، تے ہر اوہ بندہ جو اینوں Discord اُتے ویکھ سکدا سی، اپنا کھاتہ جوڑدیاں ای۔",
+      "targetNewSecret": "نواں گُپت چینل #{{slug}}"
     }
   }
 }

@@ -67,7 +67,8 @@
     "serverCertificateUntrusted": "Este dispositivo no confía en el certificado de ese servidor. Usa el enlace para unirte del servidor o pregunta a tu administrador.",
     "serverIdentityChanged": "Este servidor no es al que te uniste, así que Pollis ha dejado de conectarse a él. Pregunta a tu administrador.",
     "joinLinkInvalid": "Eso no es un enlace para unirte a Pollis. Revísalo o pide uno nuevo.",
-    "joinLinkServerMismatch": "El servidor de esa dirección no es para el que se creó el enlace para unirte. Pide un enlace nuevo a tu administrador."
+    "joinLinkServerMismatch": "El servidor de esa dirección no es para el que se creó el enlace para unirte. Pide un enlace nuevo a tu administrador.",
+    "secretChannelNeedsUpdate": "{{names}} debe actualizar Pollis primero."
   },
   "server": {
     "invalidCode": "Ese código no es correcto. Revísalo e inténtalo de nuevo.",

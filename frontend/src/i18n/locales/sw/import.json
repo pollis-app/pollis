@@ -83,7 +83,7 @@
     "overwriteDenied": "imekataliwa: {{list}}",
     "overwriteOther_one": "ruhusa nyingine {{count}}",
     "overwriteOther_other": "ruhusa nyingine {{count}}",
-    "overwritesNote": "Kila mwanachama wa kikundi cha Pollis huona kila chaneli, kwa hiyo ruhusa za kila chaneli za {{source}}, zilizoorodheshwa chini ya kila chaneli, hazihifadhiwi.",
+    "overwritesNote": "Ruhusa za kila chaneli za {{source}}, zilizoorodheshwa chini ya kila chaneli, hazihifadhiwi: kila mtu katika kikundi anaweza kuona chaneli zilizoletwa.",
     "perm": {
       "view": "kuona",
       "send_messages": "kutuma ujumbe",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "Chaneli {{count}} zilizohifadhiwa zimeachwa.",
     "noteUserGroups_one": "Kikundi {{count}} cha watumiaji kimeorodheshwa lakini hakiletwi.",
     "noteUserGroups_other": "Vikundi {{count}} vya watumiaji vimeorodheshwa lakini haviletwi.",
-    "notePrivate_one": "Chaneli {{count}} ilikuwa ya faragha kwenye {{source}}. Kila mwanachama wa kikundi cha Pollis anaweza kuona kila chaneli.",
-    "notePrivate_other": "Chaneli {{count}} zilikuwa za faragha kwenye {{source}}. Kila mwanachama wa kikundi cha Pollis anaweza kuona kila chaneli.",
+    "notePrivate_one": "Chaneli {{count}} ilikuwa ya faragha kwenye {{source}}. Kila mtu katika kikundi anaweza kuona chaneli zilizoletwa.",
+    "notePrivate_other": "Chaneli {{count}} zilikuwa za faragha kwenye {{source}}. Kila mtu katika kikundi anaweza kuona chaneli zilizoletwa.",
     "noteRoles_one": "Jukumu {{count}} halina mbadala kwenye Pollis na limeachwa.",
     "noteRoles_other": "Majukumu {{count}} hayana mbadala kwenye Pollis na yameachwa.",
     "noteHistory_one": "Ujumbe hauletwi: ujumbe {{count}} unabaki kwenye {{source}}.",
@@ -214,6 +214,12 @@
       "link_failed": "Kiungo chake hakifanyi kazi tena",
       "too_large": "Ni kubwa kuliko kikomo cha ukubwa wa faili",
       "not_allowed_host": "Kiungo cha mahali pengine isipokuwa {{source}}"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Ya faragha kwenye Discord. Inakuja kama chaneli ya siri: wewe, na kila mtu aliyeweza kuiona kwenye Discord pindi anapounganisha akaunti yake.",
+      "targetNewSecret": "Chaneli mpya ya siri #{{slug}}"
     }
   }
 }

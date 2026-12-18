@@ -51,6 +51,10 @@ const CORE_CODED = /^core_error:([a-z_]+): ([\s\S]*)$/;
 // `channel_name_taken_english` (pollis-core/src/error.rs): the existing channel's name, as typed.
 const CHANNEL_NAME_TAKEN = /^There's already a channel called ([\s\S]+)\.$/;
 
+// `secret_channel_needs_update_english` (pollis-core/src/error.rs): who has no device that can show
+// a secret channel yet, their names as the core joined them.
+const SECRET_CHANNEL_NEEDS_UPDATE = /^([\s\S]+) needs to update Pollis first\.$/;
+
 // One literal key per code (scripts/i18n-check.mjs resolves literal call sites only); a code
 // this build does not know shows the English the core sent with it. `english` is that text, for
 // the codes that carry a value in it.
@@ -124,6 +128,11 @@ function coreCodeText(code: string, english: string): string | null {
       // #2525: `channel_name_taken_english` in pollis-core/src/error.rs names the channel already there.
       const taken = CHANNEL_NAME_TAKEN.exec(english);
       return taken ? i18n.t("errors:core.channelNameTaken", { name: taken[1] }) : null;
+    }
+    case "secret_channel_needs_update": {
+      // #2555: `secret_channel_needs_update_english` in pollis-core/src/error.rs names them.
+      const behind = SECRET_CHANNEL_NEEDS_UPDATE.exec(english);
+      return behind ? i18n.t("errors:core.secretChannelNeedsUpdate", { names: behind[1] }) : null;
     }
     case "group_gone":
       return i18n.t("errors:core.groupGone");

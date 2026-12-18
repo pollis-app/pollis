@@ -22,8 +22,9 @@ interface MoveReviewProps {
 /**
  * The review step (#1180, #2545): a table of every Discord channel, under its category, with its
  * switch on the left and where it goes on the right; the count sits under the server's name.
- * Matches by slug merge, the rest are created, private channels start off. The admin may change
- * any of it.
+ * Matches by slug merge, the rest are created, a private one as a secret channel. The admin may change
+ * any of it, except that a channel private on Discord is only ever created, as a secret channel
+ * (#2555), or skipped: merging it would show it to people who could not see it there.
  */
 export const MoveReview: React.FC<MoveReviewProps> = ({ preview, pollisChannels, isPending, error, onSubmit, cancel }) => {
   const { t } = useTranslation("import");
@@ -101,7 +102,11 @@ export const MoveReview: React.FC<MoveReviewProps> = ({ preview, pollisChannels,
                     />
                   </td>
                   <td className="py-2">
-                    {choice.include ? (
+                    {choice.include && c.private ? (
+                      <p className="py-1.5 text-body text-fg" data-testid={`move-channel-target-${c.discord_id}`}>
+                        {t("move.review.targetNewSecret", { slug: c.slug })}
+                      </p>
+                    ) : choice.include ? (
                       <Select
                         label={t("move.review.targetFor", { name: c.name })}
                         hideLabel

@@ -599,6 +599,67 @@ optimistic moves that mirror the DS and the one-slot steps for keyboard and scre
   "New category" row. Rename / delete / create are `CategorySheet` steps; delete is the sheet
   confirmation pattern. Maestro: `.maestro/flows/channel-categories.yaml`.
 
+### Secret channels on desktop (#2555)
+
+The core and its rules: `mls.md` → "Secret channels". Pure rules in `frontend/src/utils/secretChannels.ts`
+(`channelRoomId`, `pickableMembers`, `memberName`; `tests/secret-channels.test.ts`), hooks in
+`hooks/queries/useSecretChannels.ts` (key `['secret-channel-members', id]`, invalidated by the
+realtime `membership_changed`). Copy is `channels:secret.*`.
+
+- **Create**: the group menu's "New channel" is every member's. `CreateChannel` adds a `RadioList`,
+  Public ("Everyone in <group> can see and read it.") then Secret, with "You can't change this
+  later." under it. Public is an admin's (disabled, saying so, for anyone else, whose default is
+  Secret). While Secret, `components/Channels/SecretMemberPicker.tsx` lists the group's people who
+  are not you or a bot (checkboxes, a search field past six); you alone is fine.
+- **Lock**: a secret channel's sidebar row and group-menu row wear lucide `Lock` in place of `Hash`
+  (no tint, no stripe), and the channel header's title has it too.
+- **Member page** (`/groups/$groupId/channels/$channelId/members`, the header's people button, secret
+  channels only): who is in it, Add people (`…/members/add`, the picker minus who is in), and Leave
+  channel, a `ConfirmBlock` in place of the button whose consequence says leaving deletes the channel
+  and its history when you are the last one. Leaving lands on the group's page.
+- **Admins**: when `hidden_secret_channels` is not empty, the group menu has "Secret channels"
+  ("N secret channels you're not in"), opening `/groups/$groupId/secret-channels`: one row per
+  entry ("Secret channel", or its name under `details`), each with a red Delete confirmed in place.
+- **Rooms**: typing (`MainContent`) and a call's intent (`voice/channelCall.ts`, hence
+  `join_voice_channel`'s and `publish_voice_presence`'s `groupId`) name a secret channel's own room.
+- **Discord move**: a channel private on Discord shows "New secret channel #slug" and its switch,
+  never a merge target; Discord channels merge into public channels only (`BringInHistoryPage`).
+  File imports still make public channels, and their notes say so.
+
+Playwright: `e2e/secret-channels.spec.ts`, and the private-channel row in `e2e/discord-move.spec.ts`.
+
+### Secret channels on mobile (#2555)
+
+The core and its rules: `mls.md` → "Secret channels". Pure rules in `mobile/lib/secretChannels.ts`
+(desktop's twin `frontend/src/utils/secretChannels.ts`), hooks in
+`mobile/hooks/queries/useSecretChannels.ts` (query key `['secret-channel-members', id]`, desktop's;
+the inbox realtime's `membership_changed` invalidates the prefix).
+
+- **Create**: the group panel's "+" is every member's now. `CreateChannelSheet` gives an admin a
+  vertical `RadioRow` list, Public (naming the group) then Secret, with "You can't change this
+  later." under it; a member's sheet makes a secret channel and says what that means. While Secret,
+  `components/groups/MemberPicker.tsx` lists the group's people who are not you or a bot (checkbox
+  rows, a search field past six). Refusals (`secret_channel_needs_update`, a taken name) show under
+  the sheet's fields, worded by `i18n/coreErrors.ts`.
+- **List**: a secret channel's row has a lock in place of the hash (no tint, no stripe) and its
+  spoken label says "Secret channel"; the chat header's title icon is the same lock.
+- **Member page**: `conversation/info` (the header's people button, or the channel sheet's
+  "People in this channel" row) lists only the channel's members, with Add people
+  (`conversation/add-members`, the same picker minus who is in) and Leave channel, two taps, whose
+  armed row says leaving deletes it and its history when you are the last member. After leaving,
+  `useNav().exitConversation()` goes back to the group (iPad: the pane resets, the group stays
+  selected).
+- **Admins**: Group settings shows "N secret channels you're not in" with one row per
+  `hidden_secret_channels` entry ("Secret channel", or its name under `details`) and a red Delete
+  chip, two taps. Hidden at zero.
+- **Rooms**: the open chat's typing and live events ride `conversationRoomName` — a secret channel's
+  own room, a public channel's group's. The inbox already keeps every secret channel's room open.
+- **Discord move**: a channel private on Discord is created as a secret channel or skipped, never
+  merged (`allowedChoice` in `lib/discordMove.ts`; the target sheet hides the merge list for it).
+
+Maestro: `.maestro/flows/secret-channels.yaml` and, with a peer,
+`scripts/maestro-secret-channels.sh` (`two-client/secret-channels/`).
+
 ### A group moved from Discord (#1180)
 
 The design and the command contract are `docs/discord-move.md`. Desktop's six surfaces:
@@ -1341,7 +1402,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**287 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**291 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1390,6 +1451,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **BotPairingForm** — props: leadTitle, lead, command, children, ready, submitLabel, submittingLabel, failedLabel, onSubmit, cancel, testId — `frontend/src/components/Bots/BotPairingForm.tsx`. Add a bot / Add a host (#1182): the `pollis-bot` command, the machine notice, a `SasCodeInput`, busy until the core answers.
 - **PairingAppReview** — props: preview, onAdd, onBack — `frontend/src/components/Bots/PairingAppReview.tsx`
 - **PendingAppSection** — props: view, pending — `frontend/src/components/Bots/PendingAppSection.tsx`
+
+### `components/Channels` (1)
+
+- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, testId — `frontend/src/components/Channels/SecretMemberPicker.tsx`
 
 ### `components/Diagnostics` (2)
 
@@ -1627,10 +1692,11 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **StageTile** — `frontend/src/components/Voice/stage/StageTile.tsx`
 - **VoiceStage** — props: channelName, isInCall, onJoin, onLeave, onBack, onOpenSettings, observerParticipants, headerActions, footer, callMode — `frontend/src/components/Voice/stage/VoiceStage.tsx`
 
-### `pages` (70)
+### `pages` (73)
 
 - **AddBotHostPage** — `frontend/src/pages/AddBotHostPage.tsx`
 - **AddBotPage** — `frontend/src/pages/AddBotPage.tsx`
+- **AddSecretChannelMembersPage** — `frontend/src/pages/AddSecretChannelMembersPage.tsx`
 - **AllJoinRequestsPage** — `frontend/src/pages/AllJoinRequestsPage.tsx`
 - **ArcadePage** — `frontend/src/pages/ArcadePage.tsx`
 - **BlockedPage** — `frontend/src/pages/BlockedPage.tsx`
@@ -1657,6 +1723,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **GroupEmojiPage** — `frontend/src/pages/GroupEmojiPage.tsx`
 - **GroupPage** — `frontend/src/pages/Group.tsx`
 - **GroupsPage** — `frontend/src/pages/Groups.tsx`
+- **HiddenSecretChannelsPage** — `frontend/src/pages/HiddenSecretChannelsPage.tsx`
 - **HistoryTransferApprovalPage** — `frontend/src/pages/HistoryTransferApprovalPage.tsx`
 - **ImportPage** — `frontend/src/pages/ImportPage.tsx`
 - **IncomingCallPage** — `frontend/src/pages/IncomingCallPage.tsx`
@@ -1688,6 +1755,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SavedPage** — `frontend/src/pages/SavedPage.tsx`
 - **SearchGroupPage** — `frontend/src/pages/SearchGroupPage.tsx`
 - **SearchPage** — `frontend/src/pages/Search.tsx`
+- **SecretChannelMembersPage** — `frontend/src/pages/SecretChannelMembersPage.tsx`
 - **SecurityEventsPage** — `frontend/src/pages/SecurityEventsPage.tsx`, route `/security/events` (#1548). The whole security-event log: keyset pages via `useSecurityEventPages` (`hooks/queries/useSecurityEvents.ts`), the next one fetched when the sentinel under the list nears the viewport (or its "Load older events" button), and All / Devices / Identity & keys / Account filter buttons (`aria-pressed`); while a new filter's first page is in flight the old rows stay, dimmed, `data-stale="true"`. Rows are `components/Security/SecurityEventRow`. Mobile twin: `mobile/app/self/security-events.tsx` (a `FlatList` with `onEndReached`, `Chip` filters).
 - **SecurityPage** — `frontend/src/pages/SecurityPage.tsx`. Shows only the newest three security events (`useSecurityEventsPreview`, asks the DS for three) and a "View all" button to **SecurityEventsPage** (#1548); mobile's `self/security` does the same with a `row-security-events-all` row. Also carries the **Terminal** switch: the in-app terminal pane spawns the user's login shell, so it ships OFF and this is where it is turned on. The switch only writes the preference — the authority is Rust's device-local `device-settings.json` (`pollis-core/src/commands/terminal_gate.rs`), which `terminal_open` reads on every call, so a renderer that never touched this page still cannot start a shell. Absent or unparseable file reads as off. Desktop only — mobile has no terminal pane.
 - **SettingsHubPage** — `frontend/src/pages/SettingsHub.tsx`

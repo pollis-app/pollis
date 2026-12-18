@@ -83,7 +83,7 @@
     "overwriteDenied": "ممنوع: {{list}}",
     "overwriteOther_one": "{{count}} دیگر اجازت",
     "overwriteOther_other": "{{count}} دیگر اجازتیں",
-    "overwritesNote": "Pollis گروپ کا ہر رکن ہر چینل دیکھتا ہے، اس لیے {{source}} کی فی چینل اجازتیں، جو ہر چینل کے نیچے درج ہیں، برقرار نہیں رکھی جاتیں۔",
+    "overwritesNote": "ہر چینل کے نیچے درج {{source}} کی چینل وار اجازتیں برقرار نہیں رکھی جاتیں: گروپ میں ہر کوئی درآمد کیے گئے چینل دیکھ سکتا ہے۔",
     "perm": {
       "view": "دیکھنا",
       "send_messages": "پیغامات بھیجنا",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "{{count}} آرکائیو شدہ چینلز چھوڑ دیے گئے ہیں۔",
     "noteUserGroups_one": "{{count}} یوزر گروپ درج ہے لیکن امپورٹ نہیں ہوتا۔",
     "noteUserGroups_other": "{{count}} یوزر گروپس درج ہیں لیکن امپورٹ نہیں ہوتے۔",
-    "notePrivate_one": "{{count}} چینل {{source}} پر نجی تھا۔ Pollis گروپ کا ہر رکن ہر چینل دیکھ سکتا ہے۔",
-    "notePrivate_other": "{{count}} چینلز {{source}} پر نجی تھے۔ Pollis گروپ کا ہر رکن ہر چینل دیکھ سکتا ہے۔",
+    "notePrivate_one": "{{count}} چینل {{source}} پر نجی تھا۔ گروپ میں ہر کوئی درآمد کیے گئے چینل دیکھ سکتا ہے۔",
+    "notePrivate_other": "{{count}} چینلز {{source}} پر نجی تھے۔ گروپ میں ہر کوئی درآمد کیے گئے چینل دیکھ سکتا ہے۔",
     "noteRoles_one": "{{count}} رول کا Pollis میں کوئی متبادل نہیں، اس لیے اسے ہٹا دیا جاتا ہے۔",
     "noteRoles_other": "{{count}} رولز کا Pollis میں کوئی متبادل نہیں، اس لیے انہیں ہٹا دیا جاتا ہے۔",
     "noteHistory_one": "پیغامات امپورٹ نہیں ہوتے: {{count}} پیغام {{source}} پر ہی رہتا ہے۔",
@@ -214,6 +214,12 @@
       "link_failed": "اس کا لنک اب کام نہیں کرتا",
       "too_large": "فائل سائز کی حد سے بڑی",
       "not_allowed_host": "{{source}} کے علاوہ کسی اور جگہ کا لنک"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Discord پر نجی۔ یہ خفیہ چینل کے طور پر آتا ہے: آپ، اور ہر وہ شخص جو اسے Discord پر دیکھ سکتا تھا، اپنا اکاؤنٹ جوڑتے ہی۔",
+      "targetNewSecret": "نیا خفیہ چینل #{{slug}}"
     }
   }
 }

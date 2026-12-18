@@ -32,3 +32,13 @@ test("a lockout is recognised before and after translation", () => {
 test("anything unmapped is untouched", () => {
   assert.equal(localizeCoreFailure("device_revoked"), "device_revoked");
 });
+
+test("a secret channel refused for someone on an older build names them, translated (#2555)", () => {
+  // `secret_channel_needs_update_english` in pollis-core/src/error.rs.
+  const rust = readFileSync(join(import.meta.dirname, "../../pollis-core/src/error.rs"), "utf8");
+  assert.ok(rust.includes('format!("{names} needs to update Pollis first.")'));
+  const raw = "core_error:secret_channel_needs_update: Bo, Zed needs to update Pollis first.";
+  assert.equal(localizeCoreError(raw), "Bo, Zed doit d'abord mettre Pollis à jour.");
+  // English the app cannot parse still shows as sent.
+  assert.equal(localizeCoreError("core_error:secret_channel_needs_update: someone else"), "someone else");
+});

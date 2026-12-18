@@ -83,7 +83,7 @@
     "overwriteDenied": "ممنوع: {{list}}",
     "overwriteOther_one": "{{count}} مجوز دیگر",
     "overwriteOther_other": "{{count}} مجوز دیگر",
-    "overwritesNote": "هر عضو گروه Pollis همهٔ کانال‌ها را می‌بیند، بنابراین مجوزهای هر کانال در {{source}}، که زیر هر کانال فهرست شده‌اند، حفظ نمی‌شوند.",
+    "overwritesNote": "مجوزهای هر کانال در {{source}}، که زیر هر کانال آمده، حفظ نمی‌شوند: همه در گروه کانال‌های واردشده را می‌بینند.",
     "perm": {
       "view": "مشاهده",
       "send_messages": "ارسال پیام",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "{{count}} کانال بایگانی‌شده کنار گذاشته می‌شوند.",
     "noteUserGroups_one": "{{count}} گروه کاربری فهرست شده اما درون‌ریزی نمی‌شود.",
     "noteUserGroups_other": "{{count}} گروه کاربری فهرست شده‌اند اما درون‌ریزی نمی‌شوند.",
-    "notePrivate_one": "{{count}} کانال در {{source}} خصوصی بود. هر عضو گروه Pollis همهٔ کانال‌ها را می‌بیند.",
-    "notePrivate_other": "{{count}} کانال در {{source}} خصوصی بودند. هر عضو گروه Pollis همهٔ کانال‌ها را می‌بیند.",
+    "notePrivate_one": "{{count}} کانال در {{source}} خصوصی بود. همه در گروه کانال‌های واردشده را می‌بینند.",
+    "notePrivate_other": "{{count}} کانال در {{source}} خصوصی بودند. همه در گروه کانال‌های واردشده را می‌بینند.",
     "noteRoles_one": "{{count}} نقش معادلی در Pollis ندارد و حذف می‌شود.",
     "noteRoles_other": "{{count}} نقش معادلی در Pollis ندارند و حذف می‌شوند.",
     "noteHistory_one": "پیام‌ها درون‌ریزی نمی‌شوند: {{count}} پیام در {{source}} می‌ماند.",
@@ -214,6 +214,12 @@
       "link_failed": "پیوندش دیگر کار نمی‌کند",
       "too_large": "بزرگ‌تر از محدودیت حجم فایل",
       "not_allowed_host": "پیوندی به جایی غیر از {{source}}"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "در Discord خصوصی است. به‌صورت کانال مخفی منتقل می‌شود: شما، و هر کسی که در Discord آن را می‌دید، به‌محض اینکه حسابش را وصل کند.",
+      "targetNewSecret": "کانال مخفی جدید #{{slug}}"
     }
   }
 }

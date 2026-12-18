@@ -503,5 +503,70 @@
     "renameFailed": "Ba a iya sake sunan sashen ba.",
     "deleteFailed": "Ba a iya goge sashen ba.",
     "moveFailed": "Ba a iya matsar da shi ba. Jerin ya koma yadda yake a da."
+  },
+  "secret": {
+    "lockLabel": "Tashar sirri",
+    "picker": {
+      "search": "Nemi mutane",
+      "noMatch": "Babu wanda ya dace.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Wa zai iya ganinta",
+      "public": "Ta kowa",
+      "publicDetail": "Kowa a cikin {{group}} zai iya ganinta ya karanta.",
+      "publicAdminsOnly": "Mai gudanarwa ne kaɗai zai iya ƙirƙirar tashar da duk rukuni ke gani.",
+      "secret": "Ta sirri",
+      "secretDetail": "Mutanen da ka ƙara ne kaɗai za su iya ganinta ko karanta ta. Sauran rukuni, har da masu gudanarwa, ba za su gan ta ba.",
+      "fixed": "Ba za ka iya canza wannan daga baya ba.",
+      "membersLabel": "Mutanen da za a ƙara",
+      "membersHint": "Kana ciki. Za ka iya ƙara wasu mutane daga baya.",
+      "membersNone": "Babu wani a cikin rukuni tukuna. Za ka iya ƙara mutane daga baya."
+    },
+    "members": {
+      "trigger": "Mambobi",
+      "pageTitle": "Mambobi — {{channel}}",
+      "gone": "Wannan tashar ba ta samuwa.",
+      "heading": "Waɗanda ke ciki",
+      "lead": "Waɗannan mutanen ne kaɗai za su iya gani ko karanta wannan tashar.",
+      "loadFailed": "An kasa loda waɗanda ke ciki.",
+      "addPeople": "Ƙara mutane"
+    },
+    "leave": {
+      "heading": "Fita",
+      "question": "Fita daga {{channel}}?",
+      "consequence": "Ba za ka ƙara ganinta ba. Wani da ke cikinta zai iya sake ƙara ka.",
+      "consequenceLast": "Kai ne na ƙarshe a ciki, don haka fita zai goge tashar da tarihinta.",
+      "confirm": "Fita daga tashar",
+      "confirmLast": "Fita ka goge",
+      "leaving": "Ana fita…",
+      "failed": "An kasa fita daga tashar."
+    },
+    "add": {
+      "pageTitle": "Ƙara mutane — {{channel}}",
+      "lead": "Wa zai shiga?",
+      "leadDetail": "Za su karanta abin da aka aika daga yanzu, ba abin da ya gabata ba.",
+      "nobody": "Kowa a cikin rukuni ya riga ya shiga.",
+      "failed": "An kasa ƙara su.",
+      "adding": "Ana ƙarawa…",
+      "submit": "Ƙara"
+    },
+    "admin": {
+      "menuRow": "Tashoshin sirri",
+      "pageTitle": "Tashoshin sirri — {{group}}",
+      "count_one": "Tashar sirri {{count}} da ba ka ciki",
+      "count_other": "Tashoshin sirri {{count}} da ba ka ciki",
+      "lead": "Ba za ka iya ganin sunayensu, mambobinsu ko saƙonninsu ba. Za ka iya goge ɗaya.",
+      "none": "Babu tashoshin sirri da ba ka ciki.",
+      "rowLabel": "Tashar sirri",
+      "deleteQuestion": "Goge wannan tashar sirri?",
+      "deleteQuestionNamed": "Goge {{name}}?",
+      "deleteConsequence": "Za a goge ta da duk saƙonninta ga kowa da ke cikinta. Ba za a iya mayar da ita ba.",
+      "delete": "Goge",
+      "deleting": "Ana gogewa…",
+      "deleteFailed": "An kasa goge tashar.",
+      "memberCount_one": "Mamba {{count}}",
+      "memberCount_other": "Mambobi {{count}}"
+    }
   }
 }

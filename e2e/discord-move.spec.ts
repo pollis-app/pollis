@@ -7,8 +7,9 @@
 //   Copy link and Check again. The page learns the result from the realtime status wake, the
 //   window's focus, or the relay page's `pollis://discord-move` link.
 // - Review: a table, the Discord channel and its switch on the left, where it goes on the right,
-//   categories as section rows; the count sits under "From <server>". Channels match by slug,
-//   private ones start off, every target can be changed. Start copying sends the chosen mapping.
+//   categories as section rows; the count sits under "From <server>". Channels match by slug; a
+//   private one comes across as a new secret channel (#2555) and is only ever created or skipped,
+//   never merged; every other target can be changed. Start copying sends the chosen mapping.
 // - Progress updates live from the realtime `discord_move_status` wake, with no timer. Finish move
 //   (primary) and Remind on Discord share a row; "Delete copied history" stands apart in
 //   its own section, red. Both are confirmed in the page; Finish has the lock switch, on by default.
@@ -31,7 +32,7 @@ const PREVIEW = {
   channels: [
     { discord_id: "d_general", name: "general", slug: "general", category: null, private: false, proposed: { action: "merge", pollis_channel_id: GENERAL } },
     { discord_id: "d_help", name: "Help Desk", slug: "help-desk", category: "Support", private: false, proposed: { action: "create" } },
-    { discord_id: "d_mods", name: "mods", slug: "mods", category: "Staff", private: true, proposed: { action: "skip" } },
+    { discord_id: "d_mods", name: "mods", slug: "mods", category: "Staff", private: true, proposed: { action: "create" } },
     { discord_id: "d_memes", name: "memes", slug: "memes", category: "Staff", private: false, proposed: { action: "create" } },
   ],
 };
@@ -177,7 +178,6 @@ for (const skin of SKINS) {
       await expect(table.getByText("Goes to", { exact: true })).toHaveCount(1);
       await expect(table.locator("tbody th[scope='colgroup']")).toHaveText(["No category", "Support", "Staff"]);
       await expect(page.getByTestId("move-channel-target-d_general")).toHaveAccessibleName("Where #general goes");
-      await expect(page.getByTestId("move-channel-skipped-d_mods")).toHaveText("Not brought in");
       // The selects are filled, with no border at rest (the house rule for inputs).
       await expect(page.getByTestId("move-channel-target-d_general")).toHaveCSS("border-top-width", "0px");
       // Each row's switch and select sit side by side.
@@ -189,14 +189,24 @@ for (const skin of SKINS) {
       const countBox = await page.getByTestId("move-review-count").boundingBox();
       const tableBox = await table.boundingBox();
       expect(from && countBox && tableBox && countBox.y > from.y && countBox.y - (from.y + from.height) < 16 && countBox.y < tableBox.y).toBe(true);
-      // Matches merge, the rest are created, the private channel starts off.
+      // Matches merge, the rest are created; the private channel as a new secret channel (#2555).
       await expect(page.getByTestId("move-channel-include-d_general")).toBeChecked();
       await expect(page.getByTestId("move-channel-target-d_general")).toHaveValue(GENERAL);
       await expect(page.getByTestId("move-channel-target-d_help")).toHaveValue("__new__");
       await expect(page.getByTestId("move-channel-target-d_help").locator("option:checked")).toHaveText("New channel #help-desk");
-      await expect(page.getByTestId("move-channel-include-d_mods")).not.toBeChecked();
-      await expect(page.getByTestId("move-channel-d_mods")).toContainText("Private on Discord");
-      await expect(page.getByTestId("move-channel-target-d_mods")).toHaveCount(0);
+      await expect(page.getByTestId("move-channel-include-d_mods")).toBeChecked();
+      await expect(page.getByTestId("move-channel-d_mods")).toContainText(
+        "Private on Discord. Comes across as a secret channel: you, and each person who could see it on Discord once they connect their account.",
+      );
+      await expect(page.getByTestId("move-channel-d_mods")).not.toContainText("Everyone in this group will see it");
+      // Create or skip, never a merge: no choice of target, just where it goes.
+      await expect(page.getByTestId("move-channel-target-d_mods")).toHaveText("New secret channel #mods");
+      await expect(page.getByTestId("move-channel-d_mods").locator("select")).toHaveCount(0);
+      await expect(page.getByTestId("move-channel-d_mods").locator("option")).toHaveCount(0);
+      await expect(page.getByTestId("move-review-count")).toHaveText("4 channels will be brought in.");
+      // Skipping it is the other choice.
+      await page.getByTestId("move-channel-include-d_mods").click();
+      await expect(page.getByTestId("move-channel-skipped-d_mods")).toHaveText("Not brought in");
       await expect(page.getByTestId("move-review-count")).toHaveText("3 channels will be brought in.");
       await page.screenshot({ path: `${SHOTS}/${skin}-4-review.png`, fullPage: true });
 
@@ -216,6 +226,8 @@ for (const skin of SKINS) {
         { discord_id: "d_memes", action: "merge", pollis_channel_id: GENERAL },
       ]);
       await expect(page.getByTestId("sidebar-row-channel-c_moved_d_help")).toBeVisible();
+      // The private one is a secret channel, with its lock.
+      await expect(page.getByTestId("sidebar-channel-secret-c_moved_d_mods")).toBeVisible();
       await expect(page.getByTestId("move-count-channels")).toHaveText("0 of 4");
 
       // Progress arrives as a realtime wake: one re-read per wake, never a timer.

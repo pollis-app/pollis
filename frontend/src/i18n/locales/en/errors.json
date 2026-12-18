@@ -76,7 +76,8 @@
     "serverCertificateUntrusted": "This device doesn't trust that server's certificate. Use the server's join link, or ask your administrator.",
     "serverIdentityChanged": "This server isn't the one you joined, so Pollis has stopped connecting to it. Ask your administrator.",
     "joinLinkInvalid": "That isn't a Pollis join link. Check it, or ask for a new one.",
-    "joinLinkServerMismatch": "The server at that address isn't the one the join link was made for. Ask your administrator for a new link."
+    "joinLinkServerMismatch": "The server at that address isn't the one the join link was made for. Ask your administrator for a new link.",
+    "secretChannelNeedsUpdate": "{{names}} needs to update Pollis first."
   },
   "server": {
     "invalidCode": "That code isn't right. Check it and try again.",

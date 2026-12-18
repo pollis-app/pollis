@@ -80,7 +80,7 @@
     "overwriteAllowed": "允许{{list}}",
     "overwriteDenied": "禁止{{list}}",
     "overwriteOther_other": "另外 {{count}} 项权限",
-    "overwritesNote": "Pollis 群组的每位成员都能看到每个频道，因此每个频道下列出的 {{source}} 频道权限不会保留。",
+    "overwritesNote": "每个频道下列出的 {{source}} 频道权限不会保留：群组里的每个人都能看到导入的频道。",
     "perm": {
       "view": "查看",
       "send_messages": "发送消息",
@@ -129,7 +129,7 @@
     "noteEmailInvites_other": "{{count}} 人有电子邮件地址：对应 Pollis 账户的人会收到邀请。其他人通过邀请链接加入。",
     "noteArchivedSkipped_other": "{{count}} 个已归档的频道不会导入。",
     "noteUserGroups_other": "{{count}} 个用户组仅列出，不会导入。",
-    "notePrivate_other": "{{count}} 个频道在 {{source}} 上是私密频道。Pollis 群组的每位成员都能看到每个频道。",
+    "notePrivate_other": "{{count}} 个频道在 {{source}} 上是私密频道。群组里的每个人都能看到导入的频道。",
     "noteRoles_other": "{{count}} 个角色在 Pollis 中没有对应项，将被舍弃。",
     "noteHistory_other": "不导入消息：{{count}} 条消息保留在 {{source}} 上。",
     "warningsTitle": "读取导出文件时出现的问题",
@@ -184,6 +184,12 @@
       "link_failed": "链接已失效",
       "too_large": "超过文件大小限制",
       "not_allowed_host": "指向 {{source}} 以外位置的链接"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "在 Discord 上为私密频道。它将作为私密频道迁移过来：你，以及在 Discord 上能看到它的每个人（在其关联账号后）。",
+      "targetNewSecret": "新私密频道 #{{slug}}"
     }
   }
 }

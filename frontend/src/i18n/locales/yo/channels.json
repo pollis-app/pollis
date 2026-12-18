@@ -491,5 +491,68 @@
     "renameFailed": "A kò lè yí orúkọ ẹ̀ka náà padà.",
     "deleteFailed": "A kò lè pa ẹ̀ka náà rẹ́.",
     "moveFailed": "A kò lè sún un. Àtòjọ náà ti padà sí bí ó ṣe wà tẹ́lẹ̀."
+  },
+  "secret": {
+    "lockLabel": "Ìkànnì àṣírí",
+    "picker": {
+      "search": "Wá àwọn ènìyàn",
+      "noMatch": "Kò sí ẹni tó bá a mu.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Ta ló lè rí i",
+      "public": "Gbangba",
+      "publicDetail": "Gbogbo ènìyàn nínú {{group}} lè rí i kí wọ́n sì kà á.",
+      "publicAdminsOnly": "Alábòójútó nìkan ló lè ṣe ìkànnì tí gbogbo ẹgbẹ́ ń rí.",
+      "secret": "Àṣírí",
+      "secretDetail": "Àwọn tí o bá fi kún un nìkan ló lè rí i tàbí kà á. Àwọn yòókù nínú ẹgbẹ́, títí kan àwọn alábòójútó, kò ní rí i.",
+      "fixed": "O kò lè yí èyí padà lẹ́yìn náà.",
+      "membersLabel": "Àwọn ènìyàn láti fi kún un",
+      "membersHint": "O wà nínú rẹ̀. O lè fi àwọn ènìyàn míì kún un lẹ́yìn náà.",
+      "membersNone": "Kò tíì sí ẹlòmíràn nínú ẹgbẹ́. O lè fi àwọn ènìyàn kún un lẹ́yìn náà."
+    },
+    "members": {
+      "trigger": "Ọmọ ẹgbẹ́",
+      "pageTitle": "Ọmọ ẹgbẹ́ — {{channel}}",
+      "gone": "Ìkànnì yìí kò sí lárọ̀ọ́wọ́tó.",
+      "heading": "Àwọn tó wà nínú rẹ̀",
+      "lead": "Àwọn ènìyàn wọ̀nyí nìkan ló lè rí ìkànnì yìí tàbí kà á.",
+      "loadFailed": "A kò lè gbé àwọn tó wà nínú rẹ̀ wá.",
+      "addPeople": "Fi àwọn ènìyàn kún un"
+    },
+    "leave": {
+      "heading": "Kúrò",
+      "question": "Kúrò nínú {{channel}}?",
+      "consequence": "O kò ní rí i mọ́. Ẹnì kan tó ṣì wà nínú rẹ̀ lè tún fi ọ́ kún un.",
+      "consequenceLast": "Ìwọ ni ẹni ìkẹyìn nínú rẹ̀, nítorí náà kíkúrò yóò pa ìkànnì náà àti ìtàn rẹ̀ rẹ́.",
+      "confirm": "Kúrò nínú ìkànnì",
+      "confirmLast": "Kúrò kí o sì pa á rẹ́",
+      "leaving": "Ó ń kúrò…",
+      "failed": "A kò lè kúrò nínú ìkànnì náà."
+    },
+    "add": {
+      "pageTitle": "Fi àwọn ènìyàn kún un — {{channel}}",
+      "lead": "Ta ló yẹ kó dara pọ̀?",
+      "leadDetail": "Wọn yóò ka ohun tí a fi ránṣẹ́ láti ìsinsìnyí lọ, kì í ṣe èyí tó ti wà ṣáájú.",
+      "nobody": "Gbogbo ènìyàn nínú ẹgbẹ́ ti wà nínú rẹ̀ tẹ́lẹ̀.",
+      "failed": "A kò lè fi wọ́n kún un.",
+      "adding": "Ó ń fi kún un…",
+      "submit": "Fi kún un"
+    },
+    "admin": {
+      "menuRow": "Àwọn ìkànnì àṣírí",
+      "pageTitle": "Àwọn ìkànnì àṣírí — {{group}}",
+      "count_other": "Ìkànnì àṣírí {{count}} tí o kò sí nínú rẹ̀",
+      "lead": "O kò lè rí orúkọ wọn, ọmọ ẹgbẹ́ wọn tàbí ìfiránṣẹ́ wọn. O lè pa ọ̀kan rẹ́.",
+      "none": "Kò sí ìkànnì àṣírí tí o kò sí nínú rẹ̀.",
+      "rowLabel": "Ìkànnì àṣírí",
+      "deleteQuestion": "Pa ìkànnì àṣírí yìí rẹ́?",
+      "deleteQuestionNamed": "Pa {{name}} rẹ́?",
+      "deleteConsequence": "A ó pa á rẹ́ pẹ̀lú gbogbo ìfiránṣẹ́ rẹ̀ fún gbogbo ẹni tó wà nínú rẹ̀. A kò lè dá a padà.",
+      "delete": "Pa á rẹ́",
+      "deleting": "Ó ń pa á rẹ́…",
+      "deleteFailed": "A kò lè pa ìkànnì náà rẹ́.",
+      "memberCount_other": "Ọmọ ẹgbẹ́ {{count}}"
+    }
   }
 }

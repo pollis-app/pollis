@@ -83,7 +83,7 @@
     "overwriteDenied": "منع: {{list}}",
     "overwriteOther_one": "{{count}} نوره اجازه",
     "overwriteOther_other": "{{count}} نورې اجازې",
-    "overwritesNote": "د Pollis ګروپ هر غړی هر چینل ویني، نو د {{source}} د هر چینل ځانګړې اجازې، چې د هر چینل لاندې لیست شوې دي، نه ساتل کېږي.",
+    "overwritesNote": "د {{source}} د هر چینل اجازې، چې د هر چینل لاندې لیکل شوې، نه ساتل کېږي: په ګروپ کې هرڅوک وارد شوي چینلونه لیدلی شي.",
     "perm": {
       "view": "لیدل",
       "send_messages": "پیغامونه لېږل",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "{{count}} آرشیف شوي چینلونه پرېښودل کېږي.",
     "noteUserGroups_one": "{{count}} کارن ګروپ لیست شوی خو نه واردېږي.",
     "noteUserGroups_other": "{{count}} کارن ګروپونه لیست شوي خو نه واردېږي.",
-    "notePrivate_one": "{{count}} چینل په {{source}} کې خصوصي و. د Pollis ګروپ هر غړی هر چینل لیدلی شي.",
-    "notePrivate_other": "{{count}} چینلونه په {{source}} کې خصوصي وو. د Pollis ګروپ هر غړی هر چینل لیدلی شي.",
+    "notePrivate_one": "{{count}} چینل په {{source}} کې خصوصي و. په ګروپ کې هرڅوک وارد شوي چینلونه لیدلی شي.",
+    "notePrivate_other": "{{count}} چینلونه په {{source}} کې خصوصي وو. په ګروپ کې هرڅوک وارد شوي چینلونه لیدلی شي.",
     "noteRoles_one": "{{count}} رول په Pollis کې معادل نه لري او پرېښودل کېږي.",
     "noteRoles_other": "{{count}} رولونه په Pollis کې معادل نه لري او پرېښودل کېږي.",
     "noteHistory_one": "پیغامونه نه واردېږي: {{count}} پیغام په {{source}} کې پاتې کېږي.",
@@ -214,6 +214,12 @@
       "link_failed": "لینک یې نور کار نه کوي",
       "too_large": "د فایل د اندازې له حد څخه لوی",
       "not_allowed_host": "د {{source}} پرته بل ځای ته لینک"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "په Discord کې شخصي. د پټ چینل په توګه راځي: تاسو، او هر هغه څوک چې په Discord کې یې لیدلی شو، کله چې خپل حساب ونښلوي.",
+      "targetNewSecret": "نوی پټ چینل #{{slug}}"
     }
   }
 }

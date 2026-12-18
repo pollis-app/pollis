@@ -83,7 +83,7 @@
     "overwriteDenied": "an hana: {{list}}",
     "overwriteOther_one": "wani izini {{count}}",
     "overwriteOther_other": "wasu izini {{count}}",
-    "overwritesNote": "Kowane mamban rukunin Pollis yana ganin kowace tasha, don haka ba a riƙe izinin kowace tasha na {{source}}, waɗanda aka jera ƙarƙashin kowace tasha.",
+    "overwritesNote": "Ba a ajiye izinin kowace tasha na {{source}}, da aka jera ƙarƙashin kowace tasha ba: kowa a cikin rukuni zai iya ganin tashoshin da aka shigo da su.",
     "perm": {
       "view": "gani",
       "send_messages": "aika saƙonni",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "An bar tashoshi {{count}} da ke ma'ajin bayanai.",
     "noteUserGroups_one": "An jera rukunin masu amfani {{count}} amma ba a shigo da shi ba.",
     "noteUserGroups_other": "An jera rukunonin masu amfani {{count}} amma ba a shigo da su ba.",
-    "notePrivate_one": "Tasha {{count}} ta kasance mai zaman kanta a {{source}}. Kowane mamban rukunin Pollis yana iya ganin kowace tasha.",
-    "notePrivate_other": "Tashoshi {{count}} sun kasance masu zaman kansu a {{source}}. Kowane mamban rukunin Pollis yana iya ganin kowace tasha.",
+    "notePrivate_one": "Tasha {{count}} ta kasance mai zaman kanta a {{source}}. Kowa a cikin rukuni zai iya ganin tashoshin da aka shigo da su.",
+    "notePrivate_other": "Tashoshi {{count}} sun kasance masu zaman kansu a {{source}}. Kowa a cikin rukuni zai iya ganin tashoshin da aka shigo da su.",
     "noteRoles_one": "Matsayi {{count}} ba shi da kwatankwacinsa a Pollis kuma an watsar da shi.",
     "noteRoles_other": "Matsayai {{count}} ba su da kwatankwacinsu a Pollis kuma an watsar da su.",
     "noteHistory_one": "Ba a shigo da saƙonni ba: saƙo {{count}} yana nan a {{source}}.",
@@ -214,6 +214,12 @@
       "link_failed": "Mahaɗinsa ba ya aiki kuma",
       "too_large": "Ya fi iyakar girman fayil",
       "not_allowed_host": "Mahaɗi zuwa wani wuri ba {{source}} ba"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Ta sirri a Discord. Za ta zo a matsayin tashar sirri: kai, da kowane mutum da zai iya ganinta a Discord da zarar ya haɗa asusunsa.",
+      "targetNewSecret": "Sabuwar tashar sirri #{{slug}}"
     }
   }
 }

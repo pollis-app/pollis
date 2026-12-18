@@ -95,7 +95,7 @@
     "overwriteOther_few": "{{count}} أذونات أخرى",
     "overwriteOther_many": "{{count}} إذنًا آخر",
     "overwriteOther_other": "{{count}} إذن آخر",
-    "overwritesNote": "يرى كل عضو في مجموعة Pollis كل القنوات، لذا لا تُحفظ أذونات {{source}} الخاصة بكل قناة، والمدرجة تحت كل قناة.",
+    "overwritesNote": "لا تُحفظ أذونات {{source}} الخاصة بكل قناة، والمدرجة تحت كل قناة: يرى كل من في المجموعة القنوات المستوردة.",
     "perm": {
       "view": "العرض",
       "send_messages": "إرسال الرسائل",
@@ -169,12 +169,12 @@
     "noteUserGroups_few": "{{count}} مجموعات مستخدمين مدرجة لكنها لا تُستورد.",
     "noteUserGroups_many": "{{count}} مجموعةَ مستخدمين مدرجة لكنها لا تُستورد.",
     "noteUserGroups_other": "{{count}} مجموعة مستخدمين مدرجة لكنها لا تُستورد.",
-    "notePrivate_zero": "{{count}} قناة كانت خاصة على {{source}}. يرى كل عضو في مجموعة Pollis كل القنوات.",
-    "notePrivate_one": "{{count}} قناة كانت خاصة على {{source}}. يرى كل عضو في مجموعة Pollis كل القنوات.",
-    "notePrivate_two": "{{count}} قناتان كانتا خاصتين على {{source}}. يرى كل عضو في مجموعة Pollis كل القنوات.",
-    "notePrivate_few": "{{count}} قنوات كانت خاصة على {{source}}. يرى كل عضو في مجموعة Pollis كل القنوات.",
-    "notePrivate_many": "{{count}} قناةً كانت خاصة على {{source}}. يرى كل عضو في مجموعة Pollis كل القنوات.",
-    "notePrivate_other": "{{count}} قناة كانت خاصة على {{source}}. يرى كل عضو في مجموعة Pollis كل القنوات.",
+    "notePrivate_zero": "{{count}} قناة كانت خاصة على {{source}}. يرى كل من في المجموعة القنوات المستوردة.",
+    "notePrivate_one": "{{count}} قناة كانت خاصة على {{source}}. يرى كل من في المجموعة القنوات المستوردة.",
+    "notePrivate_two": "{{count}} قناتان كانتا خاصتين على {{source}}. يرى كل من في المجموعة القنوات المستوردة.",
+    "notePrivate_few": "{{count}} قنوات كانت خاصة على {{source}}. يرى كل من في المجموعة القنوات المستوردة.",
+    "notePrivate_many": "{{count}} قناةً كانت خاصة على {{source}}. يرى كل من في المجموعة القنوات المستوردة.",
+    "notePrivate_other": "{{count}} قناة كانت خاصة على {{source}}. يرى كل من في المجموعة القنوات المستوردة.",
     "noteRoles_zero": "{{count}} دور ليس لها مقابل في Pollis وتُسقَط.",
     "noteRoles_one": "{{count}} دور ليس له مقابل في Pollis ويُسقَط.",
     "noteRoles_two": "{{count}} دوران ليس لهما مقابل في Pollis ويُسقَطان.",
@@ -334,6 +334,12 @@
       "link_failed": "لم يعد رابطه يعمل",
       "too_large": "أكبر من حد حجم الملفات",
       "not_allowed_host": "رابط إلى مكان غير {{source}}"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "خاصة على Discord. تُنقل كقناة سرية: أنت، وكل من كان يراها على Discord بمجرد أن يربط حسابه.",
+      "targetNewSecret": "قناة سرية جديدة #{{slug}}"
     }
   }
 }

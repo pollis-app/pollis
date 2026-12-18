@@ -503,5 +503,70 @@
     "renameFailed": "Ayikwazanga ukuqamba kabusha isigaba.",
     "deleteFailed": "Ayikwazanga ukususa isigaba.",
     "moveFailed": "Ayikwazanga ukuyihambisa. Uhlu lubuyele njengoba belunjalo."
+  },
+  "secret": {
+    "lockLabel": "Isiteshi esiyimfihlo",
+    "picker": {
+      "search": "Sesha abantu",
+      "noMatch": "Akekho ofanayo.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Ubani ongakubona",
+      "public": "Esivulekile",
+      "publicDetail": "Wonke umuntu ku-{{group}} angakubona futhi akufunde.",
+      "publicAdminsOnly": "Umphathi kuphela ongenza isiteshi esibonwa yiqembu lonke.",
+      "secret": "Esiyimfihlo",
+      "secretDetail": "Abantu obengezayo kuphela abangakubona noma bakufunde. Abanye eqenjini, kuhlanganise nabaphathi, ngeke bakubone.",
+      "fixed": "Ngeke ukwazi ukukushintsha lokhu kamuva.",
+      "membersLabel": "Abantu ozobengeza",
+      "membersHint": "Ukuso. Ungengeza abanye abantu kamuva.",
+      "membersNone": "Akekho omunye eqenjini okwamanje. Ungengeza abantu kamuva."
+    },
+    "members": {
+      "trigger": "Amalungu",
+      "pageTitle": "Amalungu — {{channel}}",
+      "gone": "Lesi siteshi asitholakali.",
+      "heading": "Abakuso",
+      "lead": "Laba bantu kuphela abangabona noma bafunde lesi siteshi.",
+      "loadFailed": "Akukwazanga ukulayisha abakuso.",
+      "addPeople": "Engeza abantu"
+    },
+    "leave": {
+      "heading": "Phuma",
+      "question": "Phuma ku-{{channel}}?",
+      "consequence": "Ngeke usasibona. Umuntu osekuso angakwengeza futhi.",
+      "consequenceLast": "Unguwokugcina kuso, ngakho ukuphuma kususa isiteshi nomlando waso.",
+      "confirm": "Phuma esiteshini",
+      "confirmLast": "Phuma futhi ususe",
+      "leaving": "Kuyaphuma…",
+      "failed": "Akukwazanga ukuphuma esiteshini."
+    },
+    "add": {
+      "pageTitle": "Engeza abantu — {{channel}}",
+      "lead": "Ubani okufanele ajoyine?",
+      "leadDetail": "Bazofunda okuthunyelwa kusukela manje, hhayi okwandulele.",
+      "nobody": "Wonke umuntu eqenjini usevele ukuso.",
+      "failed": "Akukwazanga ukubengeza.",
+      "adding": "Kuyengezwa…",
+      "submit": "Engeza"
+    },
+    "admin": {
+      "menuRow": "Iziteshi eziyimfihlo",
+      "pageTitle": "Iziteshi eziyimfihlo — {{group}}",
+      "count_one": "Isiteshi esiyimfihlo esingu-{{count}} ongekho kuso",
+      "count_other": "Iziteshi eziyimfihlo ezingu-{{count}} ongekho kuzo",
+      "lead": "Awukwazi ukubona amagama azo, amalungu noma imilayezo. Ungasusa esisodwa.",
+      "none": "Azikho iziteshi eziyimfihlo ongekho kuzo.",
+      "rowLabel": "Isiteshi esiyimfihlo",
+      "deleteQuestion": "Susa lesi siteshi esiyimfihlo?",
+      "deleteQuestionNamed": "Susa i-{{name}}?",
+      "deleteConsequence": "Sisuswa kanye nayo yonke imilayezo yaso kubo bonke abakuso. Lokhu akunakuhlehliswa.",
+      "delete": "Susa",
+      "deleting": "Kuyasuswa…",
+      "deleteFailed": "Akukwazanga ukususa isiteshi.",
+      "memberCount_one": "Ilungu elingu-{{count}}",
+      "memberCount_other": "Amalungu angu-{{count}}"
+    }
   }
 }
