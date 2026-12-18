@@ -55,7 +55,8 @@ export function RadioRow({
           style={{
             fontFamily: selected ? fonts.bold : fonts.medium,
             fontSize: typeSize.rowTitle,
-            color: selected ? semantic.accent : semantic.text,
+            // An option that cannot be picked reads dim; its `sub` says why.
+            color: selected ? semantic.accent : disabled ? semantic.dim : semantic.text,
           }}
         >
           {label}

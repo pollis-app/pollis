@@ -878,5 +878,41 @@
     "notice": "Ba a kan layi. Ana nuna saƙonnin da aka adana a wannan na'urar.",
     "retry": "Sake gwadawa",
     "retrying": "Ana sake haɗawa…"
+  },
+  "secretChannel": {
+    "a11y": "Tasha ta sirri",
+    "picker": {
+      "search": "Nemi mutane",
+      "noMatch": "Babu wanda ya dace da bincikenka."
+    },
+    "members": {
+      "title": "Mutane a wannan tasha",
+      "menuSub": "Ƙara mutane ko bar tashar",
+      "who": "Wannan tasha ce ta sirri. Mutanen da ke cikinta ne kawai za su iya ganinta ko karanta ta.",
+      "add": "Ƙara mutane"
+    },
+    "add": {
+      "lead": "Za su ga saƙonni tun daga lokacin da aka ƙara su.",
+      "everyoneIn": "Kowa a rukunin yana cikin wannan tasha tuni.",
+      "submit": "Ƙara",
+      "adding": "Ana ƙarawa…",
+      "failed": "An kasa ƙara su. Sake gwadawa."
+    },
+    "leave": {
+      "action": "Bar tashar",
+      "confirm": "Sake taɓawa don barin",
+      "hint": "Ba za ka ƙara ganin wannan tasha ba. Wani da ke cikinta zai iya sake ƙara ka.",
+      "lastHint": "Kai ne na ƙarshe a nan. Barin zai goge tashar da tarihinta.",
+      "leaving": "Ana barin…",
+      "failed": "An kasa barin tashar. Sake gwadawa."
+    },
+    "admin": {
+      "heading": "Tashoshin sirri",
+      "count_one": "Tashar sirri {{count}} da ba ka cikinta",
+      "count_other": "Tashoshin sirri {{count}} da ba ka cikinsu",
+      "unnamed": "Tasha ta sirri",
+      "deleteHint": "Goge tashar sirri yana cire ta tare da tarihinta ga duk wanda ke cikinta.",
+      "deleteFailed": "An kasa goge tashar. Sake gwadawa."
+    }
   }
 }

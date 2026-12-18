@@ -878,5 +878,41 @@
     "notice": "Nje ya mtandao. Inaonyesha ujumbe uliohifadhiwa kwenye kifaa hiki.",
     "retry": "Jaribu tena",
     "retrying": "Inaunganisha upya…"
+  },
+  "secretChannel": {
+    "a11y": "Chaneli ya siri",
+    "picker": {
+      "search": "Tafuta watu",
+      "noMatch": "Hakuna anayelingana na utafutaji wako."
+    },
+    "members": {
+      "title": "Watu katika chaneli hii",
+      "menuSub": "Ongeza watu au ondoka kwenye chaneli",
+      "who": "Hii ni chaneli ya siri. Ni watu walio ndani yake pekee wanaoweza kuiona au kuisoma.",
+      "add": "Ongeza watu"
+    },
+    "add": {
+      "lead": "Wataona ujumbe kuanzia wakati watakapoongezwa.",
+      "everyoneIn": "Kila mtu katika kikundi tayari yuko kwenye chaneli hii.",
+      "submit": "Ongeza",
+      "adding": "Inaongeza…",
+      "failed": "Imeshindwa kuwaongeza. Jaribu tena."
+    },
+    "leave": {
+      "action": "Ondoka kwenye chaneli",
+      "confirm": "Gusa tena ili uondoke",
+      "hint": "Hutaiona tena chaneli hii. Mtu aliye ndani yake anaweza kukuongeza tena.",
+      "lastHint": "Wewe ndiye mtu wa mwisho hapa. Ukiondoka, chaneli na historia yake zitafutwa.",
+      "leaving": "Inaondoka…",
+      "failed": "Imeshindwa kuondoka kwenye chaneli. Jaribu tena."
+    },
+    "admin": {
+      "heading": "Chaneli za siri",
+      "count_one": "Chaneli {{count}} ya siri ambayo hauko ndani yake",
+      "count_other": "Chaneli {{count}} za siri ambazo hauko ndani yake",
+      "unnamed": "Chaneli ya siri",
+      "deleteHint": "Kufuta chaneli ya siri kunaiondoa pamoja na historia yake kwa kila mtu aliye ndani yake.",
+      "deleteFailed": "Imeshindwa kufuta chaneli. Jaribu tena."
+    }
   }
 }

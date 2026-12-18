@@ -17,7 +17,9 @@ import { typingRoomKey } from "../lib/typing";
 export function useConversationRealtime(
   conversationId: string | null,
   kind: ConversationKind | null,
-  groupId?: string,
+  // `lib/secretChannels.ts` `conversationRoomName`: a public channel's group, a secret channel's
+  // own id (#2555), a DM's id.
+  roomName: string | null,
 ) {
   const ingest = useIngestConversation();
   const queryClient = useQueryClient();
@@ -34,8 +36,6 @@ export function useConversationRealtime(
     if (!conversationId || !kind) {
       return;
     }
-    // A group uses one room (its group_id); a DM its conversation_id.
-    const roomName = kind === "channel" ? groupId : conversationId;
     if (!roomName) {
       return;
     }
@@ -120,5 +120,5 @@ export function useConversationRealtime(
     return () => {
       sub.close();
     };
-  }, [conversationId, kind, groupId]);
+  }, [conversationId, kind, roomName]);
 }

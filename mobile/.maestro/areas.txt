@@ -66,10 +66,14 @@ mobile/lib/resetConfirm.ts                     secret-key-reset
 
 # --- groups and channels ---
 mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu group-header-pinned offline-reading
-mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories group-header-pinned duplicate-channel-name
+mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories group-header-pinned duplicate-channel-name secret-channels
 mobile/lib/channelLayout.ts                    groups channel-categories
 mobile/lib/categoryCollapse.ts                 channel-categories
-mobile/app/group/*                             groups channel-menu channel-mute custom-emoji copy-state empty-states finished-forms-back
+mobile/app/group/*                             groups channel-menu channel-mute custom-emoji copy-state empty-states finished-forms-back secret-channels
+# Secret channels (#2555); two-client/secret-channels/ runs by its script.
+mobile/lib/secretChannels.ts                   secret-channels messaging
+mobile/hooks/useTypingPublisher.ts             secret-channels messaging
+mobile/hooks/useConversationRealtime.ts        secret-channels messaging
 mobile/components/MasterDetail.tsx             ipad-two-pane
 mobile/components/pane/*                       ipad-two-pane finished-forms-back
 mobile/app/self/alias*                         group-aliases
@@ -120,7 +124,7 @@ mobile/lib/discordMove.ts                      discord-move
 mobile/lib/finishOnce.ts                       discord-move
 mobile/lib/swipeReply*                         reply
 mobile/lib/mentions*                           messaging
-mobile/app/conversation/*                      pins pinned-links channel-menu message-formatting
+mobile/app/conversation/*                      pins pinned-links channel-menu message-formatting secret-channels
 mobile/lib/pins.ts                             pins pinned-links
 mobile/hooks/useMessageBodyContext.ts          messaging message-links pinned-links thread-links
 mobile/lib/messageJump*                        pins search

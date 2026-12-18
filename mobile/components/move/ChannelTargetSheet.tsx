@@ -7,7 +7,8 @@ import { space } from "../../theme/tokens";
 import type { ChannelChoice, PreviewChannel } from "../../lib/discordMove";
 
 /**
- * Where one Discord channel goes (#1180), a vertical radio list: a new channel under its slug,
+ * Where one Discord channel goes (#1180), a vertical radio list: a new channel under its slug (a
+ * secret one for a channel private on Discord, which is never merged, #2555),
  * merged into one of this group's channels, or not brought in. A pick closes the sheet.
  */
 export function ChannelTargetSheet({
@@ -39,12 +40,18 @@ export function ChannelTargetSheet({
         <Group surface="high">
           <RadioRow
             testID="radio-move-target-create"
-            label={t("move.review.targetNew", { slug: channel.slug })}
+            label={
+              channel.private
+                ? t("move.review.targetNewSecret", { slug: channel.slug })
+                : t("move.review.targetNew", { slug: channel.slug })
+            }
+            sub={channel.private ? t("move.review.private") : undefined}
             selected={choice.action === "create"}
             onPress={() => pick({ action: "create" })}
           />
         </Group>
-        {pollisChannels.length > 0 ? (
+        {/* Private on Discord: a new secret channel or nothing, never merged (#2555). */}
+        {pollisChannels.length > 0 && !channel.private ? (
           <>
             <SectionTitle style={{ paddingHorizontal: 0, paddingTop: space.sm, paddingBottom: 0 }}>
               {t("mobile:move.review.mergeHeading")}

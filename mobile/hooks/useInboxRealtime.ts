@@ -13,6 +13,7 @@ import { catchUpTargets, roomCatchUpTarget } from "../lib/messageWake";
 import { dmQueryKeys, useDMChannels } from "./queries/useDMChannels";
 import { groupQueryKeys, useUserGroupsWithChannels } from "./queries/useUserGroups";
 import { groupInviteQueryKeys } from "./queries/useGroupInvites";
+import { secretChannelQueryKeys } from "./queries/useSecretChannels";
 import { aliasQueryKeys } from "./queries/useGroupAliases";
 import { botQueryKeys } from "./queries/useBots";
 import { discordMoveQueryKeys } from "./queries/useDiscordMove";
@@ -168,6 +169,8 @@ export function useInboxRealtime() {
           void qc.invalidateQueries({
             queryKey: groupInviteQueryKeys.pending(userId),
           });
+          // Someone joined or left a secret channel (#2555): its member page re-reads.
+          void qc.invalidateQueries({ queryKey: secretChannelQueryKeys.all });
           break;
         case "all_mention":
         case "user_mention": {

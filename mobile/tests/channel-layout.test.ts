@@ -64,7 +64,7 @@ test("the hooks speak the bridge's argument names", () => {
 test("Edit mode and every arranging control are for admins only", () => {
   const panel = read("../components/groups/GroupPanel.tsx");
   assert.match(panel, /const arranging = editing && isAdmin;/);
-  assert.match(panel, /\{isAdmin \? \(\s*<>\s*<Button\s+testID=\{arranging \? "btn-edit-channels-done" : "btn-edit-channels"\}/);
+  assert.match(panel, /\{isAdmin \? \(\s*<Button\s+testID=\{arranging \? "btn-edit-channels-done" : "btn-edit-channels"\}/);
   assert.match(panel, /editing=\{arranging\}/);
 });
 

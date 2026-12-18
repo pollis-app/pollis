@@ -853,5 +853,40 @@
     "notice": "Kò sí lórí ayélujára. Àwọn ìfiránṣẹ́ tí a fipamọ́ sórí ẹ̀rọ yìí ló ń hàn.",
     "retry": "Tún gbìyànjú",
     "retrying": "Ó ń tún so pọ̀…"
+  },
+  "secretChannel": {
+    "a11y": "Ìkànnì àṣírí",
+    "picker": {
+      "search": "Wá àwọn ènìyàn",
+      "noMatch": "Kò sí ẹni tó bá ìwádìí rẹ mu."
+    },
+    "members": {
+      "title": "Àwọn ènìyàn nínú ìkànnì yìí",
+      "menuSub": "Fi àwọn ènìyàn kún un tàbí kúrò nínú ìkànnì",
+      "who": "Ìkànnì àṣírí ni èyí. Àwọn tó wà nínú rẹ̀ nìkan ló lè rí i tàbí kà á.",
+      "add": "Fi àwọn ènìyàn kún un"
+    },
+    "add": {
+      "lead": "Wọ́n á rí àwọn ìfiránṣẹ́ láti ìgbà tí a fi wọ́n kún un.",
+      "everyoneIn": "Gbogbo ènìyàn nínú ẹgbẹ́ ti wà nínú ìkànnì yìí tẹ́lẹ̀.",
+      "submit": "Fi kún un",
+      "adding": "Ó ń fi kún un…",
+      "failed": "A kò lè fi wọ́n kún un. Gbìyànjú lẹ́ẹ̀kan sí i."
+    },
+    "leave": {
+      "action": "Kúrò nínú ìkànnì",
+      "confirm": "Tẹ̀ ẹ́ lẹ́ẹ̀kan sí i láti kúrò",
+      "hint": "O kò ní rí ìkànnì yìí mọ́. Ẹnikẹ́ni tó wà nínú rẹ̀ lè tún fi ọ́ kún un.",
+      "lastHint": "Ìwọ nìkan ló kù níbí. Kíkúrò yóò pa ìkànnì náà àti ìtàn rẹ̀ rẹ́.",
+      "leaving": "Ó ń kúrò…",
+      "failed": "A kò lè kúrò nínú ìkànnì náà. Gbìyànjú lẹ́ẹ̀kan sí i."
+    },
+    "admin": {
+      "heading": "Àwọn ìkànnì àṣírí",
+      "count_other": "Ìkànnì àṣírí {{count}} tí o kò sí nínú wọn",
+      "unnamed": "Ìkànnì àṣírí",
+      "deleteHint": "Pípa ìkànnì àṣírí rẹ́ yóò yọ ọ́ kúrò pẹ̀lú ìtàn rẹ̀ fún gbogbo ẹni tó wà nínú rẹ̀.",
+      "deleteFailed": "A kò lè pa ìkànnì náà rẹ́. Gbìyànjú lẹ́ẹ̀kan sí i."
+    }
   }
 }

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { useObserver } from "mobx-react-lite";
-import type { Channel, ChannelCategory, Group } from "../../types";
+import type { Channel, ChannelCategory, Group, HiddenSecretChannel } from "../../types";
 import { groupInviteQueryKeys, type GroupMember } from "./useGroupInvites";
 
 export interface GroupWithChannels extends Group {
@@ -16,6 +16,11 @@ export interface GroupWithChannels extends Group {
   current_user_role?: string;
   /** The group's creator; never tagged "new" (#1506). */
   owner_id?: string;
+  /**
+   * #2555: for an admin, the group's secret channels they are not in, as each one's policy
+   * allows (under `count` only ids). Empty or absent for everyone else.
+   */
+  hidden_secret_channels?: HiddenSecretChannel[];
 }
 
 export const groupQueryKeys = {
@@ -187,10 +192,18 @@ export function useCreateChannel(groupId: string | null) {
   return useMutation({
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "success" } },
-    mutationFn: async (vars: { name: string; description?: string; categoryId?: string | null }) => {
+    mutationFn: async (vars: {
+      name: string;
+      description?: string;
+      categoryId?: string | null;
+      // #2555: fixed at creation; a secret channel starts with its creator and `memberIds`.
+      visibility?: "public" | "secret";
+      memberIds?: string[];
+    }) => {
       if (!currentUser || !groupId) {
         throw new Error("No active group");
       }
+      const secret = vars.visibility === "secret";
       // A category's "+" (#2031) puts it at the bottom of that category.
       return await invoke<Channel>("create_channel", {
         groupId,
@@ -198,6 +211,8 @@ export function useCreateChannel(groupId: string | null) {
         description: vars.description ?? null,
         creatorId: currentUser.id,
         categoryId: vars.categoryId ?? null,
+        visibility: secret ? "secret" : "public",
+        memberIds: secret ? vars.memberIds ?? [] : [],
       });
     },
     onSuccess: () => {

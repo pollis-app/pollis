@@ -84,10 +84,19 @@ const MOVE_RETURN_URL = "pollis://discord-move";
 export function initialChoices(preview: MovePreview): Record<string, ChannelChoice> {
   const out: Record<string, ChannelChoice> = {};
   for (const c of preview.channels) {
-    // Private channels start off whatever the relay proposed: the admin opts each one in.
-    out[c.discord_id] = c.private ? { action: "skip" } : c.proposed;
+    // What the core proposed: a channel private on Discord proposes a new secret channel (#2555).
+    out[c.discord_id] = allowedChoice(c, c.proposed);
   }
   return out;
+}
+
+/**
+ * A choice the channel may take. A channel private on Discord is only ever created, as a secret
+ * channel, or skipped (#2555): merged, it would show its history to people who could not see it
+ * there. A merge asked for one becomes a new channel.
+ */
+export function allowedChoice(channel: Pick<PreviewChannel, "private">, choice: ChannelChoice): ChannelChoice {
+  return channel.private && choice.action === "merge" ? { action: "create" } : choice;
 }
 
 /** The `mapping` argument of `discord_move_configure`, in the preview's order. */

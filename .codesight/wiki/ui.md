@@ -635,9 +635,10 @@ The core and its rules: `mls.md` → "Secret channels". Pure rules in `mobile/li
 `mobile/hooks/queries/useSecretChannels.ts` (query key `['secret-channel-members', id]`, desktop's;
 the inbox realtime's `membership_changed` invalidates the prefix).
 
-- **Create**: the group panel's "+" is every member's now. `CreateChannelSheet` gives an admin a
-  vertical `RadioRow` list, Public (naming the group) then Secret, with "You can't change this
-  later." under it; a member's sheet makes a secret channel and says what that means. While Secret,
+- **Create**: the group panel's "+" is every member's now. `CreateChannelSheet` is a vertical
+  `RadioRow` list, Public (naming the group) then Secret, with "You can't change this later." under
+  it, copy shared with desktop (`channels:secret.create.*`); for a member Public is disabled ("Only
+  an admin can make a channel everyone in the group sees.") and Secret is picked. While Secret,
   `components/groups/MemberPicker.tsx` lists the group's people who are not you or a bot (checkbox
   rows, a search field past six). Refusals (`secret_channel_needs_update`, a taken name) show under
   the sheet's fields, worded by `i18n/coreErrors.ts`.

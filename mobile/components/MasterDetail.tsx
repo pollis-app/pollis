@@ -12,6 +12,7 @@ import {
 import ThreadScreen from "../app/chat/thread";
 import ConversationInfo from "../app/conversation/info";
 import PinnedMessages from "../app/conversation/pins";
+import AddSecretChannelMembers from "../app/conversation/add-members";
 import DMInfo from "../app/dm/info";
 import DMSafetyNumber from "../app/dm/safety";
 import UserProfile from "../app/user/[id]";
@@ -35,6 +36,7 @@ const PANE_SCREENS: Record<PanePath, ComponentType> = {
   "/chat/thread": ThreadScreen,
   "/conversation/info": ConversationInfo,
   "/conversation/pins": PinnedMessages,
+  "/conversation/add-members": AddSecretChannelMembers,
   "/dm/info": DMInfo,
   "/dm/safety": DMSafetyNumber,
   "/user/[id]": UserProfile,

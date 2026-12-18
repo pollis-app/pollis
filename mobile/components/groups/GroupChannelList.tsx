@@ -27,6 +27,7 @@ import {
 import { toggleCategoryCollapsed, useCollapsedCategories } from "../../lib/categoryCollapse";
 import { isPendingCategory } from "../../hooks/queries/useChannelCategories";
 import { ChannelRow } from "./ChannelRow";
+import { isSecretChannel } from "../../lib/secretChannels";
 import { useReduceMotion } from "../../hooks/useReduceMotion";
 import { EASE_OUT, FOLD_IN, FOLD_LAYOUT, FOLD_OUT, MOTION } from "../../theme/motion";
 
@@ -254,9 +255,16 @@ function GroupChannelListImpl(props: Props) {
       : unread > 0
         ? t("group.panel.channelUnread", { name: c.name, count: unread })
         : c.name;
-    const label = isMuted ? joinList(base, t("channels:channel.mutedHint")) : base;
+    // A secret channel (#2555) carries a lock in place of the hash, and says so.
+    const secret = isSecretChannel(c);
+    const spoken = secret ? joinList(base, t("secretChannel.a11y")) : base;
+    const label = isMuted ? joinList(spoken, t("channels:channel.mutedHint")) : spoken;
     // One channel kind (#2557): every channel is a text channel on mobile, with no call UI.
-    const icon = <Icon.hash size={16} color={color} />;
+    const icon = secret ? (
+      <Icon.lock size={16} color={color} />
+    ) : (
+      <Icon.hash size={16} color={color} />
+    );
     if (editing) {
       return (
         <View
@@ -279,7 +287,8 @@ function GroupChannelListImpl(props: Props) {
     return (
       <ChannelRow
         key={c.id}
-        testID={isMuted ? `row-channel-${c.id}-muted` : `row-channel-${c.id}`}
+        // `-muted` and `-secret` (#2555) let Maestro see the state: the row is one element.
+        testID={`row-channel-${c.id}${isMuted ? "-muted" : ""}${secret ? "-secret" : ""}`}
         icon={icon}
         name={c.name}
         selected={selected}
