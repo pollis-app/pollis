@@ -113,7 +113,17 @@ test("dispatch filtering: new messages, edits with content, deletes, bulk delete
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", embeds: [] }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", content: "dm, no guild" }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", content: "new", edited_timestamp: "2026-12-01T00:00:00.000Z" }), [
-    { type: "dispatch", event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "new", edited_timestamp: Date.UTC(2026, 11, 1), attachments: null } },
+    {
+      type: "dispatch",
+      event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "new", edited_timestamp: Date.UTC(2026, 11, 1), attachments: null, pinned: null, type: null, author_id: null },
+    },
+  ]);
+  // A pin comes as an update: it says whether the message is pinned now, its type and author.
+  assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", content: "hi", edited_timestamp: null, pinned: true, type: 0, author: { id: "7" } }), [
+    {
+      type: "dispatch",
+      event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "hi", edited_timestamp: null, attachments: null, pinned: true, type: 0, author_id: "7" },
+    },
   ]);
   // #2462: an edit names the files the message still has, never their links.
   const withFiles = d("MESSAGE_UPDATE", {
@@ -127,7 +137,18 @@ test("dispatch filtering: new messages, edits with content, deletes, bulk delete
   assert.deepEqual(withFiles, [
     {
       type: "dispatch",
-      event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "", edited_timestamp: null, attachments: [{ filename: "a.png", size: 4, content_type: "image/png" }] },
+      event: {
+        kind: "edit",
+        guild_id: "3",
+        channel_id: "2",
+        id: "1",
+        content: "",
+        edited_timestamp: null,
+        attachments: [{ filename: "a.png", size: 4, content_type: "image/png" }],
+        pinned: null,
+        type: null,
+        author_id: null,
+      },
     },
   ]);
   assert.deepEqual(d("MESSAGE_DELETE", { id: "1", channel_id: "2", guild_id: "3" }), [

@@ -27,7 +27,11 @@ which writes into the group through the DS, sealed to the group's ingest key rin
 X25519 + ML-KEM-768), and reads nothing. Members' devices fetch the records
 (`discord_move/ingest.rs`) and store them as messages from `discord-import`, with their origin,
 under their original time; backfill is quiet. Claims prove server membership, admit the member
-through the group's Discord-gated invite and make server managers admins.
+through the group's Discord-gated invite and make server managers admins. Discord pins become
+Pollis pins: the relay writes each pin or unpin as a sealed `pin` record the DS keeps apart
+(`ingest_pin`), and an admin's device (a secret channel's members, for its pins) applies it once
+through `/v1/pins/*` with `ingest_pin_id` (`discord_move/pins.rs`; `docs/discord-move.md` →
+"Pins").
 
 - **Mobile** (`mobile/`, same commands over the bridge): Group settings → Bring in history
   (`app/group/history.tsx`) shows only Discord's section, while `move_sources` lists it live: Slack,

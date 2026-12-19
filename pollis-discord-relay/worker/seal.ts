@@ -20,7 +20,7 @@ export interface RecordFields {
   group_id: string;
   record_id: string;
   conversation_id: string;
-  kind: "message" | "edit" | "delete";
+  kind: "message" | "edit" | "delete" | "pin";
   target_id: string | null;
   quiet: boolean;
   sent_at_ms: number;

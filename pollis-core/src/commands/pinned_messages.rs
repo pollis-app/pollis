@@ -465,6 +465,18 @@ pub async fn pin_message(
     user_id: String,
     state: &Arc<AppState>,
 ) -> Result<()> {
+    pin_message_for(conversation_id, message_id, user_id, None, state).await
+}
+
+/// [`pin_message`], for a Discord pin (#1180) when `ingest_pin_id` names it: the DS pins only
+/// while that pin is still unapplied.
+pub(crate) async fn pin_message_for(
+    conversation_id: String,
+    message_id: String,
+    user_id: String,
+    ingest_pin_id: Option<String>,
+    state: &Arc<AppState>,
+) -> Result<()> {
     // The group from the memo (#2141), not a catch-up read: `/v1/pins/pin` checks membership.
     let mls_id = super::ds_reads::mls_group_of(state, &conversation_id).await?;
 
@@ -521,6 +533,7 @@ pub async fn pin_message(
         pinned_by: Some(user_id),
         encrypted_content: b64(&ct),
         nonce: b64(&nonce),
+        ingest_pin_id,
     };
     super::mls::ds_post_ok(state, &body).await
 }
@@ -533,10 +546,22 @@ pub async fn unpin_message(
     user_id: String,
     state: &Arc<AppState>,
 ) -> Result<()> {
+    unpin_message_for(conversation_id, message_id, user_id, None, state).await
+}
+
+/// [`unpin_message`], for a Discord unpin (#1180), as [`pin_message_for`].
+pub(crate) async fn unpin_message_for(
+    conversation_id: String,
+    message_id: String,
+    user_id: String,
+    ingest_pin_id: Option<String>,
+    state: &Arc<AppState>,
+) -> Result<()> {
     let body = pollis_api::pins::UnpinMessageBody {
         conversation_id,
         message_id,
         actor_id: Some(user_id),
+        ingest_pin_id,
     };
     super::mls::ds_post_ok(state, &body).await
 }

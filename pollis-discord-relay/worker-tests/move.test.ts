@@ -31,6 +31,7 @@ import {
   rotation,
   keyTicket,
   TEST_PUBLIC_KEY,
+  CLIENT_ID,
 } from "./harness.ts";
 import { base64 } from "../worker/seal.ts";
 import { recordSigMessage } from "../worker/claim.ts";
@@ -244,6 +245,71 @@ test("an update without Discord's edit time is not forwarded as an edit", async 
   assert.equal((await real.json()).forwarded, true);
   const edit = relay.ds.records.find((x) => x.kind === "edit");
   assert.equal(edit?.sent_at_ms, relay.clock.t + 5, "ordered by Discord's time, never the relay's");
+});
+
+test("pins: a message pinned on Discord is copied with a pin record; live pins and unpins follow, once each", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  const pinnedRaw = relay.mock.addMessage(CH.QUIET, relay.clock.t - 1000, "pinned before the move", U_PLAIN);
+  pinnedRaw.pinned = true;
+  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "01JPOLLISQUIET" }]);
+  await drain(relay);
+  // The bot's own invite is pinned too, but it is not copied, nor is its pin.
+  assert.equal(relay.mock.pins.length, 1);
+  const target = await messageId(GROUP, CH.QUIET, pinnedRaw.id as string);
+  const pins = () => relay.ds.records.filter((x) => x.kind === "pin");
+  assert.equal(pins().length, 1, JSON.stringify(pins()));
+  const first = pins()[0];
+  assert.equal(first.target_id, target);
+  assert.equal(first.conversation_id, "01JPOLLISQUIET");
+  assert.ok(first.quiet && first.attachments.length === 0);
+  // Sealed and signed like any record: the DS reads only that it is a pin of that message.
+  const opened = await openRecord(GROUP, first);
+  assert.deepEqual(opened, { v: 1, discord_message_id: pinnedRaw.id, pinned: true });
+  assert.ok(first.sig && first.sig_kid, "signed by the relay");
+  // A pin is not a message: the count is of messages only.
+  const progress = relay.ds.progress.get(GROUP) as Record<string, number>;
+  assert.equal(progress.messages_done, relay.ds.records.filter((x) => x.kind === "message").length);
+
+  const ev = (raw: Record<string, unknown>, extra: Record<string, unknown>) =>
+    relay.guilds.get(G1).fetch(
+      new Request("https://do/gateway_event", {
+        method: "POST",
+        body: JSON.stringify({ kind: "edit", guild_id: G1, channel_id: CH.QUIET, id: raw.id, content: raw.content, edited_timestamp: null, attachments: [], type: 0, author_id: U_PLAIN, ...extra }),
+      }),
+    );
+  // An update that says what the move already saw (an embed unfurling) posts nothing.
+  assert.equal((await (await ev(pinnedRaw, { pinned: true })).json()).forwarded, false);
+  assert.equal(pins().length, 1);
+  // Unpinned on Discord: an unpin record, newer than the pin.
+  relay.clock.t += 1000;
+  assert.equal((await (await ev(pinnedRaw, { pinned: false })).json()).forwarded, true);
+  assert.equal(pins().length, 2);
+  const unpin = pins()[1];
+  assert.equal(unpin.target_id, target);
+  assert.ok(unpin.sent_at_ms > first.sent_at_ms);
+  assert.equal((await openRecord(GROUP, unpin)).pinned, false);
+  assert.equal((await (await ev(pinnedRaw, { pinned: false })).json()).forwarded, false, "no second unpin");
+  // A live message pinned later; an edit of a pinned message posts the edit only.
+  const live = relay.mock.addMessage(CH.QUIET, relay.clock.t, "live", U_PLAIN);
+  await relay.guilds.get(G1).fetch(
+    new Request("https://do/gateway_event", { method: "POST", body: JSON.stringify({ kind: "create", guild_id: G1, channel_id: CH.QUIET, id: live.id, message: live }) }),
+  );
+  relay.clock.t += 1000;
+  await ev(live, { pinned: true });
+  assert.equal(pins().length, 3);
+  await ev(live, { pinned: true, content: "live, edited", edited_timestamp: relay.clock.t + 5 });
+  assert.equal(pins().length, 3);
+  assert.ok(relay.ds.records.some((x) => x.kind === "edit" && x.target_id === (pins()[2].target_id as string)));
+  // Not a copied message (the bot's own, or a system message): its pin is not copied.
+  await ev({ id: "400000000000000099", content: "" }, { pinned: true, author_id: CLIENT_ID });
+  await ev({ id: "400000000000000098", content: "" }, { pinned: true, type: 6 });
+  assert.equal(pins().length, 3);
+  // Finish forgets what was pinned, with the rest.
+  const r = await relay.call("POST", "/v1/moves/finish", { body: { group_id: GROUP, ticket: await ticket(relay), lock_channels: false } });
+  assert.equal(r.status, 200, r.text);
+  const keys = [...relay.moves.storage(GROUP).data.keys()];
+  assert.ok(!keys.some((k) => k.startsWith("pin:")), keys.join(","));
 });
 
 test("a member cannot plant a key: the next entry must be the one registered on the DS", async () => {

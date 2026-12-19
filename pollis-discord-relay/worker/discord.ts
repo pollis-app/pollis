@@ -161,6 +161,8 @@ export interface RelayMessage {
   attachments: RelayAttachment[];
   reply_to: string | null;
   sticker_names: string[];
+  /** Pinned in its Discord channel: the move pins it in Pollis too. */
+  pinned: boolean;
 }
 
 /**
@@ -261,5 +263,6 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
     })),
     reply_to: type === 19 && ref && typeof ref.message_id === "string" ? ref.message_id : null,
     sticker_names: stickers.map((s) => String(s.name ?? "")),
+    pinned: raw.pinned === true,
   };
 }

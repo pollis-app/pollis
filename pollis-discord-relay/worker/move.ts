@@ -33,7 +33,7 @@ import { dsPost } from "./ds.ts";
 import { type DoState, type Env, now, SINGLETON } from "./env.ts";
 import { download, type FileOutcome, type FileOutcomes, type FileRef, sealFile, storeFile } from "./files.ts";
 import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } from "./http.ts";
-import { deleteId, editId, messageId } from "./ids.ts";
+import { deleteId, editId, messageId, pinId } from "./ids.ts";
 import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
@@ -221,7 +221,7 @@ export interface MoveChannel {
 interface Pending {
   id: string;
   conversation_id: string;
-  kind: "message" | "edit" | "delete";
+  kind: "message" | "edit" | "delete" | "pin";
   target_id: string | null;
   quiet: boolean;
   sent_at_ms: number;
@@ -252,6 +252,10 @@ interface Note {
 type StepOutcome = { kind: "progress" | "failed" | "stopped" } | { kind: "rate_limited"; retry_after_ms: number };
 
 const chanKey = (id: string) => `chan:${id}`;
+
+/** A Discord message the move last saw pinned: a pin record went for it, and no unpin since. */
+export const PIN_PREFIX = "pin:";
+const pinKey = (channelId: string, messageId: string) => `${PIN_PREFIX}${channelId}:${messageId}`;
 
 function rateLimited(ms: number): HttpError {
   return new HttpError(429, "rate_limited", "Discord is rate limiting the relay; try again shortly.", { retry_after_ms: ms });
@@ -1136,6 +1140,44 @@ export class Move {
     };
   }
 
+  /**
+   * The record of a pin (`pinned`) or unpin of Discord message `discordId`, when it changes
+   * what the move last saw (null otherwise). A member's device makes it a Pollis pin. Its time
+   * orders it against the message's other pins on the DS.
+   */
+  private async pinRecord(meta: MoveMeta, ch: MoveChannel, discordId: string, pinned: boolean): Promise<Pending | null> {
+    const seen = (await this.state.storage.get<boolean>(pinKey(ch.discord_id, discordId))) === true;
+    if (seen === pinned) {
+      return null;
+    }
+    const t = now(this.env);
+    return {
+      id: await pinId(meta.group_id, ch.discord_id, discordId, pinned, t),
+      conversation_id: ch.pollis_channel_id,
+      kind: "pin",
+      target_id: await messageId(meta.group_id, ch.discord_id, discordId),
+      quiet: true,
+      sent_at_ms: t,
+      attachments: [],
+      body: { v: 1, discord_message_id: discordId, pinned },
+    };
+  }
+
+  /** Note the pins and unpins of `pending` once they are stored. */
+  private async notePins(ch: MoveChannel, pending: Pending[]): Promise<void> {
+    for (const p of pending) {
+      if (p.kind !== "pin") {
+        continue;
+      }
+      const b = p.body as { discord_message_id: string; pinned: boolean };
+      if (b.pinned) {
+        await this.state.storage.put(pinKey(ch.discord_id, b.discord_message_id), true);
+      } else {
+        await this.state.storage.delete(pinKey(ch.discord_id, b.discord_message_id));
+      }
+    }
+  }
+
   /** One step of the backfill: the next page of the first channel not done. */
   private async pump(): Promise<void> {
     const meta = await this.meta();
@@ -1188,6 +1230,11 @@ export class Move {
       const rec = await this.messageRecord(meta, ch, m, true);
       if (rec) {
         pending.push(rec);
+        // Pinned on Discord: pinned in Pollis too, once its message is stored (the same post).
+        const pin = m.pinned ? await this.pinRecord(meta, ch, m.id, true) : null;
+        if (pin) {
+          pending.push(pin);
+        }
       }
     }
     if (pending.length > 0 && (await this.post(meta, pending)) === false) {
@@ -1204,7 +1251,8 @@ export class Move {
       return;
     }
     await this.settle(meta, pending.flatMap((p) => (p.settle ? [p.settle] : [])), new Set());
-    meta.messages_done += pending.length;
+    await this.notePins(ch, pending);
+    meta.messages_done += pending.filter((p) => p.kind === "message").length;
     if (batch.length > 0) {
       ch.cursor = batch[batch.length - 1].id;
     }
@@ -1261,6 +1309,13 @@ export class Move {
     }
     const t = now(this.env);
     let rec: Pending | null = null;
+    // A pin or unpin comes as an update (Discord's `pinned`), with or without an edit.
+    let pin: Pending | null = null;
+    // Only of a message the move copies (the bot's own invite is pinned too).
+    const copied = typeof body.type === "number" && COPIED_TYPES.has(body.type) && body.author_id !== this.env.DISCORD_CLIENT_ID;
+    if (body.kind === "edit" && isSnowflake(body.id) && typeof body.pinned === "boolean" && copied) {
+      pin = await this.pinRecord(meta, ch, body.id, body.pinned);
+    }
     if (body.kind === "create" && body.message && typeof body.message === "object") {
       rec = await this.messageRecord(meta, ch, normalizeMessage(body.message as Record<string, unknown>, ch.discord_id), false);
     } else if (body.kind === "edit" && isSnowflake(body.id) && typeof body.content === "string" && typeof body.edited_timestamp === "number") {
@@ -1297,12 +1352,19 @@ export class Move {
         body: { v: 1, discord_message_id: body.id },
       };
     }
-    if (!rec) {
+    if (!rec && !pin) {
       return { forwarded: false };
     }
-    const ok = (await this.post(meta, [rec])) !== false;
+    const records = [rec, pin].filter((r): r is Pending => r !== null);
+    const ok = (await this.post(meta, records)) !== false;
     // Undone (or stopped) while forwarding: write nothing back.
     if (!(await this.current(meta))) {
+      return { forwarded: ok };
+    }
+    if (ok) {
+      await this.notePins(ch, records);
+    }
+    if (!rec) {
       return { forwarded: ok };
     }
     if (ok && rec.settle) {
@@ -1678,6 +1740,11 @@ export class Move {
     }
     await this.state.storage.delete(chans.map((c) => chanKey(c.discord_id)));
     await this.state.storage.delete([...(await this.state.storage.list({ prefix: MISSED_PREFIX })).keys()]);
+    // A delete takes at most 128 keys; a server may have more pins than that.
+    const pins = [...(await this.state.storage.list({ prefix: PIN_PREFIX })).keys()];
+    for (let i = 0; i < pins.length; i += 128) {
+      await this.state.storage.delete(pins.slice(i, i + 128));
+    }
     const t = now(this.env);
     meta.state = "finished";
     meta.refetch = null;

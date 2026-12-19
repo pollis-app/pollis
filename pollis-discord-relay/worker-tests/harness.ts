@@ -432,6 +432,11 @@ export class MockDiscord {
     m = /^\/channels\/([0-9]+)\/messages\/pins\/([0-9]+)$/.exec(path);
     if (m && req.method === "PUT") {
       this.pins.push({ channel: m[1], message: m[2] });
+      // As Discord: the message now reads as pinned.
+      const pinned = (this.messages.get(m[1]) ?? []).find((x) => x.id === m?.[2]);
+      if (pinned) {
+        pinned.pinned = true;
+      }
       return this.respond(204, null, route);
     }
     m = /^\/channels\/([0-9]+)\/permissions\/([0-9]+)$/.exec(path);

@@ -11,6 +11,8 @@
 // - Connected accounts lists the moved groups, with Connect Discord for each.
 // - The server's custom emoji came across as the group's: a moved message draws them as images,
 //   and one the move could not bring reads as its plain shortcode.
+// - Pins: a message pinned on Discord is pinned in Pollis (an admin's device applied it), listed
+//   under its Discord author, and its row's menu offers Unpin.
 
 import { test, expect, type Page } from "./lib/zero-loss";
 
@@ -119,6 +121,20 @@ function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvit
         { source: "discord", external_id: "2004", display_name: "mia_on_discord", message_count: 1, claimed_by: opts.mine ? ME.id : null, assigned_by_admin: false, deleted: false },
       ],
     },
+    // A message pinned on Discord, as pollis-core lists it once an admin's device applied it.
+    pins: [
+      {
+        id: "pin_ann",
+        conversation_id: GENERAL,
+        message_id: "m_ann",
+        pinned_by: ME.id,
+        pinned_at: "2026-12-11T09:00:00Z",
+        content: "first post on the old server",
+        sender_id: "discord-import",
+        sent_at: new Date(Date.parse("2026-12-10T10:00:00Z")).toISOString(),
+        origin: origin("2001", "Ann", 0),
+      },
+    ],
     discordInvites: opts.withRustInvite
       ? {
           [TOKEN]: {
@@ -336,6 +352,27 @@ test("without Discord access, Ask an admin sends a join request", async ({ page 
   await page.getByTestId("discord-invite-ask-admin").click();
   await expect(page.getByTestId("discord-invite-asked")).toHaveText("Request sent. An admin will let you in.");
 });
+
+for (const skin of SKINS) {
+  test(`a message pinned on Discord is pinned here, under its Discord author — ${skin}`, async ({ page }) => {
+    await boot(page, skin);
+    await page.getByTestId("menu-item-groups").click();
+    await page.getByTestId(`group-option-${WORK}`).click();
+    await page.getByTestId(`channel-option-${GENERAL}`).click();
+    await expect(page.getByTestId("message-list")).toBeVisible();
+    await page.getByTestId("channel-pins-trigger").click();
+    const row = page.getByTestId("pinned-panel-row");
+    await expect(row).toHaveCount(1);
+    await expect(page.getByTestId("pinned-panel-author")).toHaveText("Ann");
+    await expect(page.getByTestId("pinned-panel-text")).toHaveText("first post on the old server");
+    await page.screenshot({ path: `${SHOTS}/${skin}-pinned.png` });
+    // The row itself reads as pinned: its menu offers Unpin.
+    const ann = page.getByTestId("message-m_ann");
+    await ann.hover();
+    await ann.getByTestId("message-actions-more").click();
+    await expect(page.getByTestId("pin-button")).toContainText(/unpin/i);
+  });
+}
 
 for (const skin of SKINS) {
   test(`Connected accounts lists the moved groups — ${skin}`, async ({ page }) => {

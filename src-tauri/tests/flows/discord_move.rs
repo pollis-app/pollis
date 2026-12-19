@@ -447,6 +447,89 @@ async fn undo_removes_every_imported_message_from_every_device_and_frees_the_ser
     link(&alice, &relay, &group, &ids).await;
 }
 
+/// The texts of `conversation`'s pins on `client`'s device.
+async fn pinned_texts(client: &TestClient, conversation: &str) -> Vec<String> {
+    let pins = pollis_core::commands::pinned_messages::list_pinned_messages(conversation.into(), client.user_id().into(), &client.state)
+        .await
+        .expect("pins");
+    for p in &pins {
+        assert_eq!(p.sender_id, IMPORT_SENDER);
+        assert_eq!(p.origin.as_ref().map(|o| o.source.as_str()), Some("discord"), "the pin shows its Discord author");
+    }
+    let mut texts: Vec<String> = pins.into_iter().map(|p| p.content).collect();
+    texts.sort();
+    texts
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn discord_pins_become_pollis_pins_backfilled_and_live_and_an_unpin_in_pollis_stands() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("pins-alice@test.local").await;
+    let group = alice.create_group("Pinned").await;
+    let general = alice.general_channel_id(&group).await;
+    let mut bob = TestClient::new().await;
+    let bob_profile = bob.sign_up("pins-bob@test.local").await;
+    alice.invite(&group, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.unwrap();
+    bob.accept_invite(invite["id"].as_str().unwrap()).await;
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+
+    // Pinned on Discord before the move.
+    let pinned = relay.call("/__test/message", json!({ "channel": ids.news, "content": "read the rules", "author": ids.member, "pinned": true }));
+    let pinned_id = pinned["message"]["id"].as_str().unwrap().to_string();
+    let plain = relay.call("/__test/message", json!({ "channel": ids.news, "content": "just chatting", "author": ids.member }));
+    let plain_id = plain["message"]["id"].as_str().unwrap().to_string();
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+
+    // A plain member reads the history but is not asked to pin: an admin's device does.
+    assert_eq!(imported(&bob.fetch_channel_messages(&general).await).len(), 5);
+    assert!(pinned_texts(&bob, &general).await.is_empty());
+    assert_eq!(imported(&alice.fetch_channel_messages(&general).await).len(), 5);
+    assert_eq!(pinned_texts(&alice, &general).await, vec!["read the rules"]);
+    // Every member sees it: the pin is the group's, not the device's.
+    assert_eq!(pinned_texts(&bob, &general).await, vec!["read the rules"]);
+
+    // Live: unpinned on Discord, then another message pinned there.
+    relay.call("/__test/pin", json!({ "channel": ids.news, "id": pinned_id, "pinned": false }));
+    alice.fetch_channel_messages(&general).await;
+    assert!(pinned_texts(&alice, &general).await.is_empty());
+    relay.call("/__test/pin", json!({ "channel": ids.news, "id": plain_id, "pinned": true }));
+    alice.fetch_channel_messages(&general).await;
+    assert_eq!(pinned_texts(&bob, &general).await, vec!["just chatting"]);
+
+    // A member unpins it in Pollis: no device pins it again, an admin's included.
+    let plain_pollis = imported(&bob.fetch_channel_messages(&general).await)
+        .into_iter()
+        .find(|m| m["content"] == "just chatting")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    pollis_core::commands::pinned_messages::unpin_message(general.clone(), plain_pollis, bob.user_id().into(), &bob.state)
+        .await
+        .unwrap();
+    alice.fetch_channel_messages(&general).await;
+    let alice2 = crate::harness::enroll_second_device(&alice, "pins-alice@test.local").await;
+    alice2.fetch_channel_messages(&general).await;
+    assert!(pinned_texts(&alice, &general).await.is_empty());
+
+    // Undo takes the imported messages' pins with them.
+    relay.call("/__test/pin", json!({ "channel": ids.news, "id": pinned_id, "pinned": true }));
+    alice.fetch_channel_messages(&general).await;
+    assert_eq!(pinned_texts(&alice, &general).await, vec!["read the rules"]);
+    discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert!(pinned_texts(&alice, &general).await.is_empty());
+}
+
 async fn group_name(client: &TestClient, group: &str) -> String {
     pollis_core::commands::groups::list_user_groups_with_channels(client.user_id().into(), &client.state)
         .await

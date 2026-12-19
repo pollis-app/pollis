@@ -659,6 +659,15 @@ pub async fn apply_undo(conn: &Connection, authed: Option<&str>, body: &MoveUndo
     .await?;
     tx.execute("DELETE FROM attachment_lease WHERE user_id = 'ingest:' || ?1", gid()).await?;
     crate::messages::mark_released_objects(&tx, &released).await?;
+    // The Pollis pins of imported messages go with them, and the Discord pins not applied yet.
+    tx.execute(
+        "DELETE FROM pinned_message WHERE message_id IN \
+             (SELECT id FROM ingest_record WHERE group_id = ?1 AND kind = 'message') \
+           AND conversation_id IN (SELECT id FROM channels WHERE group_id = ?1)",
+        gid(),
+    )
+    .await?;
+    tx.execute("DELETE FROM ingest_pin WHERE group_id = ?1", gid()).await?;
     tx.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     // The run's secret channels stay, their members too; no later claim adds anyone (#2555).
     tx.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
@@ -783,7 +792,9 @@ pub async fn read_records_for(
     reader: &str,
     capable: bool,
 ) -> anyhow::Result<IngestFetchResponse> {
-    let head = ingest_head_counting(conn, group_id, Some(reader), capable).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    let head = ingest_head_counting(conn, group_id, Some(reader), capable)
+        .await?
+        .unwrap_or(IngestHead { seq: 0, reset: 0, pins: false });
     let device_clause = if capable { "" } else { " AND channel_key = 0" };
     let sql = format!(
         "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
@@ -852,13 +863,117 @@ async fn ingest_head_counting(
         Some(r) => conn.query(&sql, libsql::params![group_id.to_string(), r.to_string()]).await?,
         None => conn.query(&sql, libsql::params![group_id.to_string()]).await?,
     };
-    Ok(match rows.next().await? {
-        Some(row) => {
-            let (seq, reset): (i64, i64) = (row.get(0)?, row.get(1)?);
-            (seq > 0 || reset > 0).then_some(IngestHead { seq, reset })
-        }
-        None => None,
-    })
+    let (seq, reset): (i64, i64) = match rows.next().await? {
+        Some(row) => (row.get(0)?, row.get(1)?),
+        None => return Ok(None),
+    };
+    if seq == 0 && reset == 0 {
+        return Ok(None);
+    }
+    let pins = match reader {
+        Some(r) => pins_owed(conn, group_id, r, capable).await?,
+        None => false,
+    };
+    Ok(Some(IngestHead { seq, reset, pins }))
+}
+
+/// The Discord pins (#1180) `reader` should apply, as SQL over `ingest_pin` (unaliased), the
+/// reader bound as `{reader}`: of the group's public channels for an admin (`admin`), of the
+/// secret channels the reader is in for anyone. Admins apply the public ones so that not every
+/// member's device tries each pin; a secret channel's admins may not be in it, so its own
+/// members apply its pins. Fails closed: a pin whose channel is gone is nobody's.
+fn owed_pin_sql(reader: &str, admin: bool) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM channels pc \
+                 WHERE pc.id = ingest_pin.conversation_id AND pc.group_id = ingest_pin.group_id \
+                   AND ({} OR {}))",
+        if admin { "pc.visibility = 'public'" } else { "0" },
+        crate::writes::secret_member_predicate("pc.id", reader)
+    )
+}
+
+/// Does the group hold a Discord pin no device applied yet that `reader` should apply?
+async fn pins_owed(conn: &Connection, group_id: &str, reader: &str, capable: bool) -> anyhow::Result<bool> {
+    let admin = crate::groups::is_admin(conn, group_id, reader).await?;
+    let device_clause = if capable { "" } else { " AND channel_key = 0" };
+    let sql = format!(
+        "SELECT 1 FROM ingest_pin WHERE group_id = ?1 AND applied_at_ms IS NULL AND {}{device_clause} LIMIT 1",
+        owed_pin_sql("?2", admin)
+    );
+    let mut rows = conn.query(&sql, libsql::params![group_id.to_string(), reader.to_string()]).await?;
+    Ok(rows.next().await?.is_some())
+}
+
+/// `POST /v1/read/ingest-pins` (#1180): the Discord pins `reader` should apply ([`owed_pin_sql`]),
+/// oldest first.
+pub async fn fetch_pins(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<IngestPinsBody>(&req.body) else {
+        return Ok(bad_request("invalid body"));
+    };
+    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
+        Ok(u) => u,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    let capable = if state.require_auth {
+        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
+        crate::secret_channels::device_capable(&conn, &who, device).await?
+    } else {
+        true
+    };
+    Ok(ok_response::<IngestPinsBody>(read_pins_for(&conn, &parsed.group_id, &who, capable).await?))
+}
+
+/// The pins [`fetch_pins`] answers with.
+pub async fn read_pins_for(conn: &Connection, group_id: &str, reader: &str, capable: bool) -> anyhow::Result<IngestPinsResponse> {
+    let admin = crate::groups::is_admin(conn, group_id, reader).await?;
+    let device_clause = if capable { "" } else { " AND channel_key = 0" };
+    let sql = format!(
+        "SELECT id, conversation_id, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, channel_key \
+         FROM ingest_pin WHERE group_id = ?1 AND applied_at_ms IS NULL AND {}{device_clause} \
+         ORDER BY sent_at_ms, id LIMIT ?3",
+        owed_pin_sql("?2", admin)
+    );
+    let mut rows = conn
+        .query(&sql, libsql::params![group_id.to_string(), reader.to_string(), i64::from(MAX_PINS_FETCH)])
+        .await?;
+    let mut pins = Vec::new();
+    while let Some(row) = rows.next().await? {
+        pins.push(IngestRecordWire {
+            id: row.get(0)?,
+            conversation_id: row.get(1)?,
+            seq: 0,
+            kind: IngestKind::Pin,
+            target_id: Some(row.get(2)?),
+            key_id: row.get(3)?,
+            ciphertext: b64(&row.get::<Vec<u8>>(4)?),
+            quiet: row.get::<i64>(5)? != 0,
+            sent_at_ms: row.get(6)?,
+            sig: Some(row.get(7)?),
+            sig_kid: Some(row.get(8)?),
+            channel_key: row.get::<i64>(9)? != 0,
+        });
+    }
+    let reset = ingest_head(conn, group_id).await?.map(|h| h.reset).unwrap_or(0);
+    Ok(IngestPinsResponse { reset, pins })
+}
+
+/// Apply Discord pin `pin_id` (#1180) for `conversation_id`'s `message_id`: mark it applied,
+/// when it is still that message's unapplied pin. `true`: the caller's pin or unpin goes ahead,
+/// in the same transaction. `false`: another device applied it first, or a newer one replaced
+/// it, so nothing changes.
+pub async fn take_pin(tx: &libsql::Transaction, pin_id: &str, conversation_id: &str, message_id: &str) -> anyhow::Result<bool> {
+    let changed = tx
+        .execute(
+            "UPDATE ingest_pin SET applied_at_ms = ?4 \
+             WHERE id = ?1 AND conversation_id = ?2 AND target_id = ?3 AND applied_at_ms IS NULL",
+            libsql::params![pin_id.to_string(), conversation_id.to_string(), message_id.to_string(), now_ms()],
+        )
+        .await?;
+    Ok(changed > 0)
 }
 
 /// `POST /v1/ingest/channel-key` (#2555).
@@ -1391,6 +1506,9 @@ pub async fn apply_records(
         if r.sig.is_empty() || r.sig.len() > 128 || r.sig_kid.is_empty() || r.sig_kid.len() > 32 {
             return Ok(RecordsOutcome::Invalid("a record carries the relay's signature"));
         }
+        if r.kind == IngestKind::Pin && !r.attachments.is_empty() {
+            return Ok(RecordsOutcome::Invalid("a pin carries no file"));
+        }
         if r.attachments.len() > 10 || r.attachments.iter().any(|h| !pollis_api::messages::is_shared_object_id(h)) {
             return Ok(RecordsOutcome::Invalid("attachments must be at most 10 shared object ids"));
         }
@@ -1426,7 +1544,10 @@ pub async fn apply_records(
         };
         let exists = {
             let mut rows = tx
-                .query("SELECT 1 FROM ingest_record WHERE id = ?1", libsql::params![r.id.clone()])
+                .query(
+                    "SELECT 1 FROM ingest_record WHERE id = ?1 UNION ALL SELECT 1 FROM ingest_pin WHERE id = ?1",
+                    libsql::params![r.id.clone()],
+                )
                 .await?;
             rows.next().await?.is_some()
         };
@@ -1491,6 +1612,67 @@ pub async fn apply_records(
             IngestKind::Delete => {
                 released.extend(drop_records(&tx, &body.group_id, "id = ?2 AND kind = 'message'", target.clone()).await?);
                 released.extend(drop_records(&tx, &body.group_id, "target_id = ?2 AND kind = 'edit'", target.clone()).await?);
+                // A message deleted on Discord is no longer pinned there: its pin goes too.
+                tx.execute(
+                    "DELETE FROM ingest_pin WHERE group_id = ?1 AND target_id = ?2",
+                    libsql::params![body.group_id.clone(), target.clone()],
+                )
+                .await?;
+                tx.execute(
+                    "DELETE FROM pinned_message WHERE conversation_id = ?1 AND message_id = ?2",
+                    libsql::params![r.conversation_id.clone(), target.clone()],
+                )
+                .await?;
+            }
+            IngestKind::Pin => {
+                // Kept apart from the record stream, the newest per message (by its signed
+                // time): an older one is set aside, a newer one replaces it unapplied.
+                if tombstoned(target.clone().unwrap_or_default()).await? {
+                    continue;
+                }
+                let newer = {
+                    let mut rows = tx
+                        .query(
+                            "SELECT 1 FROM ingest_pin WHERE group_id = ?1 AND target_id = ?2 AND sent_at_ms > ?3",
+                            libsql::params![body.group_id.clone(), target.clone(), r.sent_at_ms],
+                        )
+                        .await?;
+                    rows.next().await?.is_some()
+                };
+                if newer {
+                    superseded.push(r.id.clone());
+                    continue;
+                }
+                tx.execute(
+                    "DELETE FROM ingest_pin WHERE group_id = ?1 AND target_id = ?2",
+                    libsql::params![body.group_id.clone(), target.clone()],
+                )
+                .await?;
+                tx.execute(
+                    "INSERT INTO ingest_pin \
+                         (id, group_id, conversation_id, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
+                          channel_key) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    libsql::params![
+                        r.id.clone(),
+                        body.group_id.clone(),
+                        r.conversation_id.clone(),
+                        target,
+                        r.key_id,
+                        ct,
+                        i64::from(r.quiet),
+                        r.sent_at_ms,
+                        r.sig.clone(),
+                        r.sig_kid.clone(),
+                        i64::from(channel_key),
+                    ],
+                )
+                .await?;
+                stored += 1;
+                if !conversations.contains(&r.conversation_id) {
+                    conversations.push(r.conversation_id.clone());
+                }
+                continue;
             }
         }
         seq += 1;

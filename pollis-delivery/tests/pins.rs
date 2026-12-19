@@ -83,6 +83,7 @@ fn pin(conv: &str, message_id: &str, actor: &str, ct: &[u8]) -> PinMessageBody {
         pinned_by: Some(actor.to_string()),
         encrypted_content: b64(ct),
         nonce: b64(&[9u8; 12]),
+        ingest_pin_id: None,
     }
 }
 
@@ -308,6 +309,7 @@ async fn membership_gates_writes_and_any_member_may_unpin() {
             conversation_id: "conv1".into(),
             message_id: "m1".into(),
             actor_id: Some("mallory".into()),
+            ingest_pin_id: None,
         },
     )
     .await
@@ -321,6 +323,7 @@ async fn membership_gates_writes_and_any_member_may_unpin() {
             conversation_id: "conv1".into(),
             message_id: "m1".into(),
             actor_id: Some("bob".into()),
+            ingest_pin_id: None,
         },
     )
     .await

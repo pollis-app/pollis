@@ -995,3 +995,137 @@ async fn a_twin_slug_is_found_through_unicode_case_folding() {
         assert_eq!(group_name(&w, G1).await, want, "{other}");
     }
 }
+
+fn pin_record(id: &str, target: &str, at: i64) -> serde_json::Value {
+    let mut r = record(id, "pin", Some(target), 1);
+    r["sent_at_ms"] = at.into();
+    r
+}
+
+async fn post_records(w: &World, recs: Vec<serde_json::Value>) -> serde_json::Value {
+    let (s, b) = post(w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": recs})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    b
+}
+
+/// Whether the catch-up head says `user` owes pins, and the pins they are served.
+async fn owed_pins(w: &World, user: &str) -> (bool, Vec<String>) {
+    let conn = w.db.conn().await.unwrap();
+    let head = pollis_delivery::ingest::ingest_head_for(&conn, G1, Some(user)).await.unwrap();
+    let (s, b) = post(w, "/v1/read/ingest-pins", None, serde_json::json!({"group_id": G1, "user_id": user})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let got: IngestPinsResponse = serde_json::from_value(b).unwrap();
+    assert!(got.pins.iter().all(|p| p.kind == IngestKind::Pin && p.seq == 0 && p.sig.is_some()));
+    (head.is_some_and(|h| h.pins), got.pins.into_iter().map(|p| p.id).collect())
+}
+
+fn pin_body(message: &str, actor: &str, ingest_pin_id: Option<&str>) -> serde_json::Value {
+    serde_json::json!({
+        "id": format!("pin-{message}-{}", ingest_pin_id.unwrap_or("own")), "conversation_id": "ch-1", "message_id": message,
+        "pinned_by": actor, "encrypted_content": b64(b"sealed snapshot"), "nonce": b64(&[3u8; 12]),
+        "ingest_pin_id": ingest_pin_id,
+    })
+}
+
+async fn pinned(w: &World) -> Vec<String> {
+    let (s, b) = post(w, "/v1/read/pins", None, serde_json::json!({"conversation_id": "ch-1", "user_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let mut ids: Vec<String> = b["pins"].as_array().unwrap().iter().map(|p| p["message_id"].as_str().unwrap().to_string()).collect();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn discord_pins_are_kept_apart_and_applied_once_by_an_admins_device() {
+    let w = world().await;
+    copying(&w).await;
+    post_records(&w, vec![record("m1", "message", None, 1), pin_record("p1", "m1", 10), record("m2", "message", None, 1)]).await;
+    // Never in the record stream an older app reads, nor counted in its head.
+    let got = records(&w, MEMBER).await;
+    assert_eq!(got.records.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["m1", "m2"]);
+    assert_eq!(got.head, 2);
+    // An admin applies the public channels' pins; a plain member is not asked to.
+    assert_eq!(owed_pins(&w, ADMIN).await, (true, vec!["p1".to_string()]));
+    assert_eq!(owed_pins(&w, MEMBER).await, (false, vec![]));
+
+    // The first device pins it; a second try (another device, a retry) changes nothing.
+    let (s, b) = post(&w, "/v1/pins/pin", None, pin_body("m1", ADMIN, Some("p1"))).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(pinned(&w).await, vec!["m1"]);
+    assert_eq!(owed_pins(&w, ADMIN).await, (false, vec![]));
+    // A member unpins it in Pollis: a later device applying the old pin does not pin it again.
+    post(&w, "/v1/pins/unpin", None, serde_json::json!({"conversation_id": "ch-1", "message_id": "m1", "actor_id": MEMBER})).await;
+    let (s, _) = post(&w, "/v1/pins/pin", None, pin_body("m1", ADMIN, Some("p1"))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(pinned(&w).await.is_empty());
+    // Nor does a pin record naming another message.
+    post_records(&w, vec![pin_record("p2", "m2", 20)]).await;
+    post(&w, "/v1/pins/pin", None, pin_body("m1", ADMIN, Some("p2"))).await;
+    assert!(pinned(&w).await.is_empty());
+
+    // The newest pin of a message stands: an older one is set aside, a newer one replaces it.
+    let b = post_records(&w, vec![pin_record("p2-old", "m2", 15)]).await;
+    assert_eq!(b["superseded"], serde_json::json!(["p2-old"]));
+    post_records(&w, vec![pin_record("p2-unpin", "m2", 30)]).await;
+    assert_eq!(owed_pins(&w, ADMIN).await.1, vec!["p2-unpin".to_string()]);
+    post(&w, "/v1/pins/pin", None, pin_body("m2", ADMIN, Some("p2"))).await;
+    assert!(pinned(&w).await.is_empty(), "a replaced pin applies nothing");
+    // A message deleted on Discord loses its pin, applied or not.
+    post_records(&w, vec![pin_record("p3", "m2", 40)]).await;
+    post(&w, "/v1/pins/pin", None, pin_body("m2", ADMIN, Some("p3"))).await;
+    assert_eq!(pinned(&w).await, vec!["m2"]);
+    post_records(&w, vec![record("d2", "delete", Some("m2"), 1)]).await;
+    assert!(pinned(&w).await.is_empty());
+    assert_eq!(owed_pins(&w, ADMIN).await, (false, vec![]));
+    let b = post_records(&w, vec![pin_record("p4", "m2", 50)]).await;
+    assert_eq!(b["stored"], 0, "a deleted message takes no pin");
+    // A pin carries no file.
+    let mut with_file = pin_record("p5", "m1", 60);
+    with_file["attachments"] = serde_json::json!(["v2-0000000000000000000000000000000000000000000000000000000000000000"]);
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [with_file]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // A non-member reads no pins.
+    let (s, _) = post(&w, "/v1/read/ingest-pins", None, serde_json::json!({"group_id": G1, "user_id": JOINER})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_secret_channels_pins_are_applied_by_its_members_and_undo_takes_the_imported_pins() {
+    let w = world().await;
+    copying(&w).await;
+    // A pin of a plain Pollis message stays through Undo; an imported message's goes.
+    post_records(&w, vec![record("m1", "message", None, 1), pin_record("p1", "m1", 10)]).await;
+    post(&w, "/v1/pins/pin", None, pin_body("m1", ADMIN, Some("p1"))).await;
+    post(&w, "/v1/pins/pin", None, pin_body("own-1", MEMBER, None)).await;
+    assert_eq!(pinned(&w).await, vec!["m1", "own-1"]);
+    // A secret channel's pins: for its members, not for an admin outside it.
+    secret_channel(&w, "sec-1", G1, true).await;
+    let conn = w.db.conn().await.unwrap();
+    conn.execute("DELETE FROM secret_channel_member WHERE channel_id = 'sec-1'", ()).await.unwrap();
+    conn.execute(
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('sec-1', 'member-1', 'member-1')",
+        (),
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE discord_move_secret_channel SET ingest_key_id = 3, ingest_key_sha256 = ?1 WHERE channel_id = 'sec-1'",
+        libsql::params![ksha(4)],
+    )
+    .await
+    .unwrap();
+    let mut secret = pin_record("ps", "ms", 20);
+    secret["conversation_id"] = "sec-1".into();
+    secret["key_id"] = 3.into();
+    secret["key_sha256"] = ksha(4).into();
+    post_records(&w, vec![secret]).await;
+    assert_eq!(owed_pins(&w, MEMBER).await, (true, vec!["ps".to_string()]));
+    assert_eq!(owed_pins(&w, ADMIN).await, (false, vec![]));
+
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(pinned(&w).await, vec!["own-1"]);
+    let mut rows = conn.query("SELECT COUNT(*) FROM ingest_pin", ()).await.unwrap();
+    let left: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+    assert_eq!(left, 0);
+}

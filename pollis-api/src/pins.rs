@@ -58,6 +58,11 @@ pub struct PinMessageBody {
     pub encrypted_content: String,
     /// base64 — the 12-byte AES-256-GCM nonce, unique per pin.
     pub nonce: String,
+    /// A Discord pin being applied (#1180, [`crate::ingest::IngestPinsBody`]): pinned only when
+    /// that pin record is still unapplied, and marked applied with it, so a later device (or a
+    /// retry) never pins again what a member unpinned since. An older DS ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ingest_pin_id: Option<String>,
 }
 
 /// Remove a pin. Any current member may unpin (Slack's model — a pin is
@@ -68,6 +73,9 @@ pub struct UnpinMessageBody {
     pub message_id: String,
     /// When signed it must equal the authenticated user.
     pub actor_id: Option<String>,
+    /// A Discord unpin being applied (#1180), as [`PinMessageBody::ingest_pin_id`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ingest_pin_id: Option<String>,
 }
 
 /// Fetch a conversation's wrapped `Kpin`; membership-gated, since even the blob leaks pin activity.
