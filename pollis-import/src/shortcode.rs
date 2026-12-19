@@ -97,9 +97,38 @@ impl Allocator {
     }
 }
 
+/// Which of `codes` (the group's shortcodes for one picture) a source emoji named `name`
+/// claims when the group already holds its picture: its own name, or its name with the
+/// collision suffix (`party_parrot_2`). A picture under some other name still counts for an
+/// ordinary emoji (an admin renamed it), never for an `alias`: the alias then gets its own
+/// shortcode. Shared by the export importer and the Discord move (#1180).
+pub fn claim_existing<'a>(name: &str, codes: &'a [String], alias: bool) -> Option<&'a String> {
+    let own = normalise(name);
+    let named = codes.iter().find(|c| {
+        c.as_str() == own
+            || c.strip_prefix(&own)
+                .and_then(|rest| rest.strip_prefix('_'))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    });
+    match (named, alias) {
+        (Some(c), _) => Some(c),
+        (None, false) => codes.first(),
+        (None, true) => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_picture_is_claimed_by_its_own_name_first() {
+        let codes = vec!["blob".to_string(), "dragon_2".to_string()];
+        assert_eq!(claim_existing("Dragon", &codes, false).map(String::as_str), Some("dragon_2"));
+        assert_eq!(claim_existing("wyrm", &codes, false).map(String::as_str), Some("blob"));
+        assert_eq!(claim_existing("wyrm", &codes, true), None);
+        assert_eq!(claim_existing("dragon", &[], false), None);
+    }
 
     #[test]
     fn normalises_case_and_characters() {

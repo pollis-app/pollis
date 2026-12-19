@@ -174,6 +174,10 @@ characters to `_`, collapse and trim `_`, cut to 32; under 2 characters is skipp
 reported; a taken name (earlier in the import, or already in the group) gets the first
 free `_2`, `_3`, ... within 32. Most-used emoji are fitted first, so the popular one keeps
 the plain name. `shortcode_is_valid` and `is_valid_display_name` live in `pollis-api`.
+`claim_existing` picks which of the group's shortcodes a source emoji takes when the group
+already holds its picture (its own name or that name with a suffix first). The Discord move
+(`commands::discord_move::emoji`, #1180) uses the same policy for a moving server's emoji:
+`docs/discord-move.md` → "Custom emoji".
 
 ## Slack
 

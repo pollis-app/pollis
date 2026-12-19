@@ -1175,3 +1175,103 @@ async fn a_private_discord_channel_moves_as_a_secret_channel_its_viewers_join_by
         );
     }
 }
+
+/// A flat picture of `rgb`, `frames` frames long (a GIF when more than one).
+fn emoji_picture(rgb: [u8; 3], frames: usize) -> Vec<u8> {
+    use image::ImageEncoder as _;
+    let mut out = Vec::new();
+    if frames == 1 {
+        let img = image::RgbaImage::from_pixel(40, 40, image::Rgba([rgb[0], rgb[1], rgb[2], 255]));
+        image::codecs::png::PngEncoder::new(&mut out).write_image(img.as_raw(), 40, 40, image::ExtendedColorType::Rgba8).unwrap();
+        return out;
+    }
+    {
+        let mut gif = image::codecs::gif::GifEncoder::new(&mut out);
+        gif.set_repeat(image::codecs::gif::Repeat::Infinite).unwrap();
+        for i in 0..frames {
+            let shade = (i * 60) as u8;
+            let img = image::RgbaImage::from_pixel(40, 40, image::Rgba([rgb[0], shade, rgb[2], 255]));
+            gif.encode_frame(image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(80, 1))).unwrap();
+        }
+    }
+    out
+}
+
+/// The server's custom emoji become the group's: a name the group has (another picture) is
+/// suffixed, a picture the group holds keeps its shortcode and is not stored again, an animated
+/// one stays animated, and one Discord will not serve is left out. The moved text draws each as
+/// the group's token, and any other custom emoji as its plain shortcode.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_servers_custom_emoji_become_the_groups_and_the_moved_text_draws_them() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    std::env::set_var(discord_move::emoji::CDN_URL_ENV, format!("http://127.0.0.1:{}/__cdn", relay.port));
+    let mut alice = TestClient::new().await;
+    alice.sign_up("emoji-alice@test.local").await;
+    let group = alice.create_group("Dragons").await;
+    let general = alice.general_channel_id(&group).await;
+
+    // The group already has a :dragon: (another picture) and :wave: (the server's :hello:).
+    let dir = tempfile::tempdir().unwrap();
+    let held = |name: &str, bytes: Vec<u8>| {
+        let path = dir.path().join(format!("{name}.png"));
+        std::fs::write(&path, bytes).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let dragon_path = held("dragon", emoji_picture([0, 160, 0], 1));
+    let wave_path = held("wave", emoji_picture([0, 0, 200], 1));
+    pollis_core::commands::emoji::upload_group_emoji(group.clone(), "dragon".into(), dragon_path, &alice.state).await.expect("dragon");
+    pollis_core::commands::emoji::upload_group_emoji(group.clone(), "wave".into(), wave_path, &alice.state).await.expect("wave");
+    let before: Vec<String> = crate::fake_r2::keys().into_iter().filter(|k| k.starts_with("emoji/")).collect();
+
+    relay.call(
+        "/__test/emojis",
+        json!({ "emojis": [
+            { "id": "501", "name": "Dragon", "animated": false },
+            { "id": "502", "name": "hello", "animated": false },
+            { "id": "503", "name": "party", "animated": true },
+            { "id": "504", "name": "broken", "animated": false },
+        ] }),
+    );
+    let b64 = |b: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(b);
+    relay.call("/__test/cdn", json!({ "path": "/emojis/501.png", "bytes_b64": b64(emoji_picture([200, 0, 0], 1)) }));
+    relay.call("/__test/cdn", json!({ "path": "/emojis/502.png", "bytes_b64": b64(emoji_picture([0, 0, 200], 1)) }));
+    relay.call("/__test/cdn", json!({ "path": "/emojis/503.gif", "bytes_b64": b64(emoji_picture([250, 0, 120], 4)) }));
+    relay.call(
+        "/__test/message",
+        json!({ "channel": ids.general, "content": "hi <:Dragon:501> <:hello:502> <a:party:503> <:broken:504> <:nitro:999>" }),
+    );
+
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.expect("configure");
+    drain(&relay, &group);
+    std::env::remove_var(discord_move::emoji::CDN_URL_ENV);
+
+    let emoji = pollis_core::commands::emoji::list_group_emoji(group.clone(), alice.user_id().into(), &alice.state).await.unwrap();
+    let by_code: HashMap<&str, &pollis_core::commands::emoji::CustomEmoji> = emoji.iter().map(|e| (e.shortcode.as_str(), e)).collect();
+    let mut codes: Vec<&str> = by_code.keys().copied().collect();
+    codes.sort();
+    assert_eq!(codes, vec!["dragon", "dragon_2", "party", "wave"], "a clash is suffixed, a held picture is not added again");
+    assert!(by_code["party"].animated && by_code["party"].content_type == "image/gif");
+    assert!(!by_code["dragon_2"].animated);
+    let after: Vec<String> = crate::fake_r2::keys().into_iter().filter(|k| k.starts_with("emoji/")).collect();
+    assert_eq!(after.len(), before.len() + 2, "only the two new pictures are stored: {after:?}");
+
+    let rows = alice.fetch_channel_messages(&general).await;
+    let moved = imported(&rows).into_iter().find(|m| m["content"].as_str().is_some_and(|c| c.starts_with("hi "))).expect("moved");
+    assert_eq!(
+        moved["content"],
+        format!(
+            "hi <:dragon_2:{}> <:wave:{}> <:party:{}> :broken: :nitro:",
+            by_code["dragon_2"].content_hash, by_code["wave"].content_hash, by_code["party"].content_hash
+        )
+    );
+    // Stored as an upload stores it: the re-encoded picture under its hash, as every member fetches it.
+    let (_, content_type) =
+        pollis_core::commands::emoji::download_verified_emoji(&by_code["party"].content_hash, &alice.state).await.expect("stored");
+    assert_eq!(content_type, "image/gif");
+}

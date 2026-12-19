@@ -109,8 +109,9 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 `mapping: [{ discord_id: string, action: "merge" | "create" | "skip", pollis_channel_id?: string }]`
 
 Creates the `create` channels (in a category named after the Discord category, when it has one),
-creates the group's Discord invite link, sends the channel map to the relay and starts the copy.
-Returns the status (state `copying`). A channel left out of `mapping` is skipped.
+creates the group's Discord invite link, brings the server's custom emoji into the group (see
+"Custom emoji"), sends the channel and emoji maps to the relay and starts the copy. Returns the
+status (state `copying`). A channel left out of `mapping` is skipped.
 
 ### `discord_move_status({ groupId })` (any member)
 
@@ -428,6 +429,40 @@ object id `v2-` ‖ SHA-256(ciphertext), 4 MiB chunked AES-256-GCM), and uploads
 DS's claim / presign / register path as the group's ingest writer. A file stored already is never
 uploaded again. Each record holds a reference, so the object goes with its last reference.
 
+### Custom emoji
+
+The server's custom emoji, still and animated, become the group's custom emoji (#848), and the
+moved text shows them as it did on Discord.
+
+- At configure the admin's device reads the server's emoji from the preview (`GET
+  /guilds/{id}` → `emojis`, at most 600), downloads each picture from Discord's CDN
+  (`cdn.discordapp.com/emojis/<id>.png`, `.gif` when animated; public links, no token, at most
+  1 MiB) and re-encodes it exactly as an upload is (`commands::emoji::encode_emoji`: WebP or GIF,
+  at most 48 KiB). The content hash is of those bytes, so the object is the one every group with
+  that picture shares (stored once, deduplicated across all groups, no upload when it is there).
+  Group custom emoji are stored unencrypted by design (#848: members of other groups render
+  them); the relay never handles a picture.
+- Names follow the shared shortcode policy (`pollis_import::shortcode`, as the export importer):
+  lower-case, other characters to `_`. A picture the group already holds keeps the shortcode it
+  has there (its own name, or that name with a suffix, first) and nothing is added, so a
+  configure tried again makes no copies. A name the group, or an earlier emoji of the server,
+  already uses (Discord's `Pepe` and `pepe`) gets `_2`, `_3`, …; names already valid are fitted
+  first, then the oldest emoji. Two server emoji with one picture share one shortcode. A name
+  with no valid shortcode (one character) is left out.
+- The device sends the relay `emoji: [{ id, shortcode, hash }]` with `/v1/moves/configure`. The
+  relay keeps only the server's own emoji ids (from its own read of the guild), refuses a
+  malformed map (`400`), and stores it with the move. Before sealing a record whose body has
+  `content` (a message, an edit, a re-fetch's edit), it writes each `<:name:id>` / `<a:name:id>`
+  as the group's `<:shortcode:hash>` token and any other (an emoji the map lacks: another
+  server's, one added on Discord after configure, one that could not be brought) as plain
+  `:name:`. Every app since #848 draws the token; nothing on the device changes.
+- Best effort: an emoji Discord will not serve, that does not decode, or that the DS refuses
+  (the per-member quota, `EMOJI_MAX_PER_USER`) is left out of the map and reads as `:name:`. The
+  move never fails over an emoji. An app from before this change sends no map, and its move
+  reads every custom emoji as `:name:`.
+- Undo leaves the emoji in the group (they are the group's now; an admin removes them as any
+  other). Reactions are not moved, so emoji in reactions are not either.
+
 ### Relay ↔ DS
 
 - An admin asks the DS for a **move ticket** (HMAC-SHA256 under a key the DS and the relay share,
@@ -446,7 +481,8 @@ uploaded again. Each record holds a reference, so the object goes with its last 
 
 Per move (a `Move` Durable Object keyed by group id): the group ↔ server binding, the channel map,
 backfill cursors, the newest ingest public key, its id and signing key, job state and counters, the writer
-secret, and the invite URL. The `Guild` object holds the reverse binding. No message content, no
+secret, the invite URL, and the emoji map (Discord emoji id → the group's shortcode and the picture's
+content hash). The `Guild` object holds the reverse binding. No message content, no
 attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
 Finish or at once on Undo.
 
@@ -465,7 +501,7 @@ on the DS (admins only).
 |---|---|---|
 | `/v1/moves/begin` | `key: { key_id, public_key, signing_public }` | `{ authorize_url }` (registers a fresh writer with the DS) |
 | `/v1/moves/preview` | — | `{ guild, channels }`: Discord's `GET /guilds/{id}` and `/channels`, trimmed |
-| `/v1/moves/configure` | `channels: [{ discord_id, pollis_channel_id }]`, `invite_url`, `group_name` | `{ ok, channels }`; pins the invite, starts the copy |
+| `/v1/moves/configure` | `channels: [{ discord_id, pollis_channel_id }]`, `invite_url`, `group_name`, `emoji?: [{ id, shortcode, hash }]` (at most 600) | `{ ok, channels }`; pins the invite, starts the copy; 400 on a malformed `emoji` |
 | `/v1/moves/begin` (#2545) | `return: "page"`, `name_from_server` | as above; the callback answers with the result page; the writer carries `name_from_server` to the DS |
 | `/v1/moves/remind` | `moved?`, `total?` | `{ posted }` (0 or 1: one channel), or 429 `remind_too_soon` |
 | `/v1/moves/refetch` | — | `{ started, running, file_outcomes }` (counts: `brought`, `too_large`, `no_link`, `download_3xx`/`4xx`/`5xx`/`network`, `upload_failed`) |
@@ -533,7 +569,9 @@ for it.
 Order: the DS first (migrations `000068_discord_move`, `000069_ingest_record_sig` and
 `000071_discord_move_link`, `000072_discord_move_name_owed_provisional`, the move key), then the relay (its begin
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
-harmless; an older DS with this relay fails every move. Secrets: `docs/deployments.md` → "Secrets:
+harmless; an older DS with this relay fails every move. The relay goes out before (or with) the
+apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
+but its text keeps Discord's raw `<:name:id>`. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".
 
 The dev relay calls the dev DS with its access key (`x-pollis-dev-key`, from the Secrets Store

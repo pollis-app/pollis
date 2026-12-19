@@ -12,6 +12,7 @@
 
 pub mod authors;
 pub(crate) mod channel_key;
+pub mod emoji;
 #[cfg(feature = "test-harness")]
 pub mod dev_seed;
 pub mod ingest;
@@ -710,6 +711,9 @@ pub(crate) async fn configure_inner(
     )
     .await?;
 
+    // The server's custom emoji become the group's; the relay writes them into the moved text.
+    let moved_emoji = emoji::bring(state, &group_id, &user_id, emoji::server_emoji(&export)).await;
+
     let ticket_now = ticket(state, &group_id, &user_id).await?;
     relay_post(
         state,
@@ -720,6 +724,7 @@ pub(crate) async fn configure_inner(
             "channels": mapped,
             "invite_url": link.url,
             "group_name": g.name,
+            "emoji": moved_emoji.iter().map(emoji::Mapped::to_json).collect::<Vec<_>>(),
         }),
     )
     .await?;

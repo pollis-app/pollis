@@ -428,7 +428,7 @@ fn gif_encode(frames: &[(image::RgbaImage, u32)]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn sha256_hex(data: &[u8]) -> String {
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     hex::encode(Sha256::digest(data))
 }
@@ -505,6 +505,17 @@ pub async fn upload_group_emoji(
         .map_err(|e| Error::Other(anyhow::anyhow!("read {path}: {e}")))?;
 
     let encoded = encode_emoji(&raw)?;
+    store_encoded_emoji(group_id, shortcode, &encoded, state).await
+}
+
+/// Store an already re-encoded emoji (when the DS has not got its object) and register it to
+/// the group under `shortcode`. Shared by the upload above and the Discord move (#1180).
+pub(crate) async fn store_encoded_emoji(
+    group_id: String,
+    shortcode: String,
+    encoded: &EncodedEmoji,
+    state: &Arc<AppState>,
+) -> Result<CustomEmoji> {
     // Assert the postcondition rather than trust it: the bucket is public.
     if encoded.bytes.len() > EMOJI_MAX_BYTES {
         return Err(Error::Other(anyhow::anyhow!(

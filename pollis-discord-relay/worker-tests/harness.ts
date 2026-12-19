@@ -162,6 +162,8 @@ interface MockGuild {
   roles: { id: string; name: string; permissions: string }[];
   members: Map<string, string[]>;
   channels: Record<string, unknown>[];
+  /** The server's custom emoji (`GET /guilds/{id}` → `emojis`); absent: one, `:dragon:`. */
+  emojis?: { id: string; name: string; animated: boolean }[];
 }
 
 export interface Logged {
@@ -409,7 +411,7 @@ export class MockDiscord {
         icon: null,
         owner_id: g.owner_id,
         roles: g.roles,
-        emojis: [{ id: "5", name: "dragon", animated: false }],
+        emojis: g.emojis ?? [{ id: "5", name: "dragon", animated: false }],
         features: ["COMMUNITY"],
         description: "x",
         premium_tier: 2,
@@ -793,9 +795,10 @@ export async function configureMove(
   relay: Relay,
   channels: { discord_id: string; pollis_channel_id: string; key?: { key_id: number; public_key: string } }[],
   group = GROUP,
+  extra: Record<string, unknown> = {},
 ) {
   return relay.call("POST", "/v1/moves/configure", {
-    body: { group_id: group, ticket: await ticket(relay, group), channels, invite_url: "https://pollis.com/invite/sel.secret", group_name: "Dragons" },
+    body: { group_id: group, ticket: await ticket(relay, group), channels, invite_url: "https://pollis.com/invite/sel.secret", group_name: "Dragons", ...extra },
   });
 }
 

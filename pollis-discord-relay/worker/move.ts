@@ -5,8 +5,8 @@
 //
 // What it stores, and only while the move runs: the group ↔ server binding, the channel map,
 // one cursor per channel, the newest ingest public key and its id, job state and counters, the
-// writer secret, and the invite URL. No message content, no attachment, no member list, no
-// client address. Everything is deleted at once on Undo, and 7 days after Finish.
+// writer secret, the invite URL, and the server's emoji map (Discord id → the group's shortcode
+// and picture hash). No message content, no attachment, no member list, no client address. Everything is deleted at once on Undo, and 7 days after Finish.
 //
 // Flow: `begin` (an admin's ticket) → Discord's Add to server → `oauth` binds the server →
 // `preview` / `configure` (channel map, invite) → the alarm backfills, oldest first, as fast as
@@ -40,6 +40,7 @@ import { redirectUri } from "./urls.ts";
 import { resultPage } from "./page.ts";
 import { announceChannel, escapeMarkdown, everyonePermissions, visibleToEveryone } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
+import { EMOJI_KEY, type EmojiMap, parseEmojiMap, serverEmojiIds, withEmoji } from "./emoji.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
 export const REVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -710,6 +711,11 @@ export class Move {
       throw discordFailure(guild);
     }
     const everyone = everyonePermissions(guild.body, meta.guild_id);
+    // The server's custom emoji as the group now has them: the moved text names them so.
+    const emoji = parseEmojiMap(body.emoji, serverEmojiIds(guild.body));
+    if (!emoji) {
+      throw badRequest("emoji must list the server's emoji, each with a shortcode and a content hash.");
+    }
     const picked: MoveChannel[] = [];
     const seen = new Set<string>();
     for (const raw of body.channels as Record<string, unknown>[]) {
@@ -770,6 +776,7 @@ export class Move {
     for (const c of picked) {
       await this.state.storage.put(chanKey(c.discord_id), c);
     }
+    await this.state.storage.put(EMOJI_KEY, emoji);
     meta.invite_url = body.invite_url;
     meta.group_name = typeof body.group_name === "string" ? body.group_name.slice(0, 100) : null;
     meta.state = "copying";
@@ -927,6 +934,7 @@ export class Move {
     }
     const pk = fromBase64(key.public_key);
     const keySha = await sha256hex(pk);
+    const emoji = (await this.state.storage.get<EmojiMap>(EMOJI_KEY)) ?? {};
     // A secret channel's records go to its own key (#2555).
     const channelKeys = new Map<string, { key_id: number; pk: Uint8Array; sha: string }>();
     for (const c of await this.channels()) {
@@ -949,7 +957,8 @@ export class Move {
         };
         const channelKey = channelKeys.get(p.conversation_id);
         const keyId = channelKey ? channelKey.key_id : key.key_id;
-        const sealed = await sealRecord(channelKey ? channelKey.pk : pk, keyId, fields, new TextEncoder().encode(JSON.stringify(p.body)));
+        const plain = new TextEncoder().encode(JSON.stringify(withEmoji(p.body, emoji)));
+        const sealed = await sealRecord(channelKey ? channelKey.pk : pk, keyId, fields, plain);
         const signed = await signRecord(this.env, fields, keyId, meta.reset ?? 0, sealed);
         if (!signed) {
           return false;
@@ -1674,7 +1683,7 @@ export class Move {
     meta.refetch = null;
     meta.refetch_missed = false;
     meta.writer = null;
-    await this.state.storage.delete([KEY_KEY, SIGNERS_KEY]);
+    await this.state.storage.delete([KEY_KEY, SIGNERS_KEY, EMOJI_KEY]);
     meta.invite_url = null;
     meta.finished_at = t;
     await this.save(meta);

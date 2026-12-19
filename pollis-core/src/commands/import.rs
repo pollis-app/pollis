@@ -514,20 +514,8 @@ async fn match_emoji_by_picture(
             let Some(codes) = hash.and_then(|h| by_hash.get(&h)) else {
                 continue;
             };
-            let own = pollis_import::shortcode::normalise(&name);
-            let named = codes.iter().find(|c| {
-                c.as_str() == own
-                    || c.strip_prefix(&own)
-                        .and_then(|rest| rest.strip_prefix('_'))
-                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            });
-            let code = match (named, alias) {
-                (Some(c), _) => Some(c.clone()),
-                (None, false) => codes.first().cloned(),
-                (None, true) => None,
-            };
-            if let Some(code) = code {
-                out.insert(id, code);
+            if let Some(code) = pollis_import::shortcode::claim_existing(&name, codes, alias) {
+                out.insert(id, code.clone());
             }
         }
         out

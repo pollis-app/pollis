@@ -48,7 +48,10 @@ Workers Logs and Logpush are off in both configs.
 3. `preview` gives the app the server's structure; `configure` takes the channel map and the
    group's Discord invite, which the bot posts and pins in the one channel it posts in
    (`worker/guild-channels.ts`: the public `general`, else the first public text channel;
-   none verifiably public, no post).
+   none verifiably public, no post). With it comes the emoji map (`worker/emoji.ts`): the
+   admin's device has brought the server's custom emoji into the group, and every
+   `<:name:id>` / `<a:name:id>` in the moved text is sealed as the group's `<:shortcode:hash>`
+   token, or plain `:name:` when it is not in the map (`docs/discord-move.md` → "Custom emoji").
 4. The alarm backfills each channel oldest first, as fast as Discord's rate limits allow (the
    `DiscordApi` object), sealing each message and posting it through the DS. Each file is
    downloaded from Discord's CDN (`redirect: "manual"`: workerd refuses `"error"`, #2545;

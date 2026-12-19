@@ -27,6 +27,8 @@
  *   POST /__test/state { group }                      the move's stored meta and key (null once forgotten), and the servers the bot left
  *   POST /__test/fail_key { count }                   the next `count` rotation reports answer 503
  *   POST /__test/private { channel }                  the channel is for the Mods role only (#2555)
+ *   POST /__test/emojis { emojis }                    the server's custom emoji: [{ id, name, animated }]
+ *   GET  /__cdn/<path>                                Discord's CDN as the app reads it: what `/__test/cdn` set at <path>
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
@@ -98,6 +100,13 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const text = await body(req);
     const input = (text ? JSON.parse(text) : {}) as Record<string, any>;
+    if (url.pathname.startsWith("/__cdn/")) {
+      // Discord's CDN as the app reads it (emoji pictures at configure): what `/__test/cdn` set.
+      const bytes = relay.mock.cdn.get(`https://cdn.discordapp.com/${url.pathname.slice("/__cdn/".length)}`);
+      res.writeHead(bytes ? 200 : 404, { "content-length": bytes ? bytes.length : 0, connection: "close" });
+      res.end(bytes ? Buffer.from(bytes) : undefined);
+      return;
+    }
     switch (url.pathname) {
       case "/__test/ids":
         send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, moderator: U_MOD, member: U_PLAIN, outsider: U_OWNER2 }));
@@ -126,6 +135,15 @@ const server = createServer(async (req, res) => {
         const m = relay.mock.addMessage(channel, relay.clock.t, input.content, input.author ?? U_PLAIN);
         const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
         send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
+        return;
+      }
+      case "/__test/emojis": {
+        // The server's custom emoji (`GET /guilds/{id}` → `emojis`).
+        const g = relay.mock.guilds.get(G1);
+        if (g) {
+          g.emojis = input.emojis;
+        }
+        send(res, 200, "application/json", JSON.stringify({ ok: g !== undefined }));
         return;
       }
       case "/__test/private": {
