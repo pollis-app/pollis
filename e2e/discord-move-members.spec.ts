@@ -9,6 +9,8 @@
 // - The prompt in a moved group: "Connect Discord to show your old messages as yours". It goes
 //   once claimed, and "Not now" is remembered.
 // - Connected accounts lists the moved groups, with Connect Discord for each.
+// - The server's custom emoji came across as the group's: a moved message draws them as images,
+//   and one the move could not bring reads as its plain shortcode.
 
 import { test, expect, type Page } from "./lib/zero-loss";
 
@@ -21,6 +23,11 @@ const RUST_GENERAL = "c_rust_general";
 const SHOTS = "artifacts/discord-move-members";
 const SENT = Date.parse("2026-03-02T09:00:00Z");
 const TOKEN = `${"R".repeat(16)}.${"s".repeat(43)}`;
+// The server's :Dragon:, brought into the group as :dragon_2: (the group had a :dragon:).
+const DRAGON_HASH = "d".repeat(64);
+const MOVED_EMOJI = [
+  { group_id: "g_work", group_name: "Work", shortcode: "dragon_2", content_hash: DRAGON_HASH, content_type: "image/webp", animated: false, size_bytes: 900, created_by: "u_me" },
+];
 
 const SKINS = ["modern", "terminal"] as const;
 type Skin = (typeof SKINS)[number];
@@ -101,8 +108,10 @@ function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvit
         imported(GENERAL, "m_ann", 0, "first post on the old server", origin("2001", "Ann", 0)),
         imported(GENERAL, "m_bo", 1, "bo was here", origin("2002", "Bo", 1, { claimed_user_id: CARA, on_pollis: true })),
         imported(GENERAL, "m_mine", 2, "mine from back then", origin("2004", "mia_on_discord", 2, opts.mine ? { claimed_user_id: ME.id, on_pollis: true } : {})),
+        imported(GENERAL, "m_emoji", 3, `here be <:dragon_2:${DRAGON_HASH}> and :nitro:`, origin("2001", "Ann", 3)),
       ],
     },
+    customEmoji: MOVED_EMOJI,
     discordMoves: { [WORK]: finishedStatus("Rust club") },
     importedAuthors: {
       [WORK]: [
@@ -183,6 +192,21 @@ for (const skin of SKINS) {
       await expect(bo.getByTestId("message-source-badge")).toHaveText(FROM[skin]);
       await expect(bo.getByTestId("message-not-on-pollis")).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/${skin}-labels.png` });
+    });
+
+    test("a moved message draws the server's custom emoji", async ({ page }) => {
+      await boot(page, skin);
+      await openChannel(page);
+      const body = page.getByTestId("message-m_emoji").getByTestId("message-content");
+      const image = body.getByTestId("custom-emoji");
+      await expect(image).toBeVisible();
+      await expect(image).toHaveAttribute("data-shortcode", "dragon_2");
+      await expect.poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      const text = await body.innerText();
+      expect(text).toContain("here be");
+      expect(text).toContain(":nitro:");
+      expect(text).not.toContain(DRAGON_HASH);
+      await page.screenshot({ path: `${SHOTS}/${skin}-emoji.png` });
     });
 
     test("an admin assigns an unclaimed author in place, and can undo it", async ({ page }) => {
