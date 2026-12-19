@@ -228,7 +228,16 @@ pub async fn apply_pin_message(
         return Ok(PinOutcome::Invalid("nonce must be 12 bytes"));
     }
 
-    conn.execute(
+    let tx = crate::db::write_tx(conn).await?;
+    // A Discord pin (#1180): only while it is still unapplied, so a later device never pins
+    // again what a member unpinned since.
+    if let Some(pin) = body.ingest_pin_id.as_deref() {
+        if !crate::ingest::take_pin(&tx, pin, &body.conversation_id, &body.message_id).await? {
+            tx.rollback().await?;
+            return Ok(PinOutcome::Ok);
+        }
+    }
+    tx.execute(
         "INSERT INTO pinned_message \
              (id, conversation_id, message_id, pinned_by, encrypted_content, nonce) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
@@ -243,6 +252,7 @@ pub async fn apply_pin_message(
         ],
     )
     .await?;
+    tx.commit().await?;
     Ok(PinOutcome::Ok)
 }
 
@@ -272,11 +282,20 @@ pub async fn apply_unpin_message(
     if !is_member(conn, &body.conversation_id, &actor).await? {
         return Ok(crate::writes::WriteOutcome::Forbidden);
     }
-    conn.execute(
+    let tx = crate::db::write_tx(conn).await?;
+    // A Discord unpin (#1180), as in [`apply_pin_message`].
+    if let Some(pin) = body.ingest_pin_id.as_deref() {
+        if !crate::ingest::take_pin(&tx, pin, &body.conversation_id, &body.message_id).await? {
+            tx.rollback().await?;
+            return Ok(crate::writes::WriteOutcome::Ok);
+        }
+    }
+    tx.execute(
         "DELETE FROM pinned_message WHERE conversation_id = ?1 AND message_id = ?2",
         libsql::params![body.conversation_id.clone(), body.message_id.clone()],
     )
     .await?;
+    tx.commit().await?;
     Ok(crate::writes::WriteOutcome::Ok)
 }
 

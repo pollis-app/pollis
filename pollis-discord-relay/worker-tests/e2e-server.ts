@@ -133,6 +133,9 @@ const server = createServer(async (req, res) => {
         const channel = input.channel ?? CH.GENERAL;
         relay.clock.t = Math.max(relay.clock.t + 1000, Date.now());
         const m = relay.mock.addMessage(channel, relay.clock.t, input.content, input.author ?? U_PLAIN);
+        if (input.pinned === true) {
+          m.pinned = true;
+        }
         const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
         send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
         return;
@@ -161,6 +164,22 @@ const server = createServer(async (req, res) => {
       case "/__test/edit":
         send(res, 200, "application/json", await gateway({ kind: "edit", channel_id: input.channel ?? CH.GENERAL, id: input.id, content: input.content, edited_timestamp: Date.now(), attachments: input.attachments ?? null }));
         return;
+      case "/__test/pin": {
+        // Pinned or unpinned on Discord: the message reads so, and the Gateway sends an update.
+        const channel = input.channel ?? CH.GENERAL;
+        const m = (relay.mock.messages.get(channel) ?? []).find((x) => x.id === input.id);
+        if (m) {
+          m.pinned = input.pinned === true;
+        }
+        const author = (m?.author ?? {}) as Record<string, unknown>;
+        send(
+          res,
+          200,
+          "application/json",
+          await gateway({ kind: "edit", channel_id: channel, id: input.id, content: m?.content ?? "", edited_timestamp: null, attachments: null, pinned: input.pinned === true, type: m?.type ?? 0, author_id: author.id ?? null }),
+        );
+        return;
+      }
       case "/__test/delete":
         send(res, 200, "application/json", await gateway({ kind: "delete", channel_id: input.channel ?? CH.GENERAL, id: input.id }));
         return;

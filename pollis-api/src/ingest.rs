@@ -325,6 +325,11 @@ pub enum IngestKind {
     Message,
     Edit,
     Delete,
+    /// A Discord pin or unpin of `target_id`: sealed `{ v, discord_message_id, pinned }`. Never
+    /// in the record stream (`/v1/read/ingest`), so an older app never meets one: the DS keeps
+    /// the newest per message apart (`ingest_pin`) until a member's device applies it as a
+    /// Pollis pin ([`IngestPinsBody`]).
+    Pin,
 }
 
 impl IngestKind {
@@ -333,6 +338,7 @@ impl IngestKind {
             IngestKind::Message => "message",
             IngestKind::Edit => "edit",
             IngestKind::Delete => "delete",
+            IngestKind::Pin => "pin",
         }
     }
 
@@ -341,6 +347,7 @@ impl IngestKind {
             "message" => IngestKind::Message,
             "edit" => IngestKind::Edit,
             "delete" => IngestKind::Delete,
+            "pin" => IngestKind::Pin,
             _ => return None,
         })
     }
@@ -414,7 +421,34 @@ pub struct RegisterChannelKeyBody {
 pub struct IngestHead {
     pub seq: i64,
     pub reset: i64,
+    /// Discord pins this member's device should apply ([`IngestPinsBody`]): unapplied ones of
+    /// the group's public channels for an admin, of a secret channel for its members. An
+    /// older DS sends none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pins: bool,
 }
+
+/// The group's Discord pins no device has applied yet, that the caller should apply: of its
+/// public channels for an admin, of the secret channels the caller is in. Each is a signed,
+/// sealed [`IngestKind::Pin`] record (`seq` 0), the newest of its message. Applying one is
+/// `/v1/pins/pin` or `/v1/pins/unpin` with its `ingest_pin_id`: the first to apply it pins
+/// or unpins, any later try changes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestPinsBody {
+    pub group_id: String,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestPinsResponse {
+    /// The group's reset counter (as [`IngestFetchResponse::reset`]).
+    pub reset: i64,
+    pub pins: Vec<IngestRecordWire>,
+}
+
+/// At most this many pins per [`IngestPinsBody`] answer.
+pub const MAX_PINS_FETCH: u32 = 100;
 
 // --- Clients: claims ---------------------------------------------------------------------
 

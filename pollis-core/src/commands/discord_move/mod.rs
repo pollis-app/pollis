@@ -17,6 +17,7 @@ pub mod emoji;
 pub mod dev_seed;
 pub mod ingest;
 pub mod keys;
+pub mod pins;
 pub mod seal;
 
 use std::collections::{BTreeMap, HashMap};

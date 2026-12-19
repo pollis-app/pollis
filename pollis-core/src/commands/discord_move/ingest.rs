@@ -60,7 +60,7 @@ fn pull_lock(group_id: &str) -> Arc<tokio::sync::Mutex<()>> {
         .clone()
 }
 
-fn cursor(conn: &rusqlite::Connection, group_id: &str) -> Result<(i64, i64)> {
+pub(super) fn cursor(conn: &rusqlite::Connection, group_id: &str) -> Result<(i64, i64)> {
     use rusqlite::OptionalExtension as _;
     Ok(conn
         .query_row("SELECT seq, reset FROM ingest_cursor WHERE group_id = ?1", rusqlite::params![group_id], |r| {
@@ -99,6 +99,10 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
         if let Err(e) = retry_kept(state, group_id, user_id).await {
             crate::diag!("[discord_move] retry of kept records for {group_id}: {e}");
         }
+    }
+    // Discord pins this member should apply (#1180), once the records they name are read.
+    if head.pins {
+        super::pins::apply_if_owed(state, group_id, user_id).await;
     }
     if registration_check_due(group_id, user_id) {
         // A move can stall on a key nobody can use, with nothing new to read: read the ring's
@@ -277,7 +281,7 @@ fn reset_step(held: i64, got: i64) -> ResetStep {
     }
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
@@ -287,13 +291,13 @@ pub(crate) const PENDING_CAP: i64 = 5_000;
 pub(crate) const PENDING_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 /// When a kept record is next opened again: 30 s, doubling, at most 6 h.
-fn next_try_ms(now: i64, tries: i64) -> i64 {
+pub(super) fn next_try_ms(now: i64, tries: i64) -> i64 {
     let step = 30_000i64.saturating_mul(1i64 << tries.clamp(0, 20));
     now + step.min(6 * 60 * 60 * 1000)
 }
 
 /// What became of one fetched record.
-enum Opened {
+pub(super) enum Opened {
     Plain(Vec<u8>),
     /// Not the relay's (no valid signature for this run): dropped for good.
     Forged,
@@ -326,12 +330,12 @@ fn signed_by_relay(group_id: &str, rec: &IngestRecordWire, reset: i64, prod: boo
 }
 
 /// The secret channels' own ingest keys a batch needs (#2555), by `(channel, key id)`.
-type ChannelKeys = HashMap<(String, i64), Zeroizing<Vec<u8>>>;
+pub(super) type ChannelKeys = HashMap<(String, i64), Zeroizing<Vec<u8>>>;
 
 /// The channel keys `records` are sealed to, each derived from its secret channel's file key
 /// ring (so only the channel's members hold it). One this device cannot reach yet is absent, and
 /// its records wait as any unopenable record does.
-async fn channel_keys_for<'a>(
+pub(super) async fn channel_keys_for<'a>(
     state: &Arc<AppState>,
     user_id: &str,
     records: impl Iterator<Item = &'a IngestRecordWire>,
@@ -350,7 +354,7 @@ async fn channel_keys_for<'a>(
     out
 }
 
-fn try_open(
+pub(super) fn try_open(
     group_id: &str,
     rec: &IngestRecordWire,
     ring: Option<&keys::Ring>,
@@ -890,6 +894,8 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
             )?;
             note_edit(conn, group_id, target, rec.sent_at_ms)?;
         }
+        // Never in the record stream: a member's device applies pins apart (`super::pins`).
+        IngestKind::Pin => {}
         IngestKind::Delete => {
             conn.execute(
                 "INSERT OR IGNORE INTO ingest_tombstone (target_id, group_id) VALUES (?1, ?2)",

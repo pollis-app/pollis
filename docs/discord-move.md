@@ -281,6 +281,13 @@ origin: { source: "discord", author_id, author_name, message_id, sent_at, edited
 - Imported messages sort by their original Discord time (`sent_at` is that time).
 - Backfilled messages are **quiet**: no unread count, no notification, no push. Messages forwarded
   live count as new.
+- **Pins.** A message pinned on Discord is pinned in Pollis, as an ordinary pin
+  (`list_pinned_messages`), which shows its Discord author (#2430). A pin or unpin on Discord while
+  the move is copying or live follows. An admin's device applies them, in the background, as that
+  admin (`pinned_by`); a secret channel's pins are applied by its members. Once applied, a pin is
+  the group's: a member who unpins it in Pollis has the last word, and no later device pins it
+  again. A message deleted on Discord loses its pin. Undo removes the pins of imported messages.
+  No renderer change.
 
 ### Errors
 
@@ -421,6 +428,31 @@ channel and the Discord message id, its time the original Discord time), `group_
 text, reply link and attachment references. An edit replaces earlier edits of its target; a delete
 removes the target and its edits and leaves a tombstone. Group retention applies by the id's time.
 
+### Pins
+
+The relay cannot pin in Pollis: a pin is a snapshot sealed under the conversation's pin key
+(`pinned_messages.rs`), which only members hold. So it writes each Discord pin or unpin as a
+record of kind `pin` (`target_id` the message's Pollis id, sealed `{ v: 1, discord_message_id,
+pinned }`, signed like any record, its time the relay's when it saw the change): in the backfill
+right after the message of a pinned one (Discord's `pinned`), and live from the Gateway's
+`MESSAGE_UPDATE` when `pinned` changes from what the move last saw (`pin:<channel>:<message>` in
+the `Move` object, forgotten at Finish and Undo). Only a copied message's pin is copied, so the
+bot's own pinned invite is not.
+
+The DS keeps pin records apart from the record stream (`ingest_pin`, migration `000074`): one row
+per message, the newest by its signed time (an older one is answered `superseded`), never served by
+`/v1/read/ingest` nor counted in its head, so an older app never meets a kind it does not know. A
+delete of the message removes its row and its Pollis pin. The catch-up's `ingest` head says
+`pins: true` when a row nobody has applied is this member's to apply: of a public channel for an
+admin, of a secret channel for its members (its admins may not be in it). The device then reads
+them (`POST /v1/read/ingest-pins { group_id }` → `{ reset, pins: [record] }`, at most 100, of the
+same run only), verifies and opens each as any record, and pins or unpins through `/v1/pins/pin` /
+`/v1/pins/unpin` with `ingest_pin_id`. The DS marks the row applied in the same transaction, and
+changes the pin only when it was still unapplied, so the first device applies it and any later try
+(another device, a retry, a later joiner) changes nothing. A pin whose message the device does not
+hold yet stays owed, tried again at later catch-ups (30 s, doubling, at most 6 h, while none
+applies). An older app neither reads nor applies pins; it sees the ones a newer admin's app applied.
+
 ### Attachments
 
 The relay downloads each file from Discord's CDN while its link is valid, seals it exactly as a
@@ -480,7 +512,7 @@ moved text shows them as it did on Discord.
 ### What the relay stores
 
 Per move (a `Move` Durable Object keyed by group id): the group ↔ server binding, the channel map,
-backfill cursors, the newest ingest public key, its id and signing key, job state and counters, the writer
+backfill cursors, the Discord ids of the messages it last saw pinned, the newest ingest public key, its id and signing key, job state and counters, the writer
 secret, the invite URL, and the emoji map (Discord emoji id → the group's shortcode and the picture's
 content hash). The `Guild` object holds the reverse binding. No message content, no
 attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
@@ -522,7 +554,8 @@ secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no beare
 `/v1/relay/key`, `/v1/relay/link-error`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
 `/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
-`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/ingest/claim-role`.
+`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/ingest/claim-role`, and
+`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`.
 
 ## Testing on a device (dev only)
 
@@ -569,7 +602,9 @@ for it.
 Order: the DS first (migrations `000068_discord_move`, `000069_ingest_record_sig` and
 `000071_discord_move_link`, `000072_discord_move_name_owed_provisional`, the move key), then the relay (its begin
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
-harmless; an older DS with this relay fails every move. The relay goes out before (or with) the
+harmless; an older DS with this relay fails every move. Pins (migration `000074_ingest_pin`) follow
+the same order: an older DS refuses a `pin` record, which stalls a move until the DS is deployed.
+The relay goes out before (or with) the
 apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
 but its text keeps Discord's raw `<:name:id>`. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".

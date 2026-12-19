@@ -478,7 +478,7 @@ enforced by Durable Object alarms (`pollis-discord-relay/worker/move.ts`, `OAUTH
 |---|---|
 | A move waiting for Discord's Add to server (its one-time nonce, the writer secret) | **15 minutes** |
 | A bound server whose channels were never chosen | **7 days**; then the bot leaves and the move is forgotten |
-| A running move: the group and server ids and the server's name, the channel map, one cursor per channel, the newest ingest public key, its id and signing key, counters, the writer secret, the invite URL; the `Guild` binding | Until Finish move, Undo, or 180 days without Finish |
+| A running move: the group and server ids and the server's name, the channel map, one cursor per channel, the Discord ids of the messages it last saw pinned, the newest ingest public key, its id and signing key, counters, the writer secret, the invite URL; the `Guild` binding | Until Finish move, Undo, or 180 days without Finish |
 | A finished move's state (no writer secret, no channels, no key) | **7 days** after Finish |
 | Discord rate-limit buckets; the Gateway session id, resume URL and sequence number | In memory / overwritten; no history |
 
@@ -487,7 +487,10 @@ client IPs, request headers. Undo deletes the move at once.
 
 On the DS, a moved group holds its imported records (sealed to the group's ingest key, which the DS
 cannot open), their file references, the ingest key ring (its entries, their public halves and the wraps members added), and the
-move's row (the server's id and name, progress counters, the writer secret's hash while it can write).
+move's row (the server's id and name, progress counters, the writer secret's hash while it can write),
+and the Discord pins of imported messages not yet applied (`ingest_pin`: which message, sealed, and
+when a member's device applied it; the applied row stays until a newer pin of the message, its delete,
+Undo or the group's deletion).
 The records are group property: they stay after Finish, go with Undo or the group, and are never tied to
 a Pollis account. The server id stays after Finish, so the server cannot be moved into a second group.
 

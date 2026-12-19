@@ -60,6 +60,11 @@ export type RelayGatewayEvent =
       edited_timestamp: number | null;
       /** The files the message still has (#2462); null when the update did not say. */
       attachments: EditAttachment[] | null;
+      /** Pinned now; null when the update did not say. */
+      pinned: boolean | null;
+      /** The message's type and author, so only a pin of a copied message is copied. */
+      type: number | null;
+      author_id: string | null;
     }
   | { kind: "delete"; guild_id: string; channel_id: string; id: string }
   | { kind: "guild_removed"; guild_id: string };
@@ -245,6 +250,9 @@ function dispatch(state: GatewayState, t: string | null, d: unknown, actions: Ga
             content: data.content,
             edited_timestamp: isoToMs(data.edited_timestamp),
             attachments: Array.isArray(data.attachments) ? attachmentMeta(data.attachments) : null,
+            pinned: typeof data.pinned === "boolean" ? data.pinned : null,
+            type: typeof data.type === "number" ? data.type : null,
+            author_id: data.author && typeof data.author === "object" ? str((data.author as Record<string, unknown>).id) : null,
           },
         });
       }

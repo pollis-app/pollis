@@ -50,6 +50,11 @@ export function editId(groupId: string, channelId: string, messageId: string, ed
   return derivedId("pollis-discord-move-edit-v1", [groupId, channelId, messageId, String(editedMs)], editedMs);
 }
 
+/** A pin (`pinned`) or unpin of a Discord message, seen at `ms`. */
+export function pinId(groupId: string, channelId: string, messageId: string, pinned: boolean, ms: number): Promise<string> {
+  return derivedId("pollis-discord-move-pin-v1", [groupId, channelId, messageId, pinned ? "1" : "0", String(ms)], ms);
+}
+
 export function deleteId(groupId: string, channelId: string, messageId: string, ms: number): Promise<string> {
   return derivedId("pollis-discord-move-delete-v1", [groupId, channelId, messageId], ms);
 }

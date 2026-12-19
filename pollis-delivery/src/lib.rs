@@ -521,6 +521,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<ingest::MoveUndoBody as DsRequest>::PATH, post(ingest::undo))
         .route(<ingest::MoveInviteBody as DsRequest>::PATH, post(ingest::set_invite))
         .route(<ingest::IngestFetchBody as DsRequest>::PATH, post(ingest::fetch))
+        .route(<ingest::IngestPinsBody as DsRequest>::PATH, post(ingest::fetch_pins))
         .route(<ingest::DiscordClaimRoleBody as DsRequest>::PATH, post(ingest::claim_role))
         .route(<ingest::RelayRegisterWriterBody as DsRequest>::PATH, post(ingest::relay_register))
         .route(<ingest::RelayBindServerBody as DsRequest>::PATH, post(ingest::relay_bind))
