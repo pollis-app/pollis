@@ -4,7 +4,7 @@ import { Icon } from "../icons";
 import { semantic } from "../../theme/tokens";
 import { useNav } from "../pane/paneContext";
 
-/** The row into a group's Tags page (#294), on Group settings and the Members page (admins). */
+/** The row into a group's Tags page (#294), on Group settings (admins): the one place tags are managed. */
 export function TagsRow({ groupId }: { groupId: string | null }) {
   const { t } = useTranslation("mobile");
   const router = useNav();
