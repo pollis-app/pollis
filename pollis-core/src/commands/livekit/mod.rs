@@ -121,6 +121,9 @@ pub(super) struct MembershipWake {
     pub(super) conversation_id: String,
     /// `true` for a leave: the leaver can't commit its removal, so we must (#1081).
     pub(super) is_leave: bool,
+    /// `true` when the wake named a GROUP (`group_id`): one of its secret channels may have taken
+    /// this account in through a role (#2581), so the device joins any it holds no group for.
+    pub(super) names_group: bool,
 }
 
 /// What the renderer receives for one data packet the DS published with no participant (the
@@ -184,6 +187,7 @@ pub(super) fn dispatch_data(
             }
         }
         Some("membership_changed") => {
+            let names_group = data.get("group_id").and_then(|v| v.as_str()).is_some();
             let conv_id = data
                 .get("group_id")
                 .or_else(|| data.get("conversation_id"))
@@ -206,6 +210,7 @@ pub(super) fn dispatch_data(
             return conv_id.map(|conversation_id| MembershipWake {
                 conversation_id,
                 is_leave,
+                names_group,
             });
         }
         Some("discord_move_status") => {
@@ -642,6 +647,8 @@ mod tests {
         let plain = wake(crate::commands::livekit_signalling::membership_changed_payload("g1"))
             .expect("a plain membership change still names its conversation");
         assert!(!plain.is_leave, "a plain membership change needs no remove commit here");
+        assert!(plain.names_group, "a group's wake: its secret channels may have taken us in (#2581)");
+        assert!(!dm_leave.names_group);
 
         let invite = wake(crate::commands::livekit_signalling::group_invite_inbox_payload(
             "g1",

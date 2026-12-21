@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::error::Result;
 use crate::state::AppState;
 
-use super::types::SecretChannelMember;
+use super::types::{SecretChannelMember, SecretChannelMembers};
 
 /// Stand a new secret channel's MLS group up and add everyone on its roster (the creator's
 /// other devices included), then wake the group so its members list it. The DS already holds
@@ -98,7 +98,13 @@ pub async fn leave_secret_channel(
         channel_id: channel_id.clone(),
         user_id: Some(user_id),
     };
-    crate::commands::mls::ds_post_ok(state, &body).await?;
+    if let Err(e) = crate::commands::mls::ds_post_ok(state, &body).await {
+        // #2581: in through one of its roles, which only an admin changes.
+        if refusal_code(&e).as_deref() == Some(pollis_api::groups::SECRET_CHANNEL_THROUGH_ROLE) {
+            return Err(crate::error::Error::User(crate::error::UserError::SecretChannelThroughRole));
+        }
+        return Err(e);
+    }
 
     if let Err(e) = crate::commands::mls::leave_local_mls_group(state, &channel_id).await {
         crate::diag!("[mls] leave_secret_channel: forget local group: {e}");
@@ -118,13 +124,13 @@ pub async fn leave_secret_channel(
     Ok(())
 }
 
-/// A secret channel's members, with their profile fields. Members only: anyone else gets the
-/// same refusal as for a channel that does not exist.
+/// A secret channel's members, with their profile fields, and the roles it is given to (#2581).
+/// Members only: anyone else gets the same refusal as for a channel that does not exist.
 pub async fn list_secret_channel_members(
     channel_id: String,
     requester_id: String,
     state: &Arc<AppState>,
-) -> Result<Vec<SecretChannelMember>> {
+) -> Result<SecretChannelMembers> {
     let resp =
         crate::commands::ds_reads::secret_channel_members(state, &channel_id, &requester_id).await?;
     if !resp.authorized {
@@ -135,7 +141,7 @@ pub async fn list_secret_channel_members(
     }
     // The group's roster carries the profile fields; the channel's members are all in it.
     let group = crate::commands::ds_reads::group(state, &channel_id, &requester_id, false).await?;
-    Ok(resp
+    let members = resp
         .members
         .into_iter()
         .map(|m| {
@@ -147,9 +153,96 @@ pub async fn list_secret_channel_members(
                 user_id: m.user_id,
                 added_by: m.added_by,
                 added_at: m.added_at,
+                direct: m.direct,
+                role_ids: m.role_ids,
             }
         })
-        .collect())
+        .collect();
+    Ok(SecretChannelMembers { members, role_ids: resp.role_ids })
+}
+
+/// Give a secret channel to exactly `role_ids` (#2581): `admin` (the built-in Admin role) or
+/// roles of its group. Everyone holding one joins it; whoever loses every one of them leaves,
+/// unless they were added directly. An admin of the group who is in the channel.
+///
+/// The DS moves the member list. The MLS side is the usual one: the people who joined join the
+/// channel's MLS group from their own devices (the DS wakes them; [`join_unjoined`]), this
+/// device adds any of their devices still missing, and removes whoever left, before it next
+/// seals here and now.
+pub async fn set_secret_channel_roles(
+    channel_id: String,
+    role_ids: Vec<String>,
+    requester_id: String,
+    state: &Arc<AppState>,
+) -> Result<()> {
+    let body = pollis_api::groups::SetSecretChannelRolesBody {
+        channel_id: channel_id.clone(),
+        role_ids,
+        requester_id: Some(requester_id.clone()),
+    };
+    crate::commands::mls::ds_post_ok(state, &body).await?;
+    // Ingest-before-advance (#440), then the reconcile adds and removes devices.
+    if let Err(e) = Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(
+        state,
+        &channel_id,
+        &requester_id,
+    ))
+    .await
+    {
+        crate::diag!("[mls] set_secret_channel_roles: catch-up: {e}");
+    }
+    if let Err(e) = Box::pin(crate::commands::mls::reconcile_group_mls_impl(
+        state,
+        &channel_id,
+        &requester_id,
+    ))
+    .await
+    {
+        crate::diag!("[mls] set_secret_channel_roles: reconcile: {e}");
+    }
+    Ok(())
+}
+
+/// Join the MLS group of every secret channel of `group_id` the DS lists this account in but
+/// this device holds no group for (#2581): a channel a role just brought them into, which no
+/// member has Welcomed them to yet. By external commit, as a Discord claim joins one (#2555);
+/// membership admits it. Run when the group's room says its membership moved, so a role grant
+/// reaches the joiner's open app without waiting for a sender. Best effort; the launch sweep
+/// catches every listed conversation up the same way.
+pub(crate) async fn join_unjoined(state: &Arc<AppState>, group_id: &str, user_id: &str) {
+    let listed = mine_in_group(state, group_id, user_id).await;
+    for channel in listed {
+        let held = {
+            let guard = state.local_db.lock().await;
+            guard
+                .as_ref()
+                .is_some_and(|db| crate::commands::mls::has_local_group(db.conn(), &channel))
+        };
+        if held {
+            continue;
+        }
+        if let Err(e) =
+            Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(state, &channel, user_id)).await
+        {
+            crate::diag!("[mls] join secret channel {channel}: {e}");
+        }
+    }
+}
+
+/// [`join_unjoined`] for the apps (mobile's realtime runs in JS): a `membership_changed` naming
+/// `group_id` reached this device.
+pub async fn join_new_secret_channels(group_id: String, user_id: String, state: &Arc<AppState>) {
+    join_unjoined(state, &group_id, &user_id).await;
+}
+
+/// The `code` of a DS refusal, when `e` is one.
+fn refusal_code(e: &crate::error::Error) -> Option<String> {
+    let crate::error::Error::Other(inner) = e else {
+        return None;
+    };
+    let refused = inner.downcast_ref::<crate::commands::mls::ds_client::DsRefused>()?;
+    let body: serde_json::Value = serde_json::from_str(&refused.body).ok()?;
+    body["code"].as_str().map(str::to_string)
 }
 
 /// The ids of a secret channel's members, for the send path's mention audience (#2555:

@@ -535,6 +535,10 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
     if let Some(g) = att.guild.as_ref().filter(|g| !g.channels.is_empty()) {
         join_secret_channels(state, &entry.group_id, &entry.user_id, &g.channels).await;
     }
+    // #2581: and the ones its roles brought them into (a role given to a secret channel).
+    if att.guild.is_some() {
+        crate::commands::groups::join_unjoined_secret_channels(state, &entry.group_id, &entry.user_id).await;
+    }
     let conversation_id = claim_channel(state, &entry.group_id, &entry.user_id, entry.conversation_id.as_deref()).await?;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     let found = |c: &DiscordClaim| DiscordClaim { group_id: entry.group_id.clone(), joined, admin, ..c.clone() };

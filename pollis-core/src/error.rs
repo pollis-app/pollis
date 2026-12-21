@@ -178,6 +178,9 @@ pub enum UserError {
     /// as [`Error::UserDetail`] with [`secret_channel_needs_update_english`], which the apps
     /// read the names back out of.
     SecretChannelNeedsUpdate,
+    /// #2581: the leaver is in the secret channel through one of its roles, which only an admin
+    /// changes.
+    SecretChannelThroughRole,
     /// #294: a role name has no letter or digit to keep.
     RoleNameInvalid,
     /// #294: another role of the group already has that name.
@@ -295,6 +298,7 @@ impl UserError {
             UserError::ChannelGone => "channel_gone",
             UserError::ChannelNameTaken => "channel_name_taken",
             UserError::SecretChannelNeedsUpdate => "secret_channel_needs_update",
+            UserError::SecretChannelThroughRole => "secret_channel_through_role",
             UserError::RoleNameInvalid => "role_name_invalid",
             UserError::RoleNameTaken => "role_name_taken",
             UserError::RoleNameReserved => "role_name_reserved",
@@ -385,6 +389,9 @@ impl UserError {
             UserError::ChannelGone => "channel not found",
             UserError::ChannelNameTaken => "There's already a channel with that name.",
             UserError::SecretChannelNeedsUpdate => "Someone needs to update Pollis first.",
+            UserError::SecretChannelThroughRole => {
+                "You're in this channel through a role. An admin can take you out of the role."
+            }
             UserError::RoleNameInvalid => "A role name needs a letter or a number.",
             UserError::RoleNameTaken => "There's already a role with that name.",
             UserError::RoleNameReserved => {
@@ -491,6 +498,7 @@ mod user_error_tests {
         UserError::ChannelGone,
         UserError::ChannelNameTaken,
         UserError::SecretChannelNeedsUpdate,
+        UserError::SecretChannelThroughRole,
         UserError::RoleNameInvalid,
         UserError::RoleNameTaken,
         UserError::RoleNameReserved,

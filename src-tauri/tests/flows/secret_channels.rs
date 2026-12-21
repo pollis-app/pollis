@@ -240,3 +240,187 @@ async fn an_older_device_joins_a_secret_channel_once_it_updates() {
     drop(bob);
     drop(bob2);
 }
+
+// ── #2581: secret channels that follow a role ─────────────────────────────────────────────────
+
+async fn make_role(admin: &TestClient, group_id: &str, name: &str, members: &[&str]) -> String {
+    let role = admin
+        .invoke_json(
+            "create_group_role",
+            json!({ "groupId": group_id, "name": name, "mentionable": true, "memberIds": members }),
+        )
+        .await;
+    role["id"].as_str().expect("role id").to_string()
+}
+
+async fn role_members(admin: &TestClient, group_id: &str, role_id: &str, add: &[&str], remove: &[&str]) {
+    admin
+        .invoke_json(
+            "set_group_role_members",
+            json!({ "groupId": group_id, "roleId": role_id, "add": add, "remove": remove }),
+        )
+        .await;
+}
+
+async fn create_for_roles(owner: &TestClient, group_id: &str, name: &str, roles: &[&str]) -> String {
+    let ch = owner
+        .invoke_json(
+            "create_channel",
+            json!({
+                "groupId": group_id,
+                "name": name,
+                "description": null,
+                "creatorId": owner.user_id(),
+                "visibility": "secret",
+                "memberIds": [],
+                "roleIds": roles,
+            }),
+        )
+        .await;
+    ch["id"].as_str().expect("channel id").to_string()
+}
+
+async fn set_roles(admin: &TestClient, channel_id: &str, roles: &[&str]) {
+    admin
+        .invoke_json(
+            "set_secret_channel_roles",
+            json!({ "channelId": channel_id, "roleIds": roles, "requesterId": admin.user_id() }),
+        )
+        .await;
+}
+
+/// What the app does on the group room's `membership_changed` wake (#2581): join the secret
+/// channels the DS now lists this account in.
+async fn group_wake(who: &TestClient, group_id: &str) {
+    who.activate();
+    pollis_lib::commands::groups::join_new_secret_channels(group_id.to_string(), who.user_id().to_string(), &who.state)
+        .await;
+}
+
+async fn roster(who: &TestClient, channel_id: &str) -> serde_json::Value {
+    who.invoke_json(
+        "list_secret_channel_members",
+        json!({ "channelId": channel_id, "requesterId": who.user_id() }),
+    )
+    .await
+}
+
+/// A role grant joins the channel from the joiner's own device, which reads what is sent from
+/// then on; losing the role removes them (the next sender commits it, so their keys read nothing
+/// after); a member added directly stays when the role goes.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_secret_channel_follows_its_role() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    let mut carol = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_id = bob.sign_up("bob@test.local").await.id;
+    let carol_id = carol.sign_up("carol@test.local").await.id;
+    let group_id = alice.create_group("Role Channel Test").await;
+    join(&alice, &bob, &group_id).await;
+    join(&alice, &carol, &group_id).await;
+
+    let mods = make_role(&alice, &group_id, "mods", &[]).await;
+    let secret = create_for_roles(&alice, &group_id, "mod-room", &[mods.as_str()]).await;
+    add_members(&alice, &secret, &[bob_id.as_str()]).await;
+    bob.poll().await;
+    alice.send_channel_message(&secret, "before-carol").await;
+    assert!(!lists(&carol, &group_id, &secret).await, "not in the role: not in the channel");
+
+    // Given the role: listed, and her own device joins the channel's MLS group.
+    role_members(&alice, &group_id, &mods, &[carol_id.as_str()], &[]).await;
+    assert!(lists(&carol, &group_id, &secret).await);
+    group_wake(&carol, &group_id).await;
+    let tree = pollis_lib::commands::mls::local_tree_members(&carol.state, &secret).await;
+    assert!(in_tree(&tree, &carol_id), "carol external-joined: {tree:?}");
+    alice.send_channel_message(&secret, "with-carol").await;
+    let seen = contents(&carol.fetch_channel_messages(&secret).await);
+    assert!(seen.contains(&"with-carol".to_string()), "{seen:?}");
+    assert!(!seen.contains(&"before-carol".to_string()), "history from the join (loss 1)");
+    carol.send_channel_message(&secret, "carol-says").await;
+    bob.process_commits_for(&secret).await;
+    assert!(contents(&bob.fetch_channel_messages(&secret).await).contains(&"carol-says".to_string()));
+
+    // The member list says who is there through the role.
+    let list = roster(&alice, &secret).await;
+    assert_eq!(list["role_ids"], json!([mods]));
+    let entry = |id: &str| list["members"].as_array().unwrap().iter().find(|m| m["user_id"] == id).cloned().unwrap();
+    assert_eq!(entry(&carol_id)["direct"], false);
+    assert_eq!(entry(&carol_id)["role_ids"], json!([mods]));
+    assert_eq!(entry(&bob_id)["direct"], true);
+
+    // She cannot leave while the role keeps her in; she is told why.
+    let refused = carol
+        .invoke_try("leave_secret_channel", json!({ "channelId": secret, "userId": carol.user_id() }))
+        .await;
+    assert!(refused.is_err_and(|e| e.contains("secret_channel_through_role")), "a role holder cannot leave");
+
+    // Losing the role: out, and once the next sender commits it her keys read nothing more.
+    alice.process_commits_for(&secret).await;
+    let _ = alice.fetch_channel_messages(&secret).await;
+    let stolen = steal_leaf(&carol).await;
+    alice.send_channel_message(&secret, "carol-could-read").await;
+    assert!(stolen.can_read(&secret, &secret, "carol-could-read").await, "control: the stolen leaf reads at its epoch");
+    role_members(&alice, &group_id, &mods, &[], &[carol_id.as_str()]).await;
+    assert!(!lists(&carol, &group_id, &secret).await);
+    alice.send_channel_message(&secret, "after-carol").await;
+    let tree = pollis_lib::commands::mls::local_tree_members(&alice.state, &secret).await;
+    assert!(!in_tree(&tree, &carol_id), "the removal was committed before the seal: {tree:?}");
+    assert!(!stolen.can_read(&secret, &secret, "after-carol").await, "removed: nothing after reads");
+
+    // Bob was added directly: the role going (him in it, then out) never removes him.
+    role_members(&alice, &group_id, &mods, &[bob_id.as_str()], &[]).await;
+    set_roles(&alice, &secret, &[]).await;
+    assert!(lists(&bob, &group_id, &secret).await, "a direct member stays");
+    alice.send_channel_message(&secret, "still-bob").await;
+    bob.process_commits_for(&secret).await;
+    assert!(contents(&bob.fetch_channel_messages(&secret).await).contains(&"still-bob".to_string()));
+
+    drop(stolen);
+    drop(alice);
+    drop(bob);
+    drop(carol);
+}
+
+/// An app that predates #2581 never runs the join on the group's wake: it is in the roster like
+/// a direct member, so the next sender Welcomes it, and it reads from that epoch. The Admin role
+/// works the same way, through promotion.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_role_joiner_that_never_looks_is_added_by_the_next_sender() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_id = bob.sign_up("bob@test.local").await.id;
+    let group_id = alice.create_group("Admin Channel Test").await;
+    join(&alice, &bob, &group_id).await;
+
+    let secret = create_for_roles(&alice, &group_id, "admins-only", &["admin"]).await;
+    assert!(!lists(&bob, &group_id, &secret).await);
+    alice.set_member_role(&group_id, &bob_id, "admin").await;
+    assert!(lists(&bob, &group_id, &secret).await, "made an admin: in the Admin role's channel");
+    // No group wake handled: alice's next send adds bob's device before it seals.
+    alice.send_channel_message(&secret, "for-admins").await;
+    let tree = pollis_lib::commands::mls::local_tree_members(&alice.state, &secret).await;
+    assert!(in_tree(&tree, &bob_id), "the sender added him: {tree:?}");
+    bob.poll().await;
+    assert!(contents(&bob.fetch_channel_messages(&secret).await).contains(&"for-admins".to_string()));
+
+    // No longer an admin: out. The channel room's `leave` wake is what any member device online
+    // acts on, an app before #2581 included (the same handler a leave uses): it commits the
+    // removal without waiting for anyone to send.
+    alice.set_member_role(&group_id, &bob_id, "member").await;
+    assert!(!lists(&bob, &group_id, &secret).await);
+    alice.activate();
+    pollis_lib::commands::mls::apply_membership_wake(&alice.state, &secret, alice.user_id(), true).await;
+    let tree = pollis_lib::commands::mls::local_tree_members(&alice.state, &secret).await;
+    assert!(!in_tree(&tree, &bob_id), "the leave wake committed the removal: {tree:?}");
+    alice.send_channel_message(&secret, "after-demotion").await;
+    assert!(!contents(&bob.fetch_channel_messages(&secret).await).contains(&"after-demotion".to_string()));
+
+    drop(alice);
+    drop(bob);
+}

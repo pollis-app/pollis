@@ -191,13 +191,17 @@ pub async fn connect_rooms(
                                             let wake = super::dispatch_data(payload.as_slice(), source, ch.as_ref());
                                             // Membership wake: catch up; on a LEAVE stage the remove (`mls::apply_membership_wake`).
                                             // A wake-only listener (the bot runtime) leaves that to its next job.
-                                            if let Some(super::MembershipWake { conversation_id, is_leave }) = wake.filter(|_| !wake_only) {
+                                            if let Some(super::MembershipWake { conversation_id, is_leave, names_group }) = wake.filter(|_| !wake_only) {
                                                 let state = Arc::clone(app_state);
                                                 let uid = user_id.to_owned();
                                                 tokio::spawn(async move {
                                                     crate::commands::mls::apply_membership_wake(
                                                         &state, &conversation_id, &uid, is_leave,
                                                     ).await;
+                                                    // #2581: a role may have brought us into one of its secret channels.
+                                                    if names_group && !is_leave {
+                                                        crate::commands::groups::join_unjoined_secret_channels(&state, &conversation_id, &uid).await;
+                                                    }
                                                 });
                                             }
                                         }

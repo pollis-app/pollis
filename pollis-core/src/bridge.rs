@@ -1330,6 +1330,7 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let category_id: Option<String> = arg_opt(&args, "categoryId")?;
             let visibility: Option<String> = arg_opt(&args, "visibility")?;
             let member_ids: Option<Vec<String>> = arg_opt(&args, "memberIds")?;
+            let role_ids: Option<Vec<String>> = arg_opt(&args, "roleIds")?;
             ok(groups::create_channel(
                 group_id,
                 name,
@@ -1338,6 +1339,7 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
                 category_id,
                 visibility,
                 member_ids,
+                role_ids,
                 &state()?,
             )
             .await?)
@@ -1359,6 +1361,19 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let channel_id: String = arg(&args, "channelId")?;
             let requester_id: String = arg(&args, "requesterId")?;
             ok(groups::list_secret_channel_members(channel_id, requester_id, &state()?).await?)
+        }
+        "set_secret_channel_roles" => {
+            let channel_id: String = arg(&args, "channelId")?;
+            let role_ids: Vec<String> = arg(&args, "roleIds")?;
+            let requester_id: String = arg(&args, "requesterId")?;
+            groups::set_secret_channel_roles(channel_id, role_ids, requester_id, &state()?).await?;
+            ok(())
+        }
+        "join_new_secret_channels" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let user_id: String = arg(&args, "userId")?;
+            groups::join_new_secret_channels(group_id, user_id, &state()?).await;
+            ok(())
         }
         "create_channel_category" => {
             let group_id: String = arg(&args, "groupId")?;

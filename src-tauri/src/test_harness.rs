@@ -96,6 +96,7 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::groups::add_secret_channel_members,
             crate::commands::groups::leave_secret_channel,
             crate::commands::groups::list_secret_channel_members,
+            crate::commands::groups::set_secret_channel_roles,
             crate::commands::groups::create_channel_category,
             crate::commands::groups::rename_channel_category,
             crate::commands::groups::delete_channel_category,

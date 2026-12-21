@@ -676,6 +676,7 @@ pub fn run() {
             commands::groups::add_secret_channel_members,
             commands::groups::leave_secret_channel,
             commands::groups::list_secret_channel_members,
+            commands::groups::set_secret_channel_roles,
             commands::groups::create_channel_category,
             commands::groups::rename_channel_category,
             commands::groups::delete_channel_category,

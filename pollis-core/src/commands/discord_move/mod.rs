@@ -689,6 +689,7 @@ pub(crate) async fn configure_inner(
                     category_id,
                     visibility,
                     None,
+                    None,
                     c.private,
                     state,
                 )
