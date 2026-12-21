@@ -12,6 +12,7 @@ import Animated, {
 import { useTranslation } from "react-i18next";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { UserAvatar } from "../UserAvatar";
+import { ImportedAuthorAvatar } from "./ImportedAuthorAvatar";
 import { Icon } from "../icons";
 import { fonts, semantic, type as ty, typeSize } from "../../theme/tokens";
 import { MessageBodyText } from "./MessageBody";
@@ -408,17 +409,27 @@ export function MessageRow({
               disabled={!onPressAvatar || !!origin}
               hitSlop={4}
             >
-              <UserAvatar
-                // No Pollis account stands behind a forwarded author: the letter, never the bot's
-                // picture, unless a member claimed it (#2465): then that member's.
-                userId={origin ? (claimant?.userId ?? null) : senderId}
-                avatarKey={origin ? (claimant?.avatarKey ?? null) : senderAvatarKey}
-                aliasKey={origin ? (claimant?.aliasKey ?? null) : senderAliasKey}
-                label={av}
-                size={AVATAR}
-                variant={amber ? "self" : "default"}
-                testID={testID ? `${testID}-avatar` : undefined}
-              />
+              {origin && !claimant ? (
+                // No Pollis account stands behind a forwarded author: their picture in the Discord
+                // server when a move brought one (#1180), else the letter, never the bot's picture.
+                <ImportedAuthorAvatar
+                  avatar={origin.author_avatar ?? null}
+                  label={av}
+                  size={AVATAR}
+                  testID={testID ? `${testID}-avatar` : undefined}
+                />
+              ) : (
+                <UserAvatar
+                  // A claimed forwarded author (#2465) is drawn with the member's picture.
+                  userId={origin ? (claimant?.userId ?? null) : senderId}
+                  avatarKey={origin ? (claimant?.avatarKey ?? null) : senderAvatarKey}
+                  aliasKey={origin ? (claimant?.aliasKey ?? null) : senderAliasKey}
+                  label={av}
+                  size={AVATAR}
+                  variant={amber ? "self" : "default"}
+                  testID={testID ? `${testID}-avatar` : undefined}
+                />
+              )}
             </Pressable>
           ) : (
             <View style={{ width: AVATAR }} />
