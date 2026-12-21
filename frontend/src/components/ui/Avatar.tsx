@@ -16,6 +16,8 @@ interface AvatarProps {
   // A name whose first letter stands in for a missing picture: someone with no Pollis account,
   // such as the author of a forwarded message (#1180). Omitted, the person glyph is drawn.
   letter?: string;
+  // A picture already resolved to a URL (an imported author's, #1180), drawn instead of `avatarKey`'s.
+  imageUrl?: string | null;
 }
 
 const PRESENCE_COLORS: Record<PresenceStatus, string> = {
@@ -46,9 +48,11 @@ export const Avatar: React.FC<AvatarProps> = ({
   variant = "list",
   presence,
   letter,
+  imageUrl,
 }) => {
   const { t } = useTranslation("common");
-  const { data: blobUrl } = useAvatarBlobUrl(avatarKey ?? null);
+  const { data: keyUrl } = useAvatarBlobUrl(imageUrl ? null : (avatarKey ?? null));
+  const blobUrl = imageUrl || keyUrl;
   const resolvedAlt = alt ?? t("a11y.avatar");
   const initial = letter?.trim() ? Array.from(letter.trim())[0].toLocaleUpperCase(activeLocale()) : null;
 

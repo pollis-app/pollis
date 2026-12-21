@@ -1017,3 +1017,30 @@ CREATE TABLE IF NOT EXISTS ingest_entry_bad (
     key_id   INTEGER NOT NULL,
     PRIMARY KEY (group_id, key_id)
 );
+
+-- The newest server profile of each author of a moved group's imported messages (#1180): the
+-- name and picture Discord shows for them in that server, from the record that read it last
+-- (`profile_at`, the relay's time). Every message of theirs is drawn with it
+-- (`discord_move::profiles`). The picture is a shared object the relay stored (#2109).
+CREATE TABLE IF NOT EXISTS ingest_author (
+    group_id      TEXT NOT NULL,
+    author_id     TEXT NOT NULL CHECK (length(author_id) BETWEEN 1 AND 64),
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 512),
+    avatar_id     TEXT,
+    avatar_sha256 TEXT,
+    avatar_type   TEXT,
+    profile_at    INTEGER NOT NULL,
+    PRIMARY KEY (group_id, author_id),
+    CHECK ((avatar_id IS NULL) = (avatar_sha256 IS NULL) AND (avatar_id IS NULL) = (avatar_type IS NULL))
+);
+
+-- A claim or an admin's assignment that attributes an imported author to `user_id`, made or
+-- received on this device, whose Discord name and picture that member's own device still has
+-- to set as their group alias (`discord_move::alias`). Applied once, then deleted.
+CREATE TABLE IF NOT EXISTS discord_alias_owed (
+    event_id    TEXT PRIMARY KEY CHECK (length(event_id) BETWEEN 1 AND 64),
+    group_id    TEXT NOT NULL,
+    user_id     TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    owed_at_ms  INTEGER NOT NULL
+);

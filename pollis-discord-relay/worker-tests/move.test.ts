@@ -121,11 +121,11 @@ test("backfill: every message sealed to the ingest key, oldest first, quiet, fil
   assert.equal(first.author.id, U_PLAIN);
   assert.equal(first.attachments.length, 1);
   assert.match(first.attachments[0].id, /^v2-[0-9a-f]{64}$/);
-  // Every "…0" message carries the same file: stored once.
-  assert.equal(relay.ds.uploads, 1);
-  assert.equal(relay.ds.objects.size, 1);
-  const withFile = general.filter((x) => x.attachments.length > 0);
-  assert.equal(withFile.length, 25);
+  // Every "…0" message carries the same file: stored once. So is each author's picture.
+  assert.equal(relay.ds.uploads, 2, "the file, and the authors' picture (the same bytes for both)");
+  assert.equal(relay.ds.objects.size, 2);
+  const withFile = general.filter((x) => x.attachments.length > 1);
+  assert.equal(withFile.length, 25, "the file and the author's picture");
   // A reply names the Pollis id of the message it answers.
   const reply = await openRecord(GROUP, general[7]);
   assert.equal(reply.reply_to_id, await messageId(GROUP, CH.GENERAL, reply.reply_to));

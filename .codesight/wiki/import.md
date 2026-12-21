@@ -36,6 +36,11 @@ per message (backfill, and live after `MESSAGE_REACTION_*`), the DS keeps the ne
 a stream of its own (`ingest_reaction`), every member's device reads it into `imported_reaction`
 (`discord_move/reactions.rs`), and `get_reactions_for_messages` adds the counts to the Pollis
 reactions, one pill per emoji (`Reaction.imported`; `docs/discord-move.md` → "Reactions").
+Each record carries its author's server profile (name and a picture stored as a shared
+object); devices keep the newest per author (`ingest_author`, `discord_move/profiles.rs`) and draw
+every message of theirs with it. A claim or an assignment owes the linked member one alias update
+from that profile, which their own device applies (`discord_alias_owed`, `discord_move/alias.rs`;
+`docs/discord-move.md` → "Imported authors", "Alias from Discord").
 
 - **Mobile** (`mobile/`, same commands over the bridge): Group settings → Bring in history
   (`app/group/history.tsx`) shows only Discord's section, while `move_sources` lists it live: Slack,

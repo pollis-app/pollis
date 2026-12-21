@@ -14,10 +14,13 @@ import { type Env } from "./env.ts";
 
 export const ADD_BUTTON = "Add Test Server";
 export const TEST_USERS = [
-  { key: "alice", id: "10000000000000201", name: "Alice", button: "Sign in as Alice", manage: false },
-  { key: "bob", id: "10000000000000202", name: "Bob", button: "Sign in as Bob (admin)", manage: true },
-  { key: "carol", id: "10000000000000203", name: "Carol", button: "Sign in as Carol", manage: false },
+  { key: "alice", id: "10000000000000201", name: "Alice", button: "Sign in as Alice", manage: false, nick: null, avatar: "test_alice", server_avatar: null },
+  { key: "bob", id: "10000000000000202", name: "Bob", button: "Sign in as Bob (admin)", manage: true, nick: "Bob the Builder", avatar: null, server_avatar: "test_bob" },
+  { key: "carol", id: "10000000000000203", name: "Carol", button: "Sign in as Carol", manage: false, nick: null, avatar: null, server_avatar: null },
 ] as const;
+
+/** A test user's picture (an 8 × 8 PNG), served for their CDN paths. */
+const TEST_AVATAR = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EaCBFTEMLQkAaplQAc/OcKAAAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
 export const TEST_SERVER_NAME = "Test Server";
 
 /** On only with `TEST_SIGNIN` and a dev claim key (or the apps' test key, which only test builds accept). */
@@ -131,7 +134,7 @@ function seededMessages(guildId: string, channelId: string): Record<string, unkn
       id: snowflakeAt(ms, index * 100 + i),
       channel_id: channelId,
       type: 0,
-      author: { id: u.id, username: u.key, global_name: u.name },
+      author: { id: u.id, username: u.key, global_name: u.name, avatar: u.avatar },
       content: `${u.name} in #${chans[index].name}, message ${i + 1}`,
       timestamp: new Date(ms).toISOString(),
       edited_timestamp: null,
@@ -146,6 +149,10 @@ function seededMessages(guildId: string, channelId: string): Record<string, unkn
 
 /** The bytes of a test server's file. */
 export function testFile(url: string): Uint8Array | null {
+  const path = url.split("?")[0];
+  if (/^https:\/\/cdn\.discordapp\.com\/(guilds\/1[0-9]{16}\/users\/1[0-9]{16}\/)?avatars\/(1[0-9]{16}\/)?test_[a-z]+\.png$/.test(path)) {
+    return TEST_AVATAR;
+  }
   const m = /^https:\/\/cdn\.discordapp\.com\/attachments\/test-signin\/(1[0-9]{16})\/hello\.txt$/.exec(url.split("?")[0]);
   return m ? new TextEncoder().encode("hello from the test server") : null;
 }
@@ -193,7 +200,12 @@ export class FakeDiscord {
         if (!u) {
           return { kind: "error", status: 404, body: { message: "Unknown Member" } };
         }
-        return ok({ user: { id: u.id }, roles: u.manage ? [(BigInt(guildId) + 9n).toString()] : [] });
+        return ok({
+          user: { id: u.id, username: u.key, global_name: u.name, avatar: u.avatar },
+          roles: u.manage ? [(BigInt(guildId) + 9n).toString()] : [],
+          nick: u.nick,
+          avatar: u.server_avatar,
+        });
       }
       return ok({
         id: guildId,

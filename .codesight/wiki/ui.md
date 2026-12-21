@@ -1403,7 +1403,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**291 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**292 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1533,11 +1533,12 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SensitiveCover** — `frontend/src/components/Media/SensitiveCover.tsx`
 - **SensitiveHideButton** — `frontend/src/components/Media/SensitiveHideButton.tsx`
 
-### `components/Message` (30)
+### `components/Message` (31)
 
 - **AttachmentDisplay** — props: attachment, tile, testId, roll — `frontend/src/components/Message/AttachmentDisplay.tsx`
 - **AttachmentNotice** — `frontend/src/components/Message/AttachmentNotice.tsx`. What `AttachmentDisplay` draws, in place of the file, for an attachment it cannot open (#2109): one the operator removed ("File removed", `kind="removed"`) or one from a newer app version ("Update Pollis to open this file", `kind="update"`). No retry. Mobile: `MediaStatus` / `MediaImage` / `AttachmentTile` with `lib/media/removed.ts`.
 - **DownloadStatusIcon** — props: status — `frontend/src/components/Message/DownloadStatusIcon.tsx`. Download / spinner / check glyph of `AttachmentDisplay`'s download buttons (#1731).
+- **ImportedAuthorAvatar** — props: avatar, name, size — `frontend/src/components/Message/ImportedAuthorAvatar.tsx`. A moved group's unclaimed Discord author (#1180): their picture in the Discord server, which the move stored as a shared object, opened through `getMediaUrl` like a shared attachment; the letter tile while it opens or when there is none. Mobile: `mobile/components/chat/ImportedAuthorAvatar.tsx`.
 - **KeyChangeNoticeRow** — props: noticeId, peerUserId, peerLabel, at, skin, onVerify — `frontend/src/components/Message/KeyChangeNoticeRow.tsx`
 - **LastMessagePreview** — props: message, isLoading, aliases — `frontend/src/components/Message/LastMessagePreview.tsx`
 - **LightboxActions** — props: status, downloadDisabled, onDownload, onClose — `frontend/src/components/Message/LightboxActions.tsx`
@@ -1608,7 +1609,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 ### `components/ui` (60)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
-- **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter — `frontend/src/components/ui/Avatar.tsx`
+- **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter, imageUrl — `frontend/src/components/ui/Avatar.tsx`
 - **BackMenu** — props: items, onBack — `frontend/src/components/ui/BackMenu.tsx`. `TerminalMenu` ending in "Go back" (Esc too); `DMs`, `Groups`, `Group` (#1731).
 - **BotBadge** — props: groupName — `frontend/src/components/ui/BotBadge.tsx`. The Bot badge (#1182): a quiet `surface-high` tag in `text-dim` (Terminal `[bot]`) beside a bot's name in the member list and right panel, on its messages, after an `@mention` of it and in the mention picker; tooltip "Managed by the admins of <group>". Driven by `isBotUser` (`utils/bots.ts`). Mobile twin: lane E.
 - **Button** — props: children, onClick, disabled, isLoading, loadingText, className, variant, size, type, onKeyDown, onPointerEnter, onFocus, autoFocus, title, activateOn — `frontend/src/components/ui/Button.tsx`. Mobile's `Button` (`mobile/components/ui.tsx`) takes `loading`: disabled, spinner in place of its icons (`<testID>-busy`), announced busy. Slow submits pair it with `mobile/hooks/useSubmitLock.ts`, which claims the action synchronously so a double tap cannot submit twice (pinned by `mobile/tests/busy-feedback.test.ts`).

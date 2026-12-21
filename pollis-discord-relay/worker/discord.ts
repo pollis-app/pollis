@@ -154,7 +154,13 @@ export interface RelayMessage {
   channel_id: string;
   id: string;
   type: number;
-  author: { id: string; username: string; global_name: string | null; bot: boolean };
+  /** `avatar`: the user's own picture hash, or null. */
+  author: { id: string; username: string; global_name: string | null; bot: boolean; avatar: string | null };
+  /**
+   * The author's profile in this server, when the message carries it: the Gateway's
+   * MESSAGE_CREATE does, the REST message list does not (the relay reads the member then).
+   */
+  member: ServerProfile | null;
   content: string;
   timestamp: number;
   edited_timestamp: number | null;
@@ -197,6 +203,24 @@ export function reactionsOf(raw: unknown): RelayReaction[] {
     }
   }
   return out;
+}
+
+/** A member's own profile in one server: its nickname and server picture hash, each or null. */
+export interface ServerProfile {
+  nick: string | null;
+  avatar: string | null;
+}
+
+/** A server profile from Discord's member object, or null for anything else. */
+export function serverProfile(raw: unknown): ServerProfile | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const m = raw as Record<string, unknown>;
+  return {
+    nick: typeof m.nick === "string" && m.nick.trim() !== "" ? m.nick : null,
+    avatar: typeof m.avatar === "string" && m.avatar !== "" ? m.avatar : null,
+  };
 }
 
 /**
@@ -283,7 +307,9 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
       username: String(author.username ?? ""),
       global_name: typeof author.global_name === "string" ? author.global_name : null,
       bot: author.bot === true,
+      avatar: typeof author.avatar === "string" && author.avatar !== "" ? author.avatar : null,
     },
+    member: serverProfile(raw.member),
     content: typeof raw.content === "string" ? raw.content : "",
     timestamp: isoToMs(raw.timestamp) ?? 0,
     edited_timestamp: isoToMs(raw.edited_timestamp),

@@ -264,6 +264,37 @@ async fn attribute_origins(state: &Arc<AppState>, messages: &mut [ChannelMessage
             }
         }
     }
+    overlay_profiles(state, messages).await;
+}
+
+/// A moved group's imported messages (#1180) show their author's newest server profile: the
+/// name and picture Discord shows for them there, whatever the message carried when copied.
+async fn overlay_profiles(state: &Arc<AppState>, messages: &mut [ChannelMessage]) {
+    use crate::commands::discord_move::profiles;
+    let guard = state.local_db.lock().await;
+    let Some(db) = guard.as_ref() else {
+        return;
+    };
+    let mut held: std::collections::HashMap<(String, String), Option<profiles::Profile>> = std::collections::HashMap::new();
+    for m in messages.iter_mut() {
+        if m.sender_id != pollis_api::ingest::IMPORT_SENDER_ID {
+            continue;
+        }
+        let Some(origin) = m.origin.as_mut() else {
+            continue;
+        };
+        if origin.origin.author_name == crate::commands::discord_move::ingest::DELETED_USER {
+            continue;
+        }
+        let key = (m.conversation_id.clone(), origin.origin.author_id.clone());
+        let profile = held
+            .entry(key)
+            .or_insert_with(|| profiles::in_conversation(db.conn(), &m.conversation_id, &origin.origin.author_id).ok().flatten());
+        if let Some(p) = profile {
+            origin.origin.author_name = p.name.clone();
+            origin.author_avatar = p.avatar.clone();
+        }
+    }
 }
 
 /// Local-only read of a channel page; does not trigger ingest.

@@ -246,23 +246,28 @@ status (state `finished`).
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
   `redeem_group_invite_link` on such a link fails with `DiscordProofRequired`.
 - `discord_claims`, `discord_claim_withdraw`, `discord_claim_cancel`: unchanged.
+- A claim also sets the claimer's group alias to their Discord name and picture in the server,
+  once (see "Alias from Discord").
 
 ### `imported_authors({ groupId })` (any member)
 
 ```ts
 [{ source: "discord", external_id: string, display_name: string, message_count: number,
-   claimed_by: string | null, assigned_by_admin: boolean, deleted: boolean }]
+   claimed_by: string | null, assigned_by_admin: boolean, deleted: boolean,
+   avatar?: { object_key, content_hash, sha256, content_type } }]
 ```
 
 Distinct authors of the group's imported messages on this device, bots excluded, most messages
-first. `claimed_by` is the Pollis user the messages are attributed to (an accepted claim, else the
+first. `display_name` and `avatar` are the author's newest server profile (see "Imported
+authors"); `avatar` is absent when there is none. `claimed_by` is the Pollis user the messages are attributed to (an accepted claim, else the
 latest admin assignment), `assigned_by_admin` says which. `deleted`: Discord's "Deleted User".
 
 ### `assign_imported_author({ groupId, source, externalId, userId })` (admins)
 
 Attributes `externalId`'s messages to member `userId`. It is a record posted into the group (as a
 claim is), so every member sees who assigned what. An accepted claim by the author themself takes
-precedence over an assignment. Pass `userId: null` to clear the assignment.
+precedence over an assignment. Pass `userId: null` to clear the assignment. The assigned member's
+own device then sets their group alias from Discord, once (see "Alias from Discord").
 
 ### Messages
 
@@ -270,9 +275,16 @@ precedence over an assignment. Pass `userId: null` to clear the assignment.
 
 ```ts
 origin: { source: "discord", author_id, author_name, message_id, sent_at, edited_at?, reply_to?,
-          ..., claimed_user_id: string | null, on_pollis: boolean } | null
+          ..., claimed_user_id: string | null, on_pollis: boolean,
+          author_avatar?: { object_key, content_hash, sha256, content_type } } | null
 ```
 
+- `author_name`: the name Discord shows for the author in the server, from the newest server
+  profile this device holds (see "Imported authors"), so a rename reaches their older messages.
+- `author_avatar`: their picture in the server, a shared object stored in Pollis. Renderers open
+  it as a shared attachment (`get_media_url` / `get_media_path`, `keyScope: { kind: "content" }`)
+  for an unclaimed author, in place of the letter tile; absent, the letter. A claimed author is
+  drawn as the member, as before.
 - `claimed_user_id`: the member the author's messages are attributed to, or null.
 - `on_pollis`: `claimed_user_id` is a current member of the group. Renderers label every imported
   message "from Discord", and add "not on Pollis" when `on_pollis` is false.
@@ -558,6 +570,60 @@ relay's when it read the counts). An empty list says none are left.
 - **What an older app does.** It reads no snapshot and shows only the Pollis reactions; the DS
   endpoints it uses are unchanged.
 
+### Imported authors
+
+Moved messages show their author as Discord shows them in the server: the name is the server
+nickname, else the global display name, else the username; the picture is the server picture,
+else the user's own (Discord's default picture is not brought). This is for every author; a
+member who claimed, or was assigned, an author is still drawn as themself.
+
+- The relay writes the author's server profile into each message record:
+  `author.name` (that name), `author.profile_at` (when the relay read it) and `author.avatar`
+  (a file reference, or null). An older app reads `author.name` as it always did, so it shows the
+  server name for messages copied from now on, and ignores the rest.
+- The REST message list carries no member, so the backfill reads each author once with Get Guild
+  Member (no privileged intent), and keeps the profile for a day (`author:<id>` in the `Move`
+  object). Someone no longer in the server (Discord answers 404) gets their own name and picture.
+  The Gateway's `MESSAGE_CREATE` carries the member, so each live message brings its author's
+  current profile, which also replaces the kept one. Without the privileged members intent there
+  is no member-update event, so a rename reaches Pollis with that person's next message (or the
+  backfill's next read of them, a day later).
+- The picture is fetched from Discord's CDN once per picture (`<path>.png?size=128`, at most
+  1 MiB), sealed as a shared object exactly as a file is, and stored through the DS as the
+  group's ingest writer (`avatar:<path>` keeps its reference; each page claims it again, so it is
+  stored before a record names it). The record lists it among its file references, so the
+  object is held while any of that author's messages are, is deduplicated across groups, and
+  goes with Undo. Apps never load anything from Discord. A message with Discord's full 10 files
+  has no room for the reference (the DS's cap); it, and one whose picture could not be brought,
+  carries the name but no `profile_at`, so apps keep the profile they hold.
+- Each device keeps the newest profile per author and group (`ingest_author` in the local DB,
+  newest `profile_at` wins, whatever order records arrive in) and draws every message of that
+  author with it (`discord_move/profiles.rs`): `author_name` and `author_avatar` on the origin,
+  the pin list, and `imported_authors`. A secret channel's records carry the profile under the
+  channel's key, so only its members learn the profile of someone who wrote only there.
+
+### Alias from Discord
+
+When a member's Discord identity is linked to them in a moved group, by their own claim or by an
+admin's assignment, their group alias (#2003) becomes their name and picture in the Discord
+server, as their imported messages show them. It is set even when they had an alias, once per
+claim or assignment; they change it afterwards in the alias settings as any alias.
+
+- An alias is its owner's alone (the DS takes it only from them), so the member's own device sets
+  it. Each claim or assignment record a device makes or receives owes one (`discord_alias_owed`,
+  written as the record is stored, `discord_move/alias.rs`). After each catch-up of the group,
+  and right after a claim or an assignment it posts, a device applies what it owes its own
+  account: the name (characters an alias name refuses are dropped, cut to 100), and the picture,
+  opened from the shared object and uploaded as one of the member's own avatar objects (the only
+  pictures an alias may name), re-encoded as any upload. Then it forgets the record.
+- A member who just joined by claiming holds no imported messages yet: the alias waits until the
+  history is read. An author with no imported messages has no profile, so nothing is set.
+- Never applied twice: a later catch-up of the same record changes nothing. A record that no
+  longer stands (withdrawn, or the author assigned to someone else since), or older than 7 days
+  when it is read (a device long offline), is dropped unapplied. Another device of the same
+  member that receives the record live sets the same alias.
+- An older app sets no alias; the member keeps theirs.
+
 ### Relay ↔ DS
 
 - An admin asks the DS for a **move ticket** (HMAC-SHA256 under a key the DS and the relay share,
@@ -577,8 +643,9 @@ relay's when it read the counts). An empty list says none are left.
 Per move (a `Move` Durable Object keyed by group id): the group ↔ server binding, the channel map,
 backfill cursors, the Discord ids of the messages it last saw pinned, the Discord ids of the messages
 whose reactions changed and are still to be read again (never who reacted, nor with what), the newest ingest public key, its id and signing key, job state and counters, the writer
-secret, the invite URL, and the emoji map (Discord emoji id → the group's shortcode and the picture's
-content hash). The `Guild` object holds the reverse binding. No message content, no
+secret, the invite URL, the emoji map (Discord emoji id → the group's shortcode and the picture's
+content hash), and each copied author's server name and picture path with the stored picture's
+reference (forgotten at Finish). The `Guild` object holds the reverse binding. No message content, no
 attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
 Finish or at once on Undo.
 
@@ -672,7 +739,9 @@ Reactions (migration `000076_ingest_reaction`) too: an older DS refuses a `react
 apps that read them can ship in any order after the DS (an older one ignores them).
 The relay goes out before (or with) the
 apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
-but its text keeps Discord's raw `<:name:id>`. Secrets: `docs/deployments.md` → "Secrets:
+but its text keeps Discord's raw `<:name:id>`. Imported authors' profiles need no DS change (the
+picture rides as an ordinary file reference) and no order: an older app ignores the new fields,
+and a newer app with an older relay shows what the records carry, as before. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".
 
 The dev relay calls the dev DS with its access key (`x-pollis-dev-key`, from the Secrets Store

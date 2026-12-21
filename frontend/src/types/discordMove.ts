@@ -2,6 +2,8 @@
 // authors a member list shows. Mirrors pollis-core's `move_sources`, `discord_move_*`,
 // `imported_authors` and `assign_imported_author` (docs/discord-move.md is the contract).
 
+import type { OriginAvatar } from "../utils/messageOrigin";
+
 /** A place history can be brought in from. `live`: Pollis runs it (Discord); `file`: an export read on this device. */
 export interface MoveSource {
   id: "discord" | "slack" | "telegram" | "matrix";
@@ -80,4 +82,6 @@ export interface ImportedAuthor {
   assigned_by_admin: boolean;
   /** The account was deleted at the source ("Deleted User"). */
   deleted: boolean;
+  /** Their picture in the Discord server, stored in Pollis (#1180). Absent: none. */
+  avatar?: OriginAvatar | null;
 }

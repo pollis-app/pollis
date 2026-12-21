@@ -154,8 +154,11 @@ pub(crate) fn record_received(conn: &rusqlite::Connection, id: &str, group_id: &
         crate::diag!("[discord_claim] {group_id}: record {id} did not verify; dropped");
         return;
     };
-    if let Err(e) = store(conn, group_id, &record) {
-        crate::diag!("[discord_claim] {group_id}: record {id} not stored: {e}");
+    match store(conn, group_id, &record) {
+        Ok(0) => {}
+        // New here: the member it links owes their alias from Discord (#1180).
+        Ok(_) => crate::commands::discord_move::alias::owe(conn, group_id, &record),
+        Err(e) => crate::diag!("[discord_claim] {group_id}: record {id} not stored: {e}"),
     }
 }
 
@@ -521,6 +524,8 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
     }
     let record = WireRecord::Claim { v: 1, attestation: token.to_string(), r: B64.encode(entry.r) };
     let id = post(state, &entry.group_id, &conversation_id, &entry.user_id, &record).await?;
+    // Their alias from Discord (#1180), now if this device holds their imported messages.
+    crate::commands::discord_move::alias::apply_owed(state, &entry.group_id, &entry.user_id).await;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     claims
         .iter()
@@ -614,7 +619,9 @@ pub(crate) async fn post(
     }
     with_db(state, |conn| {
         if let Some(stored) = check(&id, group_id, user_id, &bytes) {
-            store(conn, group_id, &stored)?;
+            if store(conn, group_id, &stored)? > 0 {
+                crate::commands::discord_move::alias::owe(conn, group_id, &stored);
+            }
         }
         Ok(())
     })

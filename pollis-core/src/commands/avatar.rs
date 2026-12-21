@@ -53,7 +53,8 @@ pub struct AvatarKey {
     pub ext: String,
 }
 
-fn is_hex64(s: &str) -> bool {
+/// Lower-case hex of a SHA-256 digest.
+pub(crate) fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 

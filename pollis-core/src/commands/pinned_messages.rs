@@ -99,7 +99,16 @@ fn pin_origin(conn: &Connection, snapshot: &PinSnapshot) -> Option<crate::comman
         Some(row) => row,
         None => snapshot.origin.clone(),
     }?;
-    crate::commands::messages::MessageOrigin::from_json(json.as_bytes())
+    let mut origin = crate::commands::messages::MessageOrigin::from_json(json.as_bytes())?;
+    // A moved group's message (#1180) names its author as they are now in the Discord server.
+    if origin.author_name != crate::commands::discord_move::ingest::DELETED_USER {
+        if let Ok(Some(p)) =
+            crate::commands::discord_move::profiles::in_conversation(conn, &snapshot.conversation_id, &origin.author_id)
+        {
+            origin.author_name = p.name;
+        }
+    }
+    Some(origin)
 }
 
 /// The preview a pin shows: the sealed one, else (a pin sealed before #2127) this device's copy
