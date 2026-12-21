@@ -874,11 +874,13 @@ mod tests {
                     emoji: "👍".into(),
                     user_ids: vec!["u-me".into(), "u-bob".into()],
                     count: 2,
+                    imported: 0,
                 },
                 Reaction {
                     emoji: "🎉".into(),
                     user_ids: vec!["u-bob".into()],
                     count: 1,
+                    imported: 0,
                 },
             ],
         );

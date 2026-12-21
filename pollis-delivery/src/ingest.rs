@@ -755,7 +755,7 @@ async fn member_reader(
     req: &RawRequest,
     group_id: &str,
     user_id: Option<&str>,
-) -> Result<Result<(Connection, String, bool), Response>, AppError> {
+) -> Result<Result<(crate::db::ConnGuard, String, bool), Response>, AppError> {
     let who = match authed_user(state, req, user_id).await? {
         Ok(u) => u,
         Err(resp) => return Ok(Err(resp)),
