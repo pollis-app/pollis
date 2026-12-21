@@ -25,16 +25,55 @@ any number of its own, made by its admins.
 
 ## The group's own roles
 
-They do exactly two things, and grant nothing:
+They do exactly three things, and grant no permission:
 
 1. **Mentions.** `@name` in a channel mentions, and notifies, every member of the role who can see
    that channel.
-2. **Secret channel members.** An admin choosing the members of a secret channel (creating one,
-   or adding to one) can pick a role to choose all of its members at once.
+2. **Secret channels that follow a role (#2581).** An admin in a secret channel can give it to
+   roles, the Admin role included (New channel, or the channel's Members page → Add people or
+   roles; a role is taken off on the Members page). Everyone holding one is a member, whoever is
+   given it later joins, and whoever loses every one of them leaves, unless they were added
+   directly. Discord's role-based channel access. The member list says who is there through a
+   role ("through @mods"); someone a role keeps in a channel cannot leave it (only losing the role
+   takes them out). Details below.
+3. **Nothing else.** No permission follows from a role. Reading a secret channel needs
+   membership, which a role gives only through the rows above. A move from Discord makes roles
+   from the server's roles, but Discord's permissions are not mapped onto anything
+   (`docs/discord-move.md` → "Discord roles come across as roles").
 
-No permission or read access follows from them: no gate on the DS reads the role tables. A move
-from Discord makes roles from the server's roles, but Discord's permissions are not mapped onto
-anything (`docs/discord-move.md` → "Discord roles come across as roles").
+## Secret channels given to roles (#2581)
+
+- **Where.** `secret_channel_role(channel_id, role_id)` (migration `000078`); `role_id` is `admin`
+  or a role of the channel's group. The roster stays `secret_channel_member`: the migration's
+  triggers add a `direct = 0` row for every holder and delete it when they hold none of the
+  channel's roles, on every write path (`database.md` → `secret_channel_role`). So every gate,
+  retention floor and MLS reconcile reads one roster, and an app that predates this sees a
+  role-synced channel's members as ordinary members.
+- **Who sets them.** An admin of the group who is in the channel (`POST /v1/channels/secret/roles`,
+  `set_secret_channel_roles`; or `role_ids` on create). An admin outside it may not: giving it to a
+  role they hold would let themselves in. Any admin can still change who holds a role, which is
+  the point of the feature; the picker's line says so ("anyone given that role later joins it").
+- **Joining (MLS).** The channel's keys never reach the DS. A joiner's own device external-joins,
+  as a Discord claimer's does (#2555): the DS wakes the group's room (`membership_changed` with
+  `group_id`) after any role write that moved someone, and the device joins every listed secret
+  channel it holds no group for (desktop in the core's realtime loop; mobile through
+  `join_new_secret_channels`). The membership-version bump also makes the next sender add any
+  device still missing before it seals, which is how an app before #2581 gets in; and the launch
+  sweep catches up every listed conversation. A joiner reads from the join (loss 1).
+- **Leaving (MLS).** A removal needs a commit from a device in the channel. The DS sends the
+  channel's room the `leave` wake (`kind: "leave"`) after a role write that took someone out, so
+  any member device online, an app before #2581 included (the handler is the leave's), stages the
+  removal at once; the bumped membership version makes every sender commit it before its next
+  seal regardless; and the launch / foreground backstop removes a stale leaf. If no member device
+  is online, the removal lands on the first one to come online or send. Mobile, whose realtime
+  does not stage removals, relies on the seal-time and foreground backstops, as for a leave.
+- **Emptied.** A role change that leaves a channel with nobody deletes it, history and all, as the
+  last member's leave does.
+- **From Discord.** A move does not give the secret channels it makes to roles at configure: on
+  Discord, who may view a private channel is not a function of roles alone (member overwrites,
+  denies, Administrator), so syncing to the roles that have an allow overwrite would admit people
+  Discord kept out. Claimers join the channels their signed proof lists, as before; an admin can
+  give a moved channel to roles afterwards.
 
 ## Where they live
 

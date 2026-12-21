@@ -430,9 +430,11 @@ nothing is deleted) and the channel is then gone from its list. `2-admin-count-d
 an admin it still does not list the channel, Group settings shows "1 secret channel you're not
 in" with one row named "Secret channel", and Delete (two taps) removes the section.
 `3-admin-roles.yaml` (#294): the admin makes @crew with the peer in it; the composer offers the
-peer and the role side by side and draws the sent mention; New channel → Secret and a secret
-channel's Add people offer the role above the people, and a tap on it picks the peer. Needs a DS
-with the #2555 and #294 endpoints for both the build and the peer (`POLLIS_DELIVERY_URL`).
+peer and the role side by side and draws the sent mention. #2581: New channel → Secret gives the
+channel to @crew (the peer shows as chosen "In through a role"); its member page shows the peer
+"through @crew" and the Roles section; taking the role off (two taps) takes the peer out; Add
+people or roles gives it back. Needs a DS with the #2555, #294 and #2581 endpoints for both the
+build and the peer (`POLLIS_DELIVERY_URL`; until the dev DS carries #2581, a local DS).
 
 **Device outside the tree (automated, #1571):** `mobile/scripts/maestro-device-outside-tree.sh <device>`
 — one device plus two dev-DS peers (`pollis-tui`'s `outside_tree_peer`, roles

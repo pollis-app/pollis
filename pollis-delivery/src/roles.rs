@@ -18,9 +18,12 @@
 //!   - read: a current member of the group (roles and their members are group metadata, as the
 //!     member list is).
 //!
-//! A group's own role grants nothing: no gate in the DS reads `group_tag`. Leaving or removal from
-//! the group takes the person out of its roles (explicitly, and the migration's trigger as a
-//! backstop).
+//! A group's own role grants no permission: no gate in the DS reads `group_tag`. The one thing a
+//! role reaches is a secret channel given to it (#2581): migration `000078`'s triggers keep that
+//! channel's `secret_channel_member` rows in step with who holds the role, and every role write
+//! below wakes the channels it moved (`secret_channels::settle_role_sync_logged`). Leaving or
+//! removal from the group takes the person out of its roles (explicitly, and the migration's
+//! trigger as a backstop).
 //!
 //! ## From Discord (#1180)
 //!
