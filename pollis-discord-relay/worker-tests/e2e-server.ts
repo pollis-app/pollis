@@ -142,8 +142,22 @@ const server = createServer(async (req, res) => {
         if (Array.isArray(input.reactions)) {
           m.reactions = input.reactions;
         }
+        // The Gateway's member (live): the author's server profile as it is now.
+        if (input.member && typeof input.member === "object") {
+          m.member = input.member;
+        }
         const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
         send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
+        return;
+      }
+      case "/__test/profile": {
+        // A member's server nickname and picture (Get Guild Member's `nick`, `avatar`).
+        const g = relay.mock.guilds.get(G1);
+        if (g) {
+          g.profiles = g.profiles ?? new Map();
+          g.profiles.set(input.user, { ...(input.nick ? { nick: input.nick } : {}), ...(input.avatar ? { avatar: input.avatar } : {}) });
+        }
+        send(res, 200, "application/json", JSON.stringify({ ok: g !== undefined }));
         return;
       }
       case "/__test/emojis": {

@@ -77,6 +77,16 @@ test("dev: Add Test Server binds a test server, and the whole move runs against 
   const first = await openRecord(GROUP, relay.ds.records[0]);
   assert.equal(first.author.id, TEST_USERS[0].id);
   assert.equal(first.attachments.length, 1, "the test file was stored");
+  // The test users' server profiles: Alice's own picture, Bob's nickname and server picture.
+  assert.equal(first.author.name, "Alice");
+  assert.ok(first.author.avatar, "Alice's picture was stored");
+  const opened = await Promise.all(relay.ds.records.map((r) => openRecord(GROUP, r)));
+  const bob = opened.find((b) => b.author.id === TEST_USERS[1].id);
+  assert.equal(bob.author.name, "Bob the Builder");
+  assert.ok(bob.author.avatar);
+  const carol = opened.find((b) => b.author.id === TEST_USERS[2].id);
+  assert.equal(carol.author.name, "Carol");
+  assert.equal(carol.author.avatar, null, "no picture on Discord: none");
   const remind = await relay.call("POST", "/v1/moves/remind", { body: { group_id: GROUP, ticket: await ticket(relay) } });
   assert.equal(remind.status, 200);
   const finish = await relay.call("POST", "/v1/moves/finish", { body: { group_id: GROUP, ticket: await ticket(relay), lock_channels: true } });

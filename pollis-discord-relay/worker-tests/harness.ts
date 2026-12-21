@@ -164,7 +164,12 @@ interface MockGuild {
   channels: Record<string, unknown>[];
   /** The server's custom emoji (`GET /guilds/{id}` → `emojis`); absent: one, `:dragon:`. */
   emojis?: { id: string; name: string; animated: boolean }[];
+  /** Members' server nicknames and pictures (Get Guild Member's `nick`, `avatar`). */
+  profiles?: Map<string, { nick?: string; avatar?: string }>;
 }
+
+/** A real picture (an 8 × 8 PNG): what the CDN serves for any profile picture. */
+export const AVATAR_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EaCBFTEMLQkAaplQAc/OcKAAAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
 
 export interface Logged {
   method: string;
@@ -403,7 +408,7 @@ export class MockDiscord {
         if (!roles) {
           return this.respond(404, { message: "Unknown Member", code: 10007 }, route);
         }
-        return this.respond(200, { user: { id: m[3] }, roles, joined_at: "2020-01-01T00:00:00Z" }, route);
+        return this.respond(200, { user: { id: m[3] }, roles, joined_at: "2020-01-01T00:00:00Z", ...(g.profiles?.get(m[3]) ?? {}) }, route);
       }
       return this.respond(200, {
         id: g.id,
@@ -679,7 +684,8 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
       if (status !== undefined) {
         return new Response(null, { status, headers: status >= 300 && status < 400 ? { location: "https://elsewhere.test/" } : {} });
       }
-      const bytes = mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
+      const picture = /\/avatars\/(?:[0-9]+\/)?[A-Za-z0-9_]+\.png$/.test(url.pathname) ? AVATAR_PNG : null;
+      const bytes = mock.cdn.get(url.origin + url.pathname) ?? picture ?? new TextEncoder().encode(`file at ${url.pathname}`);
       return new Response(bytes, { status: 200 });
     }
     if (url.hostname === "r2.test" && req.method === "PUT") {
