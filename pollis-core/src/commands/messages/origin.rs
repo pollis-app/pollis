@@ -27,11 +27,15 @@ pub struct DisplayOrigin {
     pub claimed_user_id: Option<String>,
     #[serde(default)]
     pub on_pollis: bool,
+    /// A moved group's history: the author's picture in the Discord server, stored in Pollis
+    /// (`discord_move::profiles`). Their name there is `author_name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_avatar: Option<crate::commands::discord_move::profiles::AuthorAvatar>,
 }
 
 impl From<MessageOrigin> for DisplayOrigin {
     fn from(origin: MessageOrigin) -> Self {
-        DisplayOrigin { origin, claimed_user_id: None, on_pollis: false }
+        DisplayOrigin { origin, claimed_user_id: None, on_pollis: false, author_avatar: None }
     }
 }
 

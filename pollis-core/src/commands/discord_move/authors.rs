@@ -28,6 +28,10 @@ pub struct ImportedAuthor {
     pub assigned_by_admin: bool,
     /// Discord's "Deleted User".
     pub deleted: bool,
+    /// Their picture in the Discord server, stored in Pollis (`profiles`); `display_name` is
+    /// their name there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<super::profiles::AuthorAvatar>,
 }
 
 /// Who a source author's messages are attributed to, for a group.
@@ -114,15 +118,19 @@ fn authors_on(conn: &rusqlite::Connection, group_id: &str) -> Result<Vec<AuthorR
 pub async fn imported_authors(state: &Arc<AppState>, group_id: String) -> Result<Vec<ImportedAuthor>> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
     let attribution = attribution(state, &group_id, &user_id).await?;
-    let rows = with_db(state, |conn| authors_on(conn, &group_id)).await?;
+    let (rows, profiles) =
+        with_db(state, |conn| Ok((authors_on(conn, &group_id)?, super::profiles::of_group(conn, &group_id)?))).await?;
     Ok(rows
         .into_iter()
         .filter(|(_, _, _, _, bot)| !bot)
         .map(|(source, external_id, name, count, _)| {
             let held = attribution.of(&source, &external_id).cloned();
+            let deleted = name == super::ingest::DELETED_USER;
+            let profile = (source == "discord" && !deleted).then(|| profiles.get(&external_id)).flatten();
             ImportedAuthor {
-                deleted: name == super::ingest::DELETED_USER,
-                display_name: name,
+                deleted,
+                avatar: profile.and_then(|p| p.avatar.clone()),
+                display_name: profile.map(|p| p.name.clone()).unwrap_or(name),
                 message_count: count,
                 claimed_by: held.as_ref().map(|h| h.0.clone()),
                 assigned_by_admin: held.is_some_and(|h| h.1),
@@ -162,5 +170,7 @@ pub async fn assign_imported_author(
     let conversation_id = discord_claim::first_channel(state, &group_id, &me).await?;
     let record = WireRecord::Assign { v: 1, source, external_id, user_id };
     discord_claim::post(state, &group_id, &conversation_id, &me, &record).await?;
+    // An admin who assigns an author to themself owes their own alias from Discord.
+    super::alias::apply_owed(state, &group_id, &me).await;
     Ok(())
 }

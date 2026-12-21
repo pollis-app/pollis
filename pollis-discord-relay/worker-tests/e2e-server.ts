@@ -13,13 +13,14 @@
  *   GET  /__test/ids                                  the mock's guild, channels and users
  *   POST /__test/authorize { url, user?, guild? }     the admin finishes Add to server → { location, status, page }
  *   POST /__test/claim { url, user }                  someone signs in for a claim → { location, status, page }
- *   POST /__test/message { channel?, content, author?, live?, pinned?, reactions? }  someone writes in Discord
+ *   POST /__test/message { channel?, content, author?, live?, pinned?, reactions?, member? }  someone writes in Discord
  *   POST /__test/react { group, channel?, id, reactions }  the message's reactions are now
  *                                                     `reactions` (Discord's form) and the Gateway
  *                                                     says so; the move reads it again at the next drain
  *   POST /__test/edit { channel?, id, content }       the Gateway reports an edit
  *   POST /__test/delete { channel?, id }              the Gateway reports a delete
  *   POST /__test/drain { group }                      run the backfill until it waits or is done
+ *   POST /__test/profile { user, nick?, avatar? }     a member's server nickname and picture hash
  *   POST /__test/cdn { path, bytes_b64 }              what Discord's CDN serves at a path
  *   POST /__test/cdn_status { path, status }          the CDN answers `status` there instead (null: serve again)
  *   POST /__test/posts                                what the bot posted, pinned and locked
@@ -37,7 +38,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { CH, G1, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
+import { AVATAR_PNG, CH, G1, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
 
 /** How many more `/v1/moves/undo` calls answer 503 (`/__test/fail_undo`). */
 let failUndo = 0;
@@ -55,7 +56,9 @@ const files = async (req: Request): Promise<Response> => {
     if (status !== undefined) {
       return new Response(null, { status });
     }
-    const bytes = relay.mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
+    // A profile picture is a real one (an 8 × 8 PNG): the apps decode it for an alias.
+    const picture = /\/avatars\/(?:[0-9]+\/)?[A-Za-z0-9_]+\.png$/.test(url.pathname) ? AVATAR_PNG : null;
+    const bytes = relay.mock.cdn.get(url.origin + url.pathname) ?? picture ?? new TextEncoder().encode(`file at ${url.pathname}`);
     return new Response(bytes, { status: 200 });
   }
   return fetch(req);

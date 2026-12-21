@@ -10,6 +10,7 @@
 //! call carries a short-lived ticket from the DS that says "this user is an admin of this
 //! group"; the relay holds nothing else that ties it to a person.
 
+pub(crate) mod alias;
 pub mod authors;
 pub(crate) mod channel_key;
 pub mod emoji;
@@ -18,6 +19,7 @@ pub mod dev_seed;
 pub mod ingest;
 pub mod keys;
 pub mod pins;
+pub mod profiles;
 pub mod reactions;
 pub mod seal;
 
