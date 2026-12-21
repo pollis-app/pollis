@@ -29,7 +29,7 @@ interface ReactionVars {
   emoji: string;
 }
 
-/** The list with `userId` added to `emoji`; pure. */
+/** The list with `userId` added to `emoji`; pure. A Discord count (#1180) stays in the pill's. */
 function withReaction(reactions: Reaction[], userId: string, emoji: string): Reaction[] {
   const existing = reactions.find((r) => r.emoji === emoji);
   if (!existing) {
@@ -40,12 +40,12 @@ function withReaction(reactions: Reaction[], userId: string, emoji: string): Rea
   }
   return reactions.map((r) =>
     r.emoji === emoji
-      ? { ...r, user_ids: [...r.user_ids, userId], count: r.user_ids.length + 1 }
+      ? { ...r, user_ids: [...r.user_ids, userId], count: r.user_ids.length + 1 + (r.imported ?? 0) }
       : r,
   );
 }
 
-/** The list with `userId` removed from `emoji`; empty pills drop out. */
+/** The list with `userId` removed from `emoji`; empty pills drop out, Discord counts stay. */
 function withoutReaction(reactions: Reaction[], userId: string, emoji: string): Reaction[] {
   return reactions
     .map((r) => {
@@ -53,7 +53,7 @@ function withoutReaction(reactions: Reaction[], userId: string, emoji: string): 
         return r;
       }
       const user_ids = r.user_ids.filter((id) => id !== userId);
-      return { ...r, user_ids, count: user_ids.length };
+      return { ...r, user_ids, count: user_ids.length + (r.imported ?? 0) };
     })
     .filter((r) => r.count > 0);
 }

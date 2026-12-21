@@ -952,6 +952,33 @@ CREATE TABLE IF NOT EXISTS ingest_edit_seen (
     at_ms     INTEGER NOT NULL
 );
 
+-- The Discord reactions of an imported message (#1180), as the relay's newest snapshot said:
+-- one row per emoji, in Discord's order (`position`), counts only, never who reacted. Merged
+-- with the message's Pollis reactions when they are read (one pill per emoji).
+CREATE TABLE IF NOT EXISTS imported_reaction (
+    message_id TEXT NOT NULL,
+    group_id   TEXT NOT NULL,
+    emoji      TEXT NOT NULL,
+    count      INTEGER NOT NULL CHECK (count >= 1),
+    position   INTEGER NOT NULL,
+    PRIMARY KEY (message_id, emoji)
+);
+CREATE INDEX IF NOT EXISTS idx_imported_reaction_group ON imported_reaction(group_id);
+
+-- The time of the newest reaction snapshot shown for an imported message: an older one
+-- changes nothing.
+CREATE TABLE IF NOT EXISTS imported_reaction_seen (
+    message_id TEXT PRIMARY KEY,
+    group_id   TEXT NOT NULL,
+    at_ms      INTEGER NOT NULL
+);
+
+-- How far this device has read a group's Discord reaction stream (`/v1/read/ingest-reactions`).
+CREATE TABLE IF NOT EXISTS ingest_reaction_cursor (
+    group_id TEXT PRIMARY KEY,
+    seq      INTEGER NOT NULL
+);
+
 -- When this device last rotated a group's ingest ring to repair it (at most hourly).
 CREATE TABLE IF NOT EXISTS ingest_repair (
     group_id TEXT PRIMARY KEY,

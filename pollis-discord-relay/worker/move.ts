@@ -6,11 +6,14 @@
 // What it stores, and only while the move runs: the group ↔ server binding, the channel map,
 // one cursor per channel, the newest ingest public key and its id, job state and counters, the
 // writer secret, the invite URL, and the server's emoji map (Discord id → the group's shortcode
-// and picture hash). No message content, no attachment, no member list, no client address. Everything is deleted at once on Undo, and 7 days after Finish.
+// and picture hash), and the ids of messages whose reactions changed and are still to be read
+// again (never who reacted, nor with what). No message content, no attachment, no member list,
+// no client address. Everything is deleted at once on Undo, and 7 days after Finish.
 //
 // Flow: `begin` (an admin's ticket) → Discord's Add to server → `oauth` binds the server →
 // `preview` / `configure` (channel map, invite) → the alarm backfills, oldest first, as fast as
-// Discord's rate limits allow → `live`: the Gateway's creates, edits and deletes are forwarded →
+// Discord's rate limits allow → `live`: the Gateway's creates, edits and deletes are forwarded,
+// and a message whose reactions changed is read again for its counts →
 // `finish` locks the channels (optional), the bot leaves.
 
 import { randomId } from "./crypto.ts";
@@ -33,14 +36,14 @@ import { dsPost } from "./ds.ts";
 import { type DoState, type Env, now, SINGLETON } from "./env.ts";
 import { download, type FileOutcome, type FileOutcomes, type FileRef, sealFile, storeFile } from "./files.ts";
 import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } from "./http.ts";
-import { deleteId, editId, messageId, pinId } from "./ids.ts";
+import { deleteId, editId, messageId, pinId, reactionsId } from "./ids.ts";
 import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
 import { resultPage } from "./page.ts";
 import { announceChannel, escapeMarkdown, everyonePermissions, visibleToEveryone } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
-import { EMOJI_KEY, type EmojiMap, parseEmojiMap, serverEmojiIds, withEmoji } from "./emoji.ts";
+import { EMOJI_KEY, type EmojiMap, parseEmojiMap, reactionCounts, serverEmojiIds, withEmoji } from "./emoji.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
 export const REVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -221,7 +224,7 @@ export interface MoveChannel {
 interface Pending {
   id: string;
   conversation_id: string;
-  kind: "message" | "edit" | "delete" | "pin";
+  kind: "message" | "edit" | "delete" | "pin" | "reactions";
   target_id: string | null;
   quiet: boolean;
   sent_at_ms: number;
@@ -256,6 +259,25 @@ const chanKey = (id: string) => `chan:${id}`;
 /** A Discord message the move last saw pinned: a pin record went for it, and no unpin since. */
 export const PIN_PREFIX = "pin:";
 const pinKey = (channelId: string, messageId: string) => `${PIN_PREFIX}${channelId}:${messageId}`;
+
+/**
+ * A Discord message whose reactions changed while the move runs (#1180): read again for its
+ * counts once `due` (a burst of reactions is one read), `n` changes seen since it was noted,
+ * `tries` reads Discord did not answer. Ids only: never who reacted, nor with what.
+ */
+export const REACT_PREFIX = "react:";
+const reactKey = (channelId: string, messageId: string) => `${REACT_PREFIX}${channelId}:${messageId}`;
+interface ReactNote {
+  due: number;
+  n: number;
+  tries: number;
+}
+/** How long after a reaction change its message is read again (more changes meanwhile join it). */
+export const REACT_DELAY_MS = 2_000;
+/** At most this many messages are read again per step. */
+export const REACT_PER_STEP = 25;
+/** A message Discord does not answer for this many reads is given up. */
+export const REACT_MAX_TRIES = 5;
 
 function rateLimited(ms: number): HttpError {
   return new HttpError(429, "rate_limited", "Discord is rate limiting the relay; try again shortly.", { retry_after_ms: ms });
@@ -367,6 +389,7 @@ export class Move {
   state: DoState;
   env: Env;
   pumping = false;
+  flushing = false;
 
   constructor(state: DoState, env: Env) {
     this.state = state;
@@ -1163,6 +1186,26 @@ export class Move {
     };
   }
 
+  /**
+   * The snapshot of Discord message `m`'s reactions (#1180): every emoji as the group draws it,
+   * with its count (empty: none left). Read at `now`, which orders it against the message's
+   * other snapshots on the DS.
+   */
+  private async reactionsRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage): Promise<Pending> {
+    const t = now(this.env);
+    const emoji = (await this.state.storage.get<EmojiMap>(EMOJI_KEY)) ?? {};
+    return {
+      id: await reactionsId(meta.group_id, ch.discord_id, m.id, t),
+      conversation_id: ch.pollis_channel_id,
+      kind: "reactions",
+      target_id: await messageId(meta.group_id, ch.discord_id, m.id),
+      quiet: true,
+      sent_at_ms: t,
+      attachments: [],
+      body: { v: 1, discord_message_id: m.id, reactions: reactionCounts(m.reactions, emoji) },
+    };
+  }
+
   /** Note the pins and unpins of `pending` once they are stored. */
   private async notePins(ch: MoveChannel, pending: Pending[]): Promise<void> {
     for (const p of pending) {
@@ -1234,6 +1277,10 @@ export class Move {
         const pin = m.pinned ? await this.pinRecord(meta, ch, m.id, true) : null;
         if (pin) {
           pending.push(pin);
+        }
+        // Its reaction counts, the same way (#1180).
+        if (m.reactions.length > 0) {
+          pending.push(await this.reactionsRecord(meta, ch, m));
         }
       }
     }
@@ -1308,6 +1355,20 @@ export class Move {
       return { forwarded: false };
     }
     const t = now(this.env);
+    if (body.kind === "reaction") {
+      // Reactions changed (#1180): the message is read again for its counts shortly, once for
+      // a burst. A message not copied yet gets them with its copy, and a later read changes
+      // nothing a device shows; one the move does not copy is left out when it is read.
+      if (!isSnowflake(body.id)) {
+        return { forwarded: false };
+      }
+      const key = reactKey(ch.discord_id, body.id);
+      const held = await this.state.storage.get<ReactNote>(key);
+      const note: ReactNote = held ? { ...held, n: held.n + 1 } : { due: t + REACT_DELAY_MS, n: 0, tries: 0 };
+      await this.state.storage.put(key, note);
+      await this.alarmBy(note.due);
+      return { forwarded: true };
+    }
     let rec: Pending | null = null;
     // A pin or unpin comes as an update (Discord's `pinned`), with or without an edit.
     let pin: Pending | null = null;
@@ -1740,11 +1801,8 @@ export class Move {
     }
     await this.state.storage.delete(chans.map((c) => chanKey(c.discord_id)));
     await this.state.storage.delete([...(await this.state.storage.list({ prefix: MISSED_PREFIX })).keys()]);
-    // A delete takes at most 128 keys; a server may have more pins than that.
-    const pins = [...(await this.state.storage.list({ prefix: PIN_PREFIX })).keys()];
-    for (let i = 0; i < pins.length; i += 128) {
-      await this.state.storage.delete(pins.slice(i, i + 128));
-    }
+    await this.deletePrefix(PIN_PREFIX);
+    await this.deletePrefix(REACT_PREFIX);
     const t = now(this.env);
     meta.state = "finished";
     meta.refetch = null;
@@ -1756,6 +1814,14 @@ export class Move {
     await this.save(meta);
     await this.state.storage.setAlarm(t + FINISHED_TTL_MS);
     return { ok: true };
+  }
+
+  /** Every key under `prefix` (a delete takes at most 128 keys; a server may hold more). */
+  private async deletePrefix(prefix: string): Promise<void> {
+    const keys = [...(await this.state.storage.list({ prefix })).keys()];
+    for (let i = 0; i < keys.length; i += 128) {
+      await this.state.storage.delete(keys.slice(i, i + 128));
+    }
   }
 
   /** `@everyone` may no longer send in `channelId`. */
@@ -1802,9 +1868,120 @@ export class Move {
     return { ok: true };
   }
 
+  // ---- reactions (#1180) ----
+
+  /** The alarm runs by `t` at the latest (an earlier one stays). */
+  private async alarmBy(t: number): Promise<void> {
+    const at = await this.state.storage.getAlarm();
+    if (at === null || at > t) {
+      await this.state.storage.setAlarm(t);
+    }
+  }
+
+  /**
+   * Read again the messages whose reactions changed, once due, and post each one's snapshot.
+   * A rate limit, or a post the DS refuses, waits and keeps the notes; a message gone from
+   * Discord, or one Discord does not answer `REACT_MAX_TRIES` times, is given up. A note that
+   * saw more changes while its message was read stays, for one more read.
+   */
+  private async flushReactions(): Promise<void> {
+    const meta = await this.meta();
+    if (!meta || (meta.state !== "copying" && meta.state !== "live")) {
+      return;
+    }
+    const notes = await this.state.storage.list<ReactNote>({ prefix: REACT_PREFIX });
+    if (notes.size === 0) {
+      return;
+    }
+    const t = now(this.env);
+    const due = [...notes].filter(([, n]) => n.due <= t).slice(0, REACT_PER_STEP);
+    const chans = new Map((await this.channels()).map((c) => [c.discord_id, c]));
+    const pending: Pending[] = [];
+    const read: string[] = [];
+    const retry: string[] = [];
+    let wait: number | null = null;
+    for (const [key] of due) {
+      const [channelId, discordId] = key.slice(REACT_PREFIX.length).split(":");
+      const ch = chans.get(channelId);
+      if (!ch || !isSnowflake(discordId)) {
+        read.push(key);
+        continue;
+      }
+      const r = await discord(this.env, { method: "GET", path: `/channels/${channelId}/messages/${discordId}`, auth: "bot" });
+      if (r.kind === "rate_limited") {
+        wait = t + rateLimitWait(r.retry_after_ms);
+        break;
+      }
+      if (r.kind !== "ok" || typeof r.body !== "object" || r.body === null) {
+        // Gone (deleted, or a channel the bot cannot read now): its delete takes its counts.
+        if (r.kind === "error" && (r.status === 404 || r.status === 403)) {
+          read.push(key);
+        } else {
+          retry.push(key);
+        }
+        continue;
+      }
+      const m = normalizeMessage(r.body as Record<string, unknown>, channelId);
+      if (COPIED_TYPES.has(m.type) && m.author.id !== this.env.DISCORD_CLIENT_ID) {
+        pending.push(await this.reactionsRecord(meta, ch, m));
+      }
+      read.push(key);
+    }
+    if (!(await this.current(meta))) {
+      return;
+    }
+    if (pending.length > 0 && (await this.post(meta, pending)) === false) {
+      if (await this.current(meta)) {
+        await this.alarmBy(now(this.env) + 5_000);
+      }
+      return;
+    }
+    // Undone (or begun again) meanwhile: write nothing back.
+    if (!(await this.current(meta))) {
+      return;
+    }
+    const later = now(this.env);
+    for (const key of read) {
+      const was = notes.get(key) as ReactNote;
+      const held = await this.state.storage.get<ReactNote>(key);
+      if (held && held.n !== was.n) {
+        await this.state.storage.put(key, { due: later + REACT_DELAY_MS, n: 0, tries: 0 } satisfies ReactNote);
+      } else {
+        await this.state.storage.delete(key);
+      }
+    }
+    for (const key of retry) {
+      const held = await this.state.storage.get<ReactNote>(key);
+      if (!held || held.tries + 1 >= REACT_MAX_TRIES) {
+        await this.state.storage.delete(key);
+      } else {
+        await this.state.storage.put(key, { ...held, due: later + 30_000, tries: held.tries + 1 } satisfies ReactNote);
+      }
+    }
+    const left = [...(await this.state.storage.list<ReactNote>({ prefix: REACT_PREFIX })).values()];
+    if (wait !== null) {
+      await this.alarmBy(wait);
+    } else if (left.length > 0) {
+      await this.alarmBy(Math.max(later, Math.min(...left.map((n) => n.due))));
+    }
+  }
+
   // ---- retention ----
 
   async alarm(): Promise<void> {
+    await this.alarmStep();
+    // Reactions to read again (#1180), whatever else the alarm was for.
+    if (!this.flushing) {
+      this.flushing = true;
+      try {
+        await this.flushReactions();
+      } finally {
+        this.flushing = false;
+      }
+    }
+  }
+
+  private async alarmStep(): Promise<void> {
     const meta = await this.meta();
     const t = now(this.env);
     if (!meta) {

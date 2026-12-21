@@ -330,6 +330,11 @@ pub enum IngestKind {
     /// the newest per message apart (`ingest_pin`) until a member's device applies it as a
     /// Pollis pin ([`IngestPinsBody`]).
     Pin,
+    /// The reaction counts a Discord message has now (#1180): sealed `{ v, discord_message_id,
+    /// reactions: [{ emoji, count }] }`, a whole snapshot (an empty list: none left). Never in
+    /// the record stream either: the DS keeps the newest per message apart (`ingest_reaction`),
+    /// on a stream of its own that every member's device reads ([`IngestReactionsBody`]).
+    Reactions,
 }
 
 impl IngestKind {
@@ -339,6 +344,7 @@ impl IngestKind {
             IngestKind::Edit => "edit",
             IngestKind::Delete => "delete",
             IngestKind::Pin => "pin",
+            IngestKind::Reactions => "reactions",
         }
     }
 
@@ -348,6 +354,7 @@ impl IngestKind {
             "edit" => IngestKind::Edit,
             "delete" => IngestKind::Delete,
             "pin" => IngestKind::Pin,
+            "reactions" => IngestKind::Reactions,
             _ => return None,
         })
     }
@@ -426,7 +433,42 @@ pub struct IngestHead {
     /// older DS sends none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pins: bool,
+    /// The newest seq of the group's Discord reaction snapshots this member may read
+    /// ([`IngestReactionsBody`]); a device behind it reads them. An older DS sends none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reactions: i64,
 }
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+/// The group's Discord reaction snapshots (#1180) past `after_seq` that the caller may read
+/// (as its records: a secret channel's for its members only), oldest first. Each is a signed,
+/// sealed [`IngestKind::Reactions`] record, the newest of its message; a newer snapshot of a
+/// message replaces the older one and takes a new seq. Members only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestReactionsBody {
+    pub group_id: String,
+    pub after_seq: i64,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestReactionsResponse {
+    /// The group's reset counter (as [`IngestFetchResponse::reset`]).
+    pub reset: i64,
+    pub records: Vec<IngestRecordWire>,
+    /// Where the caller's cursor goes next: the last record's seq when the answer is full,
+    /// else the newest seq it may read (snapshots it may not read are passed over).
+    pub next_seq: i64,
+}
+
+/// At most this many snapshots per [`IngestReactionsBody`] answer.
+pub const MAX_REACTIONS_FETCH: u32 = 200;
+/// At most this many distinct emoji in one snapshot (Discord allows 20 a message).
+pub const MAX_REACTION_EMOJI: usize = 64;
 
 /// The group's Discord pins no device has applied yet, that the caller should apply: of its
 /// public channels for an admin, of the secret channels the caller is in. Each is a signed,

@@ -288,6 +288,21 @@ origin: { source: "discord", author_id, author_name, message_id, sent_at, edited
   the group's: a member who unpins it in Pollis has the last word, and no later device pins it
   again. A message deleted on Discord loses its pin. Undo removes the pins of imported messages.
   No renderer change.
+- **Reactions.** A copied message shows its Discord reactions as counts, per emoji, and a reaction
+  change on Discord while the move is copying or live follows. They are counts, never people
+  (most Discord reactors are not on Pollis), merged with the message's Pollis reactions: one pill
+  per emoji, its `count` the Pollis reactors plus the Discord ones. `Reaction` (from
+  `get_reactions_for_messages` and `get_reactions`) gains `imported`:
+  ```ts
+  { emoji, user_ids, count, imported?: number }   // count = user_ids.length + imported
+  ```
+  Discord's emoji come first, in Discord's order, then the Pollis-only ones; a Pollis emoji and a
+  Discord one that differ only in U+FE0F share a pill. A member reacting with the same emoji adds
+  their own reaction (`add_reaction`, unchanged) and the pill counts one more; taking it back
+  leaves Discord's. The server's custom emoji are the group's `<:shortcode:hash>` tokens, as in
+  text ("Custom emoji"); another custom emoji reads `:name:`. Renderers keep `imported` in a pill
+  when they update it optimistically, and "View reactions" (desktop's panel, mobile's sheet) adds
+  a line "N reactions from Discord" to a tab that has them. Undo removes them.
 
 ### Errors
 
@@ -493,7 +508,55 @@ moved text shows them as it did on Discord.
   move never fails over an emoji. An app from before this change sends no map, and its move
   reads every custom emoji as `:name:`.
 - Undo leaves the emoji in the group (they are the group's now; an admin removes them as any
-  other). Reactions are not moved, so emoji in reactions are not either.
+  other). Reactions use the same map ("Reactions" below).
+
+### Reactions
+
+The relay cannot react in Pollis as the people who reacted on Discord, and most of them have no
+Pollis account, so a message's reactions move as counts: a **snapshot** of every emoji and its
+count, written as a record of kind `reactions` (`target_id` the message's Pollis id, sealed
+`{ v: 1, discord_message_id, reactions: [{ emoji, count }] }`, signed like any record, its time the
+relay's when it read the counts). An empty list says none are left.
+
+- **Backfill.** Discord's message objects carry `reactions` (`count`, super reactions included;
+  `emoji.id` for a custom emoji). A copied message with any gets its snapshot right after it, in
+  the same post: no extra Discord call. Each emoji is written as the app draws it: Unicode as it
+  is, a custom emoji in the move's emoji map as the group's `<:shortcode:hash>`, any other as
+  `:name:` (counts summed when two come to the same).
+- **Live.** The Gateway intent `GUILD_MESSAGE_REACTIONS` (`1 << 10`, not privileged) brings
+  `MESSAGE_REACTION_ADD`, `_REMOVE`, `_REMOVE_ALL` and `_REMOVE_EMOJI`. The Gateway module passes on
+  only which message (never the reactor, their member object or the emoji), and the `Move` object
+  notes it (`react:<channel>:<message>` → when to read it, at most `REACT_DELAY_MS` = 2 s later;
+  more changes meanwhile join it). Its alarm then reads each noted message again
+  (`GET /channels/{c}/messages/{m}`, at most `REACT_PER_STEP` = 25 a step, through the shared rate
+  limiter) and posts its snapshot, so a burst of reactions is one read and one record, and a
+  missed or reordered event cannot leave a count wrong. A message not copied (the bot's own, a
+  system message) posts nothing; one gone from Discord (404, 403) is given up; one Discord does not
+  answer is tried again, at most `REACT_MAX_TRIES` = 5 times. A note that saw more changes while its
+  message was read is read once more. The notes go at Finish and Undo. A Gateway session started
+  before this change keeps its old intents until it next identifies (a resume keeps them), so live
+  reaction changes start with the relay's next fresh session.
+- **DS.** Snapshots are kept apart from the record stream (`ingest_reaction`, migration `000076`):
+  one row per message, the newest by its signed time (an equal or older one is answered
+  `superseded`), never served by `/v1/read/ingest` nor counted in its head, so an older app never
+  meets a kind it does not know. Each row takes the next seq of the group's own reaction stream when
+  it is stored, so a replaced snapshot moves past every cursor. The catch-up's `ingest` head says
+  `reactions: <newest seq>` (over the rows the member may read: a secret channel's for its members
+  only, and, for a device that cannot show a secret channel, none of those). `POST
+  /v1/read/ingest-reactions { group_id, after_seq }` → `{ reset, records, next_seq }`, at most 200,
+  oldest first; `next_seq` is the last record's seq when the answer is full, else the newest seq
+  the member may read, so rows it may not read are passed over. A delete of the message removes its
+  row; Undo and the group's deletion remove them all. A snapshot carries no file.
+- **Devices.** After reading its records, a member's device reads the stream past its own cursor
+  (`ingest_reaction_cursor`) when the head is past it, verifies and opens each snapshot as any
+  record (one it cannot open yet is kept in `ingest_pending` and opened again with the records),
+  and stores the counts (`imported_reaction`, one row per emoji). A snapshot older than the one
+  shown (`imported_reaction_seen`), or of a message deleted on Discord, changes nothing; a delete
+  record drops the message's counts. Undo (the reset counter) and joining a secret channel read the
+  stream again from the start. Every member's device reads them, not only an admin's: they are
+  shown, not applied once like pins.
+- **What an older app does.** It reads no snapshot and shows only the Pollis reactions; the DS
+  endpoints it uses are unchanged.
 
 ### Relay ↔ DS
 
@@ -512,7 +575,8 @@ moved text shows them as it did on Discord.
 ### What the relay stores
 
 Per move (a `Move` Durable Object keyed by group id): the group ↔ server binding, the channel map,
-backfill cursors, the Discord ids of the messages it last saw pinned, the newest ingest public key, its id and signing key, job state and counters, the writer
+backfill cursors, the Discord ids of the messages it last saw pinned, the Discord ids of the messages
+whose reactions changed and are still to be read again (never who reacted, nor with what), the newest ingest public key, its id and signing key, job state and counters, the writer
 secret, the invite URL, and the emoji map (Discord emoji id → the group's shortcode and the picture's
 content hash). The `Guild` object holds the reverse binding. No message content, no
 attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
@@ -554,7 +618,7 @@ secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no beare
 `/v1/relay/key`, `/v1/relay/link-error`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
 `/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
-`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/ingest/claim-role`, and
+`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/read/ingest-reactions`, `/v1/ingest/claim-role`, and
 `ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`.
 
 ## Testing on a device (dev only)
@@ -604,6 +668,8 @@ Order: the DS first (migrations `000068_discord_move`, `000069_ingest_record_sig
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
 harmless; an older DS with this relay fails every move. Pins (migration `000074_ingest_pin`) follow
 the same order: an older DS refuses a `pin` record, which stalls a move until the DS is deployed.
+Reactions (migration `000076_ingest_reaction`) too: an older DS refuses a `reactions` record. The
+apps that read them can ship in any order after the DS (an older one ignores them).
 The relay goes out before (or with) the
 apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
 but its text keeps Discord's raw `<:name:id>`. Secrets: `docs/deployments.md` → "Secrets:

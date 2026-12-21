@@ -70,6 +70,35 @@ export function rewriteEmoji(text: string, map: EmojiMap): string {
   });
 }
 
+/**
+ * A message's reactions as the snapshot a device stores (#1180): each emoji as the app draws it
+ * (Unicode as it is, a custom emoji in the map as the group's `<:shortcode:hash>` token, any
+ * other custom emoji as plain `:name:`), counts summed when two come to the same, in Discord's
+ * order.
+ */
+export function reactionCounts(reactions: { id: string | null; name: string; count: number }[], map: EmojiMap): { emoji: string; count: number }[] {
+  const out: { emoji: string; count: number }[] = [];
+  for (const r of reactions) {
+    let emoji: string;
+    if (r.id) {
+      const hit = map[r.id];
+      emoji = hit ? `<:${hit[0]}:${hit[1]}>` : r.name ? `:${r.name}:` : "";
+    } else {
+      emoji = r.name;
+    }
+    if (!emoji || r.count <= 0) {
+      continue;
+    }
+    const same = out.find((x) => x.emoji === emoji);
+    if (same) {
+      same.count += r.count;
+    } else {
+      out.push({ emoji, count: r.count });
+    }
+  }
+  return out;
+}
+
 /** A record body with its `content` rewritten (`rewriteEmoji`); any other body as it is. */
 export function withEmoji(body: unknown, map: EmojiMap): unknown {
   if (typeof body !== "object" || body === null || typeof (body as { content?: unknown }).content !== "string") {

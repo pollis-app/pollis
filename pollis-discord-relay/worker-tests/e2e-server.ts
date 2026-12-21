@@ -13,7 +13,10 @@
  *   GET  /__test/ids                                  the mock's guild, channels and users
  *   POST /__test/authorize { url, user?, guild? }     the admin finishes Add to server → { location, status, page }
  *   POST /__test/claim { url, user }                  someone signs in for a claim → { location, status, page }
- *   POST /__test/message { channel?, content, author?, live? }  someone writes in Discord
+ *   POST /__test/message { channel?, content, author?, live?, pinned?, reactions? }  someone writes in Discord
+ *   POST /__test/react { group, channel?, id, reactions }  the message's reactions are now
+ *                                                     `reactions` (Discord's form) and the Gateway
+ *                                                     says so; the move reads it again at the next drain
  *   POST /__test/edit { channel?, id, content }       the Gateway reports an edit
  *   POST /__test/delete { channel?, id }              the Gateway reports a delete
  *   POST /__test/drain { group }                      run the backfill until it waits or is done
@@ -136,6 +139,9 @@ const server = createServer(async (req, res) => {
         if (input.pinned === true) {
           m.pinned = true;
         }
+        if (Array.isArray(input.reactions)) {
+          m.reactions = input.reactions;
+        }
         const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
         send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
         return;
@@ -178,6 +184,25 @@ const server = createServer(async (req, res) => {
           "application/json",
           await gateway({ kind: "edit", channel_id: channel, id: input.id, content: m?.content ?? "", edited_timestamp: null, attachments: null, pinned: input.pinned === true, type: m?.type ?? 0, author_id: author.id ?? null }),
         );
+        return;
+      }
+      case "/__test/react": {
+        // Reactions changed on Discord (#1180): the message reads so, and the Gateway says so.
+        const channel = input.channel ?? CH.GENERAL;
+        const m = (relay.mock.messages.get(channel) ?? []).find((x) => x.id === input.id);
+        if (m) {
+          m.reactions = input.reactions;
+        }
+        const out = await gateway({ kind: "reaction", channel_id: channel, id: input.id });
+        // Read again at the next drain, not after the burst wait.
+        const storage = relay.moves.storage(input.group);
+        for (const [k, v] of storage.data) {
+          if (k.startsWith("react:")) {
+            (v as { due: number }).due = 0;
+          }
+        }
+        storage.alarm = Math.min(storage.alarm ?? Date.now(), Date.now());
+        send(res, 200, "application/json", out);
         return;
       }
       case "/__test/delete":

@@ -51,7 +51,7 @@ fn noted_head(group_id: &str) -> Option<IngestHead> {
     HEADS.lock().unwrap_or_else(|p| p.into_inner()).get(group_id).copied()
 }
 
-fn pull_lock(group_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+pub(super) fn pull_lock(group_id: &str) -> Arc<tokio::sync::Mutex<()>> {
     PULLS
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -100,6 +100,8 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
             crate::diag!("[discord_move] retry of kept records for {group_id}: {e}");
         }
     }
+    // The Discord reaction counts of the records read (#1180), on their own stream.
+    super::reactions::pull_if_behind(state, group_id, user_id, head.reactions).await;
     // Discord pins this member should apply (#1180), once the records they name are read.
     if head.pins {
         super::pins::apply_if_owed(state, group_id, user_id).await;
@@ -419,7 +421,7 @@ fn bound_pending(conn: &rusqlite::Connection, group_id: &str, now: i64) -> Resul
 }
 
 /// Apply the opened records in order and keep the rest; the live messages stored, per channel.
-fn store_outcomes(
+pub(super) fn store_outcomes(
     conn: &rusqlite::Connection,
     group_id: &str,
     outcomes: &[(IngestRecordWire, Opened)],
@@ -441,7 +443,10 @@ fn store_outcomes(
             }
             Opened::Plain(bytes) => {
                 // An edit or delete of a record still kept waits with it, so it lands after it.
-                let waits = rec.target_id.as_deref().map(|t| is_pending(conn, t)).transpose()?.unwrap_or(false);
+                // A reactions snapshot needs no message stored (its counts are kept by message
+                // id), and its seq is of another stream, so it never waits.
+                let waits = rec.kind != IngestKind::Reactions
+                    && rec.target_id.as_deref().map(|t| is_pending(conn, t)).transpose()?.unwrap_or(false);
                 if waits {
                     keep_pending(conn, group_id, rec, now, ring_version)?;
                     kept = true;
@@ -896,11 +901,16 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
         }
         // Never in the record stream: a member's device applies pins apart (`super::pins`).
         IngestKind::Pin => {}
+        // Read from their own stream (`super::reactions`); kept here when they did not open.
+        IngestKind::Reactions => super::reactions::apply_snapshot(conn, group_id, rec, plain)?,
         IngestKind::Delete => {
             conn.execute(
                 "INSERT OR IGNORE INTO ingest_tombstone (target_id, group_id) VALUES (?1, ?2)",
                 rusqlite::params![rec.target_id, group_id],
             )?;
+            if let Some(target) = rec.target_id.as_deref() {
+                super::reactions::drop_for(conn, target)?;
+            }
             conn.execute(
                 "UPDATE message SET content = NULL, link_preview = NULL, deleted_at = ?2 \
                  WHERE id = ?1 AND sender_id = ?3 AND deleted_at IS NULL",
@@ -917,6 +927,7 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
 pub(crate) async fn reread_from_start(state: &Arc<AppState>, group_id: &str) -> Result<()> {
     super::with_db(state, |conn| {
         conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
+        super::reactions::reread(conn, group_id)?;
         Ok(())
     })
     .await
@@ -945,6 +956,7 @@ pub(crate) async fn purge_local(state: &Arc<AppState>, group_id: &str) -> Result
         conn.execute("DELETE FROM ingest_tombstone WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("DELETE FROM ingest_edit_seen WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
+        super::reactions::purge(conn, group_id)?;
         Ok(())
     })
     .await

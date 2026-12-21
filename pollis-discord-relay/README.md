@@ -12,7 +12,7 @@ secret, claim key and move ticket key; never a Pollis key. It has no Turso, R2 o
 
 | Durable Object | One per | Holds |
 |---|---|---|
-| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the Discord ids of the messages it last saw pinned, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL |
+| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the Discord ids of the messages it last saw pinned, the Discord ids of the messages whose reactions changed and are still to be read again, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL |
 | `Guild` | Discord server | which group's move the server is bound to, and the mapped channel ids |
 | `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global quota for claim sign-ins |
 | `Gateway` | singleton (shard 0) | one Gateway connection; its session id, resume URL and sequence number |
@@ -62,7 +62,11 @@ Workers Logs and Logpush are off in both configs.
 5. Live: the Gateway's new messages, edits and deletes are forwarded the same way. A message
    pinned on Discord gets a `pin` record after it in the backfill, and a pin or unpin seen live
    (`MESSAGE_UPDATE`'s `pinned`, when it changes from what the `Move` object last saw) gets one
-   too; a member's device makes it a Pollis pin (`docs/discord-move.md` → "Pins").
+   too; a member's device makes it a Pollis pin (`docs/discord-move.md` → "Pins"). A message's
+   reaction counts follow as a `reactions` snapshot: after it in the backfill (Discord's
+   `reactions`), and live from the Gateway's `MESSAGE_REACTION_*` events (intent
+   `GUILD_MESSAGE_REACTIONS`), which name only the message: the `Move` object reads it again
+   shortly after, once per burst (`docs/discord-move.md` → "Reactions").
 6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` (at
    most daily) retries the files a move noted as missed, by Discord ids, and posts edits adding
    them; `finish` locks the

@@ -530,6 +530,111 @@ async fn discord_pins_become_pollis_pins_backfilled_and_live_and_an_unpin_in_pol
     assert!(pinned_texts(&alice, &general).await.is_empty());
 }
 
+/// `message`'s pills on `client`'s device: `(emoji, count, imported)`, in order.
+async fn pills(client: &TestClient, message: &str) -> Vec<(String, u32, u32)> {
+    let mut got = pollis_core::commands::messages::get_reactions_for_messages(vec![message.into()], &client.state)
+        .await
+        .expect("reactions");
+    got.remove(message).unwrap_or_default().into_iter().map(|r| (r.emoji, r.count, r.imported)).collect()
+}
+
+/// The Pollis id of the imported message reading `text`, on `client`'s device.
+async fn imported_id(client: &TestClient, channel: &str, text: &str) -> String {
+    imported(&client.fetch_channel_messages(channel).await)
+        .into_iter()
+        .find(|m| m["content"] == text)
+        .unwrap_or_else(|| panic!("no imported {text:?}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn discord_reactions_come_across_as_counts_merged_with_pollis_reactions_backfilled_and_live() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("rx-alice@test.local").await;
+    let group = alice.create_group("Reacted").await;
+    let general = alice.general_channel_id(&group).await;
+    let mut bob = TestClient::new().await;
+    let bob_profile = bob.sign_up("rx-bob@test.local").await;
+    alice.invite(&group, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.unwrap();
+    bob.accept_invite(invite["id"].as_str().unwrap()).await;
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+
+    // Reacted to on Discord before the move: 3 thumbs up, 2 of the server's custom emoji.
+    let reacted = relay.call(
+        "/__test/message",
+        json!({ "channel": ids.news, "content": "react to this", "author": ids.member, "reactions": [
+            { "count": 3, "me": false, "emoji": { "id": null, "name": "👍" } },
+            { "count": 2, "me": false, "emoji": { "id": "700000000000000001", "name": "elsewhere" } },
+        ] }),
+    );
+    let reacted_id = reacted["message"]["id"].as_str().unwrap().to_string();
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+
+    // Every member sees the counts, as counts: nobody on Pollis reacted.
+    let target = imported_id(&bob, &general, "react to this").await;
+    let want = vec![("👍".to_string(), 3, 3), (":elsewhere:".to_string(), 2, 2)];
+    assert_eq!(pills(&bob, &target).await, want);
+    imported_id(&alice, &general, "react to this").await;
+    assert_eq!(pills(&alice, &target).await, want);
+
+    // A Pollis member reacting with the same emoji adds theirs to the same pill; another emoji is its own.
+    pollis_core::commands::messages::add_reaction(target.clone(), bob.user_id().into(), "👍".into(), &bob.state).await.unwrap();
+    pollis_core::commands::messages::add_reaction(target.clone(), bob.user_id().into(), "🎉".into(), &bob.state).await.unwrap();
+    let mine = pills(&bob, &target).await;
+    assert_eq!(mine[0], ("👍".to_string(), 4, 3));
+    assert_eq!(mine[2], ("🎉".to_string(), 1, 0));
+
+    // Live: Discord's counts change, and every device follows; the Pollis reaction stays.
+    relay.call(
+        "/__test/react",
+        json!({ "group": group, "channel": ids.news, "id": reacted_id, "reactions": [
+            { "count": 5, "me": false, "emoji": { "id": null, "name": "👍" } },
+        ] }),
+    );
+    relay.call("/__test/drain", json!({ "group": group }));
+    alice.fetch_channel_messages(&general).await;
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(pills(&alice, &target).await, vec![("👍".to_string(), 6, 5), ("🎉".to_string(), 1, 0)]);
+    // A second device of a member reads the whole stream from the start. It joins at a newer
+    // epoch, so it keeps the snapshot unopened, like its message, until a member's device adds
+    // a wrap there; then the next read opens both.
+    let alice2 = crate::harness::enroll_second_device(&alice, "rx-alice@test.local").await;
+    let _ = alice2.fetch_channel_messages(&general).await;
+    let _ = alice.fetch_channel_messages(&general).await;
+    alice.process_commits_for(&general).await;
+    alice2.fetch_channel_messages(&general).await;
+    assert_eq!(pills(&alice2, &target).await, vec![("👍".to_string(), 6, 5), ("🎉".to_string(), 1, 0)]);
+
+    // Every reaction removed on Discord: only the Pollis ones are left.
+    relay.call("/__test/react", json!({ "group": group, "channel": ids.news, "id": reacted_id, "reactions": [] }));
+    relay.call("/__test/drain", json!({ "group": group }));
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(pills(&bob, &target).await, vec![("👍".to_string(), 1, 0), ("🎉".to_string(), 1, 0)]);
+
+    // Undo takes the Discord counts with the messages.
+    relay.call(
+        "/__test/react",
+        json!({ "group": group, "channel": ids.news, "id": reacted_id, "reactions": [{ "count": 2, "me": false, "emoji": { "id": null, "name": "🔥" } }] }),
+    );
+    relay.call("/__test/drain", json!({ "group": group }));
+    alice.fetch_channel_messages(&general).await;
+    assert!(pills(&alice, &target).await.iter().any(|p| p.0 == "🔥"));
+    discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert!(!pills(&alice, &target).await.iter().any(|p| p.0 == "🔥"));
+}
+
 async fn group_name(client: &TestClient, group: &str) -> String {
     pollis_core::commands::groups::list_user_groups_with_channels(client.user_id().into(), &client.state)
         .await

@@ -252,6 +252,7 @@ endpoints! {
     Client   ingest::MoveInviteBody             => "/v1/ingest/invite",                  StatusOk;
     Client   ingest::IngestFetchBody            => "/v1/read/ingest",                    ingest::IngestFetchResponse, read;
     Client   ingest::IngestPinsBody             => "/v1/read/ingest-pins",               ingest::IngestPinsResponse, read;
+    Client   ingest::IngestReactionsBody        => "/v1/read/ingest-reactions",          ingest::IngestReactionsResponse, read;
     Client   ingest::DiscordClaimRoleBody       => "/v1/ingest/claim-role",              ingest::DiscordClaimRoleResponse;
     Relay    ingest::RelayRegisterWriterBody    => "/v1/relay/writer",                   ingest::RelayWriterRegistered;
     Relay    ingest::RelayIngestKeyBody         => "/v1/relay/key",                      ingest::RelayIngestKeyResponse;

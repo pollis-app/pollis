@@ -13,6 +13,9 @@
 //   and one the move could not bring reads as its plain shortcode.
 // - Pins: a message pinned on Discord is pinned in Pollis (an admin's device applied it), listed
 //   under its Discord author, and its row's menu offers Unpin.
+// - Reactions: a message's Discord reactions show as counts, one pill per emoji with the Pollis
+//   ones; reacting with the same emoji adds to its pill, and "View reactions" counts the Discord
+//   ones without naming anyone.
 
 import { test, expect, type Page } from "./lib/zero-loss";
 
@@ -119,6 +122,13 @@ function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvit
       [WORK]: [
         ...AUTHORS,
         { source: "discord", external_id: "2004", display_name: "mia_on_discord", message_count: 1, claimed_by: opts.mine ? ME.id : null, assigned_by_admin: false, deleted: false },
+      ],
+    },
+    // Discord's reactions on a moved message, merged by pollis-core with the Pollis ones.
+    reactions: {
+      m_ann: [
+        { emoji: "👍", user_ids: [CARA], count: 4, imported: 3 },
+        { emoji: "🔥", user_ids: [], count: 2, imported: 2 },
       ],
     },
     // A message pinned on Discord, as pollis-core lists it once an admin's device applied it.
@@ -371,6 +381,36 @@ for (const skin of SKINS) {
     await ann.hover();
     await ann.getByTestId("message-actions-more").click();
     await expect(page.getByTestId("pin-button")).toContainText(/unpin/i);
+  });
+}
+
+for (const skin of SKINS) {
+  test(`Discord reactions are counts in the same pills as Pollis reactions — ${skin}`, async ({ page }) => {
+    await boot(page, skin);
+    await page.getByTestId("menu-item-groups").click();
+    await page.getByTestId(`group-option-${WORK}`).click();
+    await page.getByTestId(`channel-option-${GENERAL}`).click();
+    const ann = page.getByTestId("message-m_ann");
+    await expect(ann).toBeVisible();
+    const pills = ann.getByTestId("reaction-pill");
+    await expect(pills).toHaveCount(2);
+    await expect(pills.nth(0).getByTestId("reaction-count")).toHaveText("4");
+    await expect(pills.nth(1).getByTestId("reaction-count")).toHaveText("2");
+    await page.screenshot({ path: `${SHOTS}/${skin}-reactions.png` });
+    // Reacting with the same emoji adds to its pill; taking it back leaves Discord's.
+    await pills.nth(0).click();
+    await expect(pills.nth(0).getByTestId("reaction-count")).toHaveText("5");
+    await expect(pills.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await pills.nth(0).click();
+    await expect(pills.nth(0).getByTestId("reaction-count")).toHaveText("4");
+    // A Discord-only pill is a pill like any: a tap adds the member's own reaction.
+    await pills.nth(1).click();
+    await expect(pills.nth(1).getByTestId("reaction-count")).toHaveText("3");
+    // "View reactions" counts Discord's reactors without naming anyone.
+    await pills.nth(1).click({ button: "right" });
+    await expect(page.getByTestId("reaction-breakdown")).toBeVisible();
+    await expect(page.getByTestId("reaction-breakdown-imported")).toHaveText("2 reactions from Discord");
+    await expect(page.getByTestId("reaction-breakdown-row")).toHaveCount(1);
   });
 }
 

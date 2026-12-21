@@ -104,11 +104,15 @@ export const MessageReactions: React.FC<MessageReactionsProps> = observer(({ mes
       return `${t("reactions.pillLabel", { emoji: spoken, count })}\n${t("reactions.contextHint")}`;
     }
     const { names, others } = summarizeNames(tab.people, nameOf);
+    // Discord's reactors (#1180) are counted with the unnamed rest.
+    const rest = others + tab.imported;
     const list = formatList(names, activeLocale());
     const line =
-      others > 0
-        ? t("reactions.hoverMore", { names: formatList(names, activeLocale(), "unit"), count: others, emoji: spoken })
-        : t("reactions.hoverNames", { names: list, emoji: spoken });
+      names.length === 0
+        ? t("reactions.hoverDiscord", { count: rest, emoji: spoken })
+        : rest > 0
+          ? t("reactions.hoverMore", { names: formatList(names, activeLocale(), "unit"), count: rest, emoji: spoken })
+          : t("reactions.hoverNames", { names: list, emoji: spoken });
     return `${line}\n${t("reactions.contextHint")}`;
   };
 

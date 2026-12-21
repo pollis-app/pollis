@@ -7,11 +7,15 @@ use crate::state::AppState;
 
 /// Aggregated emoji reaction for a message.
 /// `user_ids` is the list of users who reacted with this emoji.
+/// `count` is everyone who did: those Pollis users, plus `imported`, the reactions a message
+/// moved from Discord has there (#1180), which are counts only, never people.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Reaction {
     pub emoji: String,
     pub user_ids: Vec<String>,
     pub count: u32,
+    #[serde(default)]
+    pub imported: u32,
 }
 
 /// The conversation this device has the message filed under, and its author, if it holds it.
@@ -163,12 +167,54 @@ pub async fn get_reactions(
     message_id: String,
     state: &Arc<AppState>,
 ) -> Result<Vec<Reaction>> {
-    let batched = crate::commands::ds_reads::message_reactions(state, vec![message_id]).await?;
-    Ok(batched
+    let ids = vec![message_id];
+    let batched = crate::commands::ds_reads::message_reactions(state, ids.clone()).await?;
+    let mut own = batched
         .into_iter()
         .next()
         .map(|m| group_wire(m.reactions))
-        .unwrap_or_default())
+        .unwrap_or_default();
+    let mut imported = imported_counts(state, &ids).await;
+    if let Some(counts) = imported.remove(&ids[0]) {
+        own = merge_imported(own, counts);
+    }
+    Ok(own)
+}
+
+/// The Discord counts of the moved messages among `ids` (#1180), read from this device. None
+/// when there is no local DB to read (they are only ever an addition).
+async fn imported_counts(state: &Arc<AppState>, ids: &[String]) -> HashMap<String, Vec<(String, u32)>> {
+    let ids = ids.to_vec();
+    super::with_local_conn(state, move |conn| crate::commands::discord_move::reactions::imported_for(conn, &ids))
+        .await
+        .unwrap_or_default()
+}
+
+/// The key two spellings of one emoji share: Discord and an emoji picker may differ only in
+/// the variation selector (U+FE0F).
+fn emoji_key(emoji: &str) -> String {
+    emoji.chars().filter(|c| *c != '\u{fe0f}').collect()
+}
+
+/// One pill per emoji: the Discord counts, in Discord's order, each with the Pollis reactions
+/// of the same emoji added; then the Pollis-only emoji, in their own order.
+fn merge_imported(own: Vec<Reaction>, imported: Vec<(String, u32)>) -> Vec<Reaction> {
+    let mut own: Vec<Option<Reaction>> = own.into_iter().map(Some).collect();
+    let mut out: Vec<Reaction> = Vec::with_capacity(own.len() + imported.len());
+    for (emoji, n) in imported {
+        let key = emoji_key(&emoji);
+        let mine = own.iter_mut().find(|r| r.as_ref().is_some_and(|r| emoji_key(&r.emoji) == key)).and_then(Option::take);
+        match mine {
+            Some(mut r) => {
+                r.imported = n;
+                r.count = (r.user_ids.len() as u32).saturating_add(n);
+                out.push(r);
+            }
+            None => out.push(Reaction { emoji, user_ids: Vec::new(), count: n, imported: n }),
+        }
+    }
+    out.extend(own.into_iter().flatten());
+    out
 }
 
 /// Most ids one DS read carries. A page is 50; bounds each request's body and DS work.
@@ -189,6 +235,11 @@ pub async fn get_reactions_for_messages(
         .map(|chunk| crate::commands::ds_reads::message_reactions(state, chunk.to_vec()));
     for batched in futures_util::future::try_join_all(reads).await? {
         merge_batched(&mut out, batched);
+    }
+    for (id, counts) in imported_counts(state, &unique).await {
+        if let Some(slot) = out.get_mut(&id) {
+            *slot = merge_imported(std::mem::take(slot), counts);
+        }
     }
     Ok(out)
 }
@@ -224,6 +275,7 @@ fn group_wire(wire: Vec<pollis_api::directory::ReactionWire>) -> Vec<Reaction> {
             count: r.user_ids.len() as u32,
             emoji: r.emoji,
             user_ids: r.user_ids,
+            imported: 0,
         })
         .collect()
 }
@@ -263,6 +315,23 @@ mod tests {
         assert_eq!(out["m2"].len(), 1);
         assert_eq!(out["m2"][0].count, 2);
         assert!(!out.contains_key("not-requested"));
+    }
+
+    /// #1180: a moved message's Discord counts and its Pollis reactions are one pill per emoji.
+    #[test]
+    fn discord_counts_merge_with_pollis_reactions_one_pill_per_emoji() {
+        let own = vec![
+            Reaction { emoji: "🎉".into(), user_ids: ids(&["u1"]), count: 1, imported: 0 },
+            Reaction { emoji: "❤\u{fe0f}".into(), user_ids: ids(&["u1", "u2"]), count: 2, imported: 0 },
+        ];
+        let merged = merge_imported(own, vec![("❤".into(), 4), ("<:party:abc>".into(), 2)]);
+        let seen: Vec<(&str, u32, u32, usize)> =
+            merged.iter().map(|r| (r.emoji.as_str(), r.count, r.imported, r.user_ids.len())).collect();
+        assert_eq!(
+            seen,
+            vec![("❤\u{fe0f}", 6, 4, 2), ("<:party:abc>", 2, 2, 0), ("🎉", 1, 0, 1)],
+            "Discord's order first, a Pollis reaction added to the same emoji's count"
+        );
     }
 
     /// #2531: a reaction notifies the message's author, never the reactor, and nobody when the

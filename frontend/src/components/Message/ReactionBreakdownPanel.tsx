@@ -132,6 +132,14 @@ export const ReactionBreakdownPanel: React.FC<ReactionBreakdownPanelProps> = ({
               }
             />
           ))}
+          {tab.imported > 0 ? (
+            <li
+              data-testid="reaction-breakdown-imported"
+              className="px-2.5 py-1.5 text-secondary text-muted"
+            >
+              {t("reactions.fromDiscord", { count: tab.imported })}
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

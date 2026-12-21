@@ -167,6 +167,17 @@ export function ReactionBreakdownSheet({
                     onPress={openProfile}
                   />
                 )}
+                ListFooterComponent={
+                  // Reactions from Discord (#1180): counted, never named.
+                  tab.imported > 0 ? (
+                    <Text
+                      testID="text-reactions-from-discord"
+                      style={[ty.secondary, { color: semantic.dim, paddingHorizontal: space.lg, paddingVertical: space.md }]}
+                    >
+                      {t("reactions.fromDiscord", { count: tab.imported })}
+                    </Text>
+                  ) : null
+                }
               />
             </View>
           ) : null}

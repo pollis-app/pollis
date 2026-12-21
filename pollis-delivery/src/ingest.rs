@@ -668,6 +668,7 @@ pub async fn apply_undo(conn: &Connection, authed: Option<&str>, body: &MoveUndo
     )
     .await?;
     tx.execute("DELETE FROM ingest_pin WHERE group_id = ?1", gid()).await?;
+    tx.execute("DELETE FROM ingest_reaction WHERE group_id = ?1", gid()).await?;
     tx.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     // The run's secret channels stay, their members too; no later claim adds anyone (#2555).
     tx.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
@@ -736,26 +737,40 @@ pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Res
     let Ok(parsed) = serde_json::from_slice::<IngestFetchBody>(&req.body) else {
         return Ok(bad_request("invalid body"));
     };
-    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
-        Ok(u) => u,
+    let (conn, who, capable) = match member_reader(&state, &req, &parsed.group_id, parsed.user_id.as_deref()).await? {
+        Ok(v) => v,
         Err(resp) => return Ok(resp),
     };
-    let conn = state.db.conn().await?;
-    if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
-        return Ok(AuthRejection::Forbidden.into_response());
-    }
     let limit = parsed.limit.unwrap_or(MAX_FETCH).clamp(1, MAX_FETCH);
-    // A secret channel's records only for a device whose build can open them (#2555); with auth
-    // off there is no device to ask, and every record is served as before.
+    Ok(ok_response::<IngestFetchBody>(
+        read_records_for(&conn, &parsed.group_id, parsed.after_seq, limit, &who, capable).await?,
+    ))
+}
+
+/// The caller of a member read of a moved group's imports: the connection, who they are, and
+/// whether their device's build can open a secret channel's records (#2555; with auth off there
+/// is no device to ask, and everything is served as before). A non-member is refused.
+async fn member_reader(
+    state: &AppState,
+    req: &RawRequest,
+    group_id: &str,
+    user_id: Option<&str>,
+) -> Result<Result<(crate::db::ConnGuard, String, bool), Response>, AppError> {
+    let who = match authed_user(state, req, user_id).await? {
+        Ok(u) => u,
+        Err(resp) => return Ok(Err(resp)),
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_member(&conn, group_id, &who).await? {
+        return Ok(Err(AuthRejection::Forbidden.into_response()));
+    }
     let capable = if state.require_auth {
         let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
         crate::secret_channels::device_capable(&conn, &who, device).await?
     } else {
         true
     };
-    Ok(ok_response::<IngestFetchBody>(
-        read_records_for(&conn, &parsed.group_id, parsed.after_seq, limit, &who, capable).await?,
-    ))
+    Ok(Ok((conn, who, capable)))
 }
 
 /// The records of `group_id` that `reader` may read: every one but those of a secret channel
@@ -763,9 +778,14 @@ pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Res
 ///
 /// Fails closed: a record whose channel is gone is served to nobody.
 fn readable_record_sql(reader: &str) -> String {
+    readable_sql("ingest_record", reader)
+}
+
+/// [`readable_record_sql`] over `table` (unaliased), which has `conversation_id` and `group_id`.
+fn readable_sql(table: &str, reader: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM channels rc \
-                 WHERE rc.id = ingest_record.conversation_id AND rc.group_id = ingest_record.group_id \
+                 WHERE rc.id = {table}.conversation_id AND rc.group_id = {table}.group_id \
                    AND (rc.visibility = 'public' OR {}))",
         crate::writes::secret_member_predicate("rc.id", reader)
     )
@@ -794,7 +814,7 @@ pub async fn read_records_for(
 ) -> anyhow::Result<IngestFetchResponse> {
     let head = ingest_head_counting(conn, group_id, Some(reader), capable)
         .await?
-        .unwrap_or(IngestHead { seq: 0, reset: 0, pins: false });
+        .unwrap_or(IngestHead { seq: 0, reset: 0, pins: false, reactions: 0 });
     let device_clause = if capable { "" } else { " AND channel_key = 0" };
     let sql = format!(
         "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
@@ -848,33 +868,35 @@ async fn ingest_head_counting(
     reader: Option<&str>,
     capable: bool,
 ) -> anyhow::Result<Option<IngestHead>> {
-    let mut visible = match reader {
-        Some(_) => readable_record_sql("?2"),
-        None => "1".to_string(),
+    let (mut visible, mut visible_reactions) = match reader {
+        Some(_) => (readable_record_sql("?2"), readable_sql("ingest_reaction", "?2")),
+        None => ("1".to_string(), "1".to_string()),
     };
     if !capable {
         visible.push_str(" AND channel_key = 0");
+        visible_reactions.push_str(" AND channel_key = 0");
     }
     let sql = format!(
         "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1 AND {visible}), 0), \
-                COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)"
+                COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0), \
+                COALESCE((SELECT MAX(seq) FROM ingest_reaction WHERE group_id = ?1 AND {visible_reactions}), 0)"
     );
     let mut rows = match reader {
         Some(r) => conn.query(&sql, libsql::params![group_id.to_string(), r.to_string()]).await?,
         None => conn.query(&sql, libsql::params![group_id.to_string()]).await?,
     };
-    let (seq, reset): (i64, i64) = match rows.next().await? {
-        Some(row) => (row.get(0)?, row.get(1)?),
+    let (seq, reset, reactions): (i64, i64, i64) = match rows.next().await? {
+        Some(row) => (row.get(0)?, row.get(1)?, row.get(2)?),
         None => return Ok(None),
     };
-    if seq == 0 && reset == 0 {
+    if seq == 0 && reset == 0 && reactions == 0 {
         return Ok(None);
     }
     let pins = match reader {
         Some(r) => pins_owed(conn, group_id, r, capable).await?,
         None => false,
     };
-    Ok(Some(IngestHead { seq, reset, pins }))
+    Ok(Some(IngestHead { seq, reset, pins, reactions }))
 }
 
 /// The Discord pins (#1180) `reader` should apply, as SQL over `ingest_pin` (unaliased), the
@@ -910,19 +932,9 @@ pub async fn fetch_pins(State(state): State<AppState>, req: RawRequest) -> Resul
     let Ok(parsed) = serde_json::from_slice::<IngestPinsBody>(&req.body) else {
         return Ok(bad_request("invalid body"));
     };
-    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
-        Ok(u) => u,
+    let (conn, who, capable) = match member_reader(&state, &req, &parsed.group_id, parsed.user_id.as_deref()).await? {
+        Ok(v) => v,
         Err(resp) => return Ok(resp),
-    };
-    let conn = state.db.conn().await?;
-    if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
-        return Ok(AuthRejection::Forbidden.into_response());
-    }
-    let capable = if state.require_auth {
-        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
-        crate::secret_channels::device_capable(&conn, &who, device).await?
-    } else {
-        true
     };
     Ok(ok_response::<IngestPinsBody>(read_pins_for(&conn, &parsed.group_id, &who, capable).await?))
 }
@@ -959,6 +971,82 @@ pub async fn read_pins_for(conn: &Connection, group_id: &str, reader: &str, capa
     }
     let reset = ingest_head(conn, group_id).await?.map(|h| h.reset).unwrap_or(0);
     Ok(IngestPinsResponse { reset, pins })
+}
+
+/// `POST /v1/read/ingest-reactions` (#1180): the group's Discord reaction snapshots past
+/// `after_seq` that the caller may read, oldest first.
+pub async fn fetch_reactions(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<IngestReactionsBody>(&req.body) else {
+        return Ok(bad_request("invalid body"));
+    };
+    let (conn, who, capable) = match member_reader(&state, &req, &parsed.group_id, parsed.user_id.as_deref()).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    Ok(ok_response::<IngestReactionsBody>(
+        read_reactions_for(&conn, &parsed.group_id, parsed.after_seq, &who, capable).await?,
+    ))
+}
+
+/// The snapshots [`fetch_reactions`] answers with. The newest readable seq is read first, so a
+/// snapshot stored meanwhile is never passed over by `next_seq`.
+pub async fn read_reactions_for(
+    conn: &Connection,
+    group_id: &str,
+    after_seq: i64,
+    reader: &str,
+    capable: bool,
+) -> anyhow::Result<IngestReactionsResponse> {
+    let device_clause = if capable { "" } else { " AND channel_key = 0" };
+    let visible = format!("{}{device_clause}", readable_sql("ingest_reaction", "?2"));
+    let newest: i64 = {
+        let sql = format!("SELECT COALESCE(MAX(seq), 0) FROM ingest_reaction WHERE group_id = ?1 AND {visible}");
+        let mut rows = conn.query(&sql, libsql::params![group_id.to_string(), reader.to_string()]).await?;
+        match rows.next().await? {
+            Some(row) => row.get(0)?,
+            None => 0,
+        }
+    };
+    let sql = format!(
+        "SELECT id, conversation_id, seq, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, channel_key \
+         FROM ingest_reaction WHERE group_id = ?1 AND seq > ?3 AND seq <= ?4 AND {visible} ORDER BY seq LIMIT ?5"
+    );
+    let mut rows = conn
+        .query(
+            &sql,
+            libsql::params![
+                group_id.to_string(),
+                reader.to_string(),
+                after_seq,
+                newest,
+                i64::from(MAX_REACTIONS_FETCH)
+            ],
+        )
+        .await?;
+    let mut records = Vec::new();
+    while let Some(row) = rows.next().await? {
+        records.push(IngestRecordWire {
+            id: row.get(0)?,
+            conversation_id: row.get(1)?,
+            seq: row.get(2)?,
+            kind: IngestKind::Reactions,
+            target_id: Some(row.get(3)?),
+            key_id: row.get(4)?,
+            ciphertext: b64(&row.get::<Vec<u8>>(5)?),
+            quiet: row.get::<i64>(6)? != 0,
+            sent_at_ms: row.get(7)?,
+            sig: Some(row.get(8)?),
+            sig_kid: Some(row.get(9)?),
+            channel_key: row.get::<i64>(10)? != 0,
+        });
+    }
+    let next_seq = if records.len() >= MAX_REACTIONS_FETCH as usize {
+        records.last().map(|r| r.seq).unwrap_or(after_seq)
+    } else {
+        newest.max(after_seq)
+    };
+    let reset = ingest_head(conn, group_id).await?.map(|h| h.reset).unwrap_or(0);
+    Ok(IngestReactionsResponse { reset, records, next_seq })
 }
 
 /// Apply Discord pin `pin_id` (#1180) for `conversation_id`'s `message_id`: mark it applied,
@@ -1509,6 +1597,9 @@ pub async fn apply_records(
         if r.kind == IngestKind::Pin && !r.attachments.is_empty() {
             return Ok(RecordsOutcome::Invalid("a pin carries no file"));
         }
+        if r.kind == IngestKind::Reactions && !r.attachments.is_empty() {
+            return Ok(RecordsOutcome::Invalid("reactions carry no file"));
+        }
         if r.attachments.len() > 10 || r.attachments.iter().any(|h| !pollis_api::messages::is_shared_object_id(h)) {
             return Ok(RecordsOutcome::Invalid("attachments must be at most 10 shared object ids"));
         }
@@ -1545,7 +1636,8 @@ pub async fn apply_records(
         let exists = {
             let mut rows = tx
                 .query(
-                    "SELECT 1 FROM ingest_record WHERE id = ?1 UNION ALL SELECT 1 FROM ingest_pin WHERE id = ?1",
+                    "SELECT 1 FROM ingest_record WHERE id = ?1 UNION ALL SELECT 1 FROM ingest_pin WHERE id = ?1 \
+                     UNION ALL SELECT 1 FROM ingest_reaction WHERE id = ?1",
                     libsql::params![r.id.clone()],
                 )
                 .await?;
@@ -1623,6 +1715,77 @@ pub async fn apply_records(
                     libsql::params![r.conversation_id.clone(), target.clone()],
                 )
                 .await?;
+                // And its reactions (every device drops them with the message).
+                tx.execute(
+                    "DELETE FROM ingest_reaction WHERE group_id = ?1 AND target_id = ?2",
+                    libsql::params![body.group_id.clone(), target.clone()],
+                )
+                .await?;
+            }
+            IngestKind::Reactions => {
+                // Kept apart from the record stream, the newest snapshot per message (by its
+                // signed time), on the group's own reaction stream: a newer one takes the next
+                // seq, so every device reads it past its cursor.
+                if tombstoned(target.clone().unwrap_or_default()).await? {
+                    continue;
+                }
+                let newer = {
+                    let mut rows = tx
+                        .query(
+                            "SELECT 1 FROM ingest_reaction WHERE group_id = ?1 AND target_id = ?2 AND sent_at_ms >= ?3",
+                            libsql::params![body.group_id.clone(), target.clone(), r.sent_at_ms],
+                        )
+                        .await?;
+                    rows.next().await?.is_some()
+                };
+                if newer {
+                    superseded.push(r.id.clone());
+                    continue;
+                }
+                // Read before the replaced row goes, so the new seq is past it.
+                let next: i64 = {
+                    let mut rows = tx
+                        .query(
+                            "SELECT COALESCE(MAX(seq), 0) + 1 FROM ingest_reaction WHERE group_id = ?1",
+                            libsql::params![body.group_id.clone()],
+                        )
+                        .await?;
+                    match rows.next().await? {
+                        Some(row) => row.get(0)?,
+                        None => 1,
+                    }
+                };
+                tx.execute(
+                    "DELETE FROM ingest_reaction WHERE group_id = ?1 AND target_id = ?2",
+                    libsql::params![body.group_id.clone(), target.clone()],
+                )
+                .await?;
+                tx.execute(
+                    "INSERT INTO ingest_reaction \
+                         (id, group_id, conversation_id, target_id, seq, key_id, ciphertext, quiet, sent_at_ms, sig, \
+                          sig_kid, channel_key) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    libsql::params![
+                        r.id.clone(),
+                        body.group_id.clone(),
+                        r.conversation_id.clone(),
+                        target,
+                        next,
+                        r.key_id,
+                        ct,
+                        i64::from(r.quiet),
+                        r.sent_at_ms,
+                        r.sig.clone(),
+                        r.sig_kid.clone(),
+                        i64::from(channel_key),
+                    ],
+                )
+                .await?;
+                stored += 1;
+                if !conversations.contains(&r.conversation_id) {
+                    conversations.push(r.conversation_id.clone());
+                }
+                continue;
             }
             IngestKind::Pin => {
                 // Kept apart from the record stream, the newest per message (by its signed

@@ -5,6 +5,8 @@ export interface ReactionInput {
   emoji: string;
   // Oldest reaction first: the DS reads `message_reaction` ORDER BY created_at.
   user_ids: readonly string[];
+  // Reactions a message moved from Discord has there (#1180): counted, never named.
+  imported?: number;
 }
 
 /** What a roster or `get_user_profiles` knows about one user. */
@@ -33,6 +35,8 @@ export interface ReactionTab {
   emoji: string | null;
   count: number;
   people: Reactor[];
+  // Of `count`, the reactions from Discord (#1180), which have no person to list.
+  imported: number;
 }
 
 export const ALL_TAB_KEY = "all";
@@ -122,8 +126,9 @@ export function buildReactionBreakdown(
       person.emojis.push(reaction.emoji);
       people.push(person);
     }
-    if (people.length > 0) {
-      tabs.push({ key: reaction.emoji, emoji: reaction.emoji, count: people.length, people });
+    const imported = Math.max(0, reaction.imported ?? 0);
+    if (people.length + imported > 0) {
+      tabs.push({ key: reaction.emoji, emoji: reaction.emoji, count: people.length + imported, people, imported });
     }
   }
   if (tabs.length > 1) {
@@ -132,6 +137,7 @@ export function buildReactionBreakdown(
       emoji: null,
       count: tabs.reduce((sum, tab) => sum + tab.count, 0),
       people: [...everyone.values()],
+      imported: tabs.reduce((sum, tab) => sum + tab.imported, 0),
     });
   }
   return tabs;
