@@ -110,7 +110,8 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 
 Creates the `create` channels (in a category named after the Discord category, when it has one),
 creates the group's Discord invite link, brings the server's custom emoji into the group (see
-"Custom emoji"), sends the channel and emoji maps to the relay and starts the copy. Returns the
+"Custom emoji") and its roles in as tags (see "Roles become tags"), sends the channel and emoji
+maps to the relay and starts the copy. Returns the
 status (state `copying`). A channel left out of `mapping` is skipped.
 
 ### `discord_move_status({ groupId })` (any member)
@@ -241,6 +242,11 @@ status (state `finished`).
     record only sealed to its registered key. Only the channel's members (later joiners
     through the ring's history) derive it. The relay keeps that key for the whole move, so a
     member removed from the channel can open what is imported after the removal.
+  - The guild proof also lists, as `roles`, the Discord roles this person holds there (#294):
+    role ids, `@everyone` and managed roles left out. The DS puts them in the group's tags made
+    from those roles, on the invite redemption and on `/v1/ingest/claim-role` (which the app now
+    calls for every member whose claim has a guild proof), and remembers which Discord account
+    they claimed, so later role changes follow (see "Roles become tags").
 - `preview_group_invite_link({ token })` now returns
   `{ group_name, discord: { group_id, server_name } | null }`. A non-null `discord` means the link
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
@@ -268,6 +274,11 @@ Attributes `externalId`'s messages to member `userId`. It is a record posted int
 claim is), so every member sees who assigned what. An accepted claim by the author themself takes
 precedence over an assignment. Pass `userId: null` to clear the assignment. The assigned member's
 own device then sets their group alias from Discord, once (see "Alias from Discord").
+
+While the bot is in the server (states `review` to `live`), the admin's device also asks the relay
+for the author's roles (`/v1/moves/member-roles`) and adds `userId` to the tags made from them
+(#294). Best-effort: the assignment stands if that fails, and clearing an assignment takes no one
+out of a tag (an admin does that on the tag).
 
 ### Messages
 
@@ -624,6 +635,40 @@ claim or assignment; they change it afterwards in the alias settings as any alia
   member that receives the record live sets the same alias.
 - An older app sets no alias; the member keeps theirs.
 
+### Roles become tags (#294)
+
+The server's roles become the group's tags (`.codesight/wiki/tags.md`). A tag grants nothing:
+Discord's permissions are not mapped onto Pollis's.
+
+- At configure the admin's device reads the roles from the preview (`GET /guilds/{id}` →
+  `roles`, as the relay passes them on) and makes one tag per role worth one: not `@everyone`
+  (its id is the server's), not one an integration manages (`managed`, or any `tags`: a bot's own
+  role, the booster role, a linked role), and not a name with nothing usable (an emoji-only role).
+  Highest role first, at most 250. The name is the role's under the channel-slug rule (`Raid
+  Team` → `@raid-team`; one the group already uses gets `-2`, `-3`, …), `mentionable` is
+  Discord's "Allow anyone to @mention this role" (off: only the group's admins' mentions of it
+  notify), and `discord_role_id` is the role (one tag per role and group). A configure tried again
+  makes no second tag for a role. Best-effort: a tag the DS refuses is left out; the move never
+  fails over one. Roles nobody holds are kept too: telling would mean listing every member,
+  which needs the Server Members intent (an admin deletes an empty tag like any other).
+- Nobody is in a tag until they move: each claim's signed proof lists the roles its holder has
+  (see Claiming), and the DS adds them, with `added_by` `discord`. An admin's assignment of an
+  author adds the member to the author's roles' tags (see `assign_imported_author`).
+- While the move is copying or live, a role change on Discord (`GUILD_MEMBER_UPDATE`) reaches the
+  tags of the member who claimed that account: the relay posts `/v1/relay/member-roles {
+  group_id, discord_user_id, roles }` with the writer secret; the DS finds the member it
+  remembered at their claim (`discord_move_member`), puts them in the tags of `roles` and takes
+  them out of the other Discord-seeded tags where Discord put them. A row an admin added stays.
+  An account nobody claimed changes nothing, and the relay is told nothing either way. After
+  Finish or Undo the DS forgets who claimed what, and nothing follows any more.
+  **This needs the Server Members intent**, which Discord treats as privileged: the relay asks
+  for it only with `DISCORD_MEMBER_INTENT=1`, which neither config sets. It must first be
+  switched on for the application in Discord's developer portal (and, for a bot in 100 servers
+  or more, approved by Discord); asking for it otherwise closes the Gateway (4014) and stops all
+  live forwarding. Until then a role change on Discord does not reach the tags, and members
+  claim once with the roles they hold then.
+- Undo leaves the tags in the group (they are the group's now, as the channels and emoji are).
+
 ### Relay ↔ DS
 
 - An admin asks the DS for a **move ticket** (HMAC-SHA256 under a key the DS and the relay share,
@@ -670,6 +715,7 @@ on the DS (admins only).
 | `/v1/moves/refetch` | — | `{ started, running, file_outcomes }` (counts: `brought`, `too_large`, `no_link`, `download_3xx`/`4xx`/`5xx`/`network`, `upload_failed`) |
 | `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
 | `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
+| `/v1/moves/member-roles` (#294) | `discord_user_id` | `{ roles }`: the roles they hold on the server, as a claim lists them; `[]` when they are not in it; 409 `not_linked` before Add to server or after Finish |
 | `/v1/moves/key` | admin key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` (at most 16) | `{ ok, key_id, pinned }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`; every answer has the `key_id` the relay holds and the 4 most recently `pinned` entry ids, which may sign |
 
 `GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server on the result
@@ -683,10 +729,10 @@ moves (the `DiscordApi` object's `file_outcomes`).
 The DS endpoints the relay writes through (`Audience::Relay` in `pollis-api/src/lib.rs`, writer
 secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no bearer), `/v1/relay/bind`,
 `/v1/relay/key`, `/v1/relay/link-error`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
-`/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
+`/v1/relay/attachments/register`, `/v1/relay/finish`, `/v1/relay/member-roles` (#294). The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
 `/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/read/ingest-reactions`, `/v1/ingest/claim-role`, and
-`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`.
+`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`, and `discord_role_id` on `/v1/tags/create` (#294).
 
 ## Testing on a device (dev only)
 
@@ -696,14 +742,16 @@ starting with 1, older than Discord itself), signing only with the dev claim key
 
 - **Add to server.** `discord_move_begin` on dev returns a page with the button **"Add Test Server"**
   (and "Use Discord instead"). Tapping it binds a fresh test server named **Test Server** (#general,
-  #announcements, a private #staff, a voice channel, a "Text Channels" category) and returns to
+  #announcements, a private #staff, a voice channel, a "Text Channels" category, and the roles
+  **Admins** and **Raid Team**, which anyone may mention) and returns to
   `pollis://discord-move?group=<id>&result=ok`. Review, configure, the copy (3 messages in each
   text channel, one each from Alice, Bob and Carol, the first in #general with a file), progress, Remind, Undo and Finish then run for real against
   the dev DS, over a fake Discord API.
 - **Claim sign-in.** For a test server, `/claim/start` shows **"Sign in as Alice"**, **"Sign in as Bob
   (admin)"** and **"Sign in as Carol"**. Tapping one signs a real attestation for the device's own
   nonce with the dev claim key and returns to `pollis://discord-claim?attestation=…`. Bob holds
-  Manage Server, so his claim makes him a Pollis admin.
+  Manage Server (the Admins role), so his claim makes him a Pollis admin and puts him in
+  `@admins`; Alice and Carol hold Raid Team, so their claims put them in `@raid-team`.
 
 ### The test peer: a group that has already moved
 
@@ -737,7 +785,13 @@ harmless; an older DS with this relay fails every move. Pins (migration `000074_
 the same order: an older DS refuses a `pin` record, which stalls a move until the DS is deployed.
 Reactions (migration `000076_ingest_reaction`) too: an older DS refuses a `reactions` record. The
 apps that read them can ship in any order after the DS (an older one ignores them).
-The relay goes out before (or with) the
+Tags (migration `000075_group_tags`) follow
+it too: the DS before the relay, whose claims then list roles (an older DS ignores them, so
+claims fill no tags until it is deployed) and whose role changes it accepts (an older DS answers
+`/v1/relay/member-roles` 404, which the relay ignores). An app from this change with an older
+relay seeds the tags but fills none from assignments (the relay answers `/v1/moves/member-roles`
+404; the assignment itself stands). `DISCORD_MEMBER_INTENT` stays unset until the intent is on in
+Discord's developer portal (see "Roles become tags"). The relay goes out before (or with) the
 apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
 but its text keeps Discord's raw `<:name:id>`. Imported authors' profiles need no DS change (the
 picture rides as an ordinary file reference) and no order: an older app ignores the new fields,

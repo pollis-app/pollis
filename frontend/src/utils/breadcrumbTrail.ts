@@ -102,6 +102,18 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
             out.push({ label: t("nav:breadcrumb.deleteBot"), to: pathname });
           }
         }
+      } else if (/^\/groups\/[^/]+\/tags(\/|$)/.test(pathname)) {
+        // Tags (#294): Tags → New tag, or Tags → Tag → Add people.
+        out.push({ label: t("nav:breadcrumb.tags"), to: `/groups/${groupId}/tags` });
+        const tagId = pathname.match(/\/tags\/([^/]+)/)?.[1];
+        if (tagId === "new") {
+          out.push({ label: t("nav:breadcrumb.newTag"), to: pathname });
+        } else if (tagId) {
+          out.push({ label: t("nav:breadcrumb.tag"), to: `/groups/${groupId}/tags/${tagId}` });
+          if (pathname.endsWith("/add")) {
+            out.push({ label: t("nav:breadcrumb.addTagMembers"), to: pathname });
+          }
+        }
       } else if (pathname.endsWith("/secret-channels")) {
         out.push({ label: t("channels:secret.admin.menuRow"), to: pathname });
       } else if (pathname.endsWith("/history")) {

@@ -10,7 +10,8 @@ import { Icon } from "../icons";
 import { ErrorText, Hint } from "./FormBits";
 import { MemberPicker } from "./MemberPicker";
 import { semantic, type as ty, space } from "../../theme/tokens";
-import { useCreateChannel, useGroupMembers } from "../../hooks/queries";
+import { useCreateChannel, useGroupMembers, useGroupTags } from "../../hooks/queries";
+import { applyTagPick, togglePick } from "../../lib/tags";
 import { appStore } from "../../stores/appStore";
 import type { Channel, ChannelCategory } from "../../types";
 
@@ -42,6 +43,7 @@ export function CreateChannelSheet({
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const createChannel = useCreateChannel(groupId);
   const { data: roster = [] } = useGroupMembers(groupId);
+  const { data: tags = [] } = useGroupTags(isAdmin ? groupId : null);
   const me = appStore.currentUser?.id;
   const trimmed = name.trim();
   const secret = visibility === "secret";
@@ -66,15 +68,13 @@ export function CreateChannelSheet({
   };
   const toggle = (userId: string) => {
     clearError();
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(userId)) {
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
-      return next;
-    });
+    setPicked((prev) => togglePick(prev, userId));
+  };
+
+  // An admin may pick a tag (#294): all of its people at once.
+  const pickTag = (userIds: string[], on: boolean) => {
+    clearError();
+    setPicked((prev) => applyTagPick(prev, userIds, on));
   };
 
   const onSubmit = () => {
@@ -169,6 +169,8 @@ export function CreateChannelSheet({
               me={me}
               selected={picked}
               onToggle={toggle}
+              tags={isAdmin ? tags : undefined}
+              onPickTag={pickTag}
               disabled={busy}
               surface="high"
               emptyText={t("channels:secret.create.membersNone")}

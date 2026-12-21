@@ -71,6 +71,10 @@ Workers Logs and Logpush are off in both configs.
    `reactions`), and live from the Gateway's `MESSAGE_REACTION_*` events (intent
    `GUILD_MESSAGE_REACTIONS`), which name only the message: the `Move` object reads it again
    shortly after, once per burst (`docs/discord-move.md` → "Reactions").
+   With `DISCORD_MEMBER_INTENT=1` (off in both configs: the Server Members intent is
+   privileged and must be on in Discord's developer portal first), a member's role change
+   (`GUILD_MEMBER_UPDATE`) goes to the DS as `/v1/relay/member-roles`, which updates the tags of
+   whoever claimed that account (`docs/discord-move.md` → "Roles become tags"). Nothing of it is kept.
 6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` (at
    most daily) retries the files a move noted as missed, by Discord ids, and posts edits adding
    them; `finish` locks the
@@ -80,7 +84,7 @@ Workers Logs and Logpush are off in both configs.
 ## Endpoints
 
 App (`{ group_id, ticket, … }`, all `POST`): `/v1/moves/begin`, `/v1/moves/preview`,
-`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/refetch`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/key`
+`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/refetch`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/member-roles` (#294), `/v1/moves/key`
 (admin key ticket). Shapes:
 `docs/discord-move.md` → "Relay API".
 

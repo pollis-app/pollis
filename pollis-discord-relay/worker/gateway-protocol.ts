@@ -1,13 +1,22 @@
 // Discord Gateway protocol as pure functions: (state, input) -> (state, actions). No socket, no
 // timers, no storage here, so every transition is unit-testable.
 //
-// Only new messages, edits, deletes, "these reactions changed" and "the bot was removed from a server" leave this module
-// (#1180: a moving group's live forwarding). Everything else is ignored.
+// Only new messages, edits, deletes, "these reactions changed", a member's roles (#294, with the
+// Server Members intent) and "the bot was removed from a server" leave this module (#1180: a
+// moving group's live forwarding). Everything else is ignored.
 
 import { attachmentMeta, type EditAttachment, isoToMs } from "./discord.ts";
 
 /** GUILDS, GUILD_MESSAGES, GUILD_MESSAGE_REACTIONS (#1180: reaction counts), MESSAGE_CONTENT. */
 export const INTENTS = (1 << 0) | (1 << 9) | (1 << 10) | (1 << 15);
+
+/** Server Members (privileged): `GUILD_MEMBER_UPDATE`, so a role change reaches a moved group's tags (#294). */
+export const GUILD_MEMBERS_INTENT = 1 << 1;
+
+/** The intents to identify with: Server Members only when the relay is configured for it. */
+export function gatewayIntents(env: { DISCORD_MEMBER_INTENT?: string }): number {
+  return env.DISCORD_MEMBER_INTENT === "1" ? INTENTS | GUILD_MEMBERS_INTENT : INTENTS;
+}
 
 export const OP = {
   DISPATCH: 0,
@@ -70,6 +79,7 @@ export type RelayGatewayEvent =
   | { kind: "delete"; guild_id: string; channel_id: string; id: string }
   /** The reactions of message `id` changed: only which message, never who or with what. */
   | { kind: "reaction"; guild_id: string; channel_id: string; id: string }
+  | { kind: "member_roles"; guild_id: string; user_id: string; roles: string[] }
   | { kind: "guild_removed"; guild_id: string };
 
 export type GatewayAction =
@@ -89,6 +99,8 @@ export type GatewayInput =
 export interface GatewayContext {
   token: string;
   random: () => number;
+  /** Defaults to [`INTENTS`]. */
+  intents?: number;
 }
 
 export function gatewayStep(
@@ -175,7 +187,7 @@ export function gatewayStep(
                 op: OP.IDENTIFY,
                 d: {
                   token: ctx.token,
-                  intents: INTENTS,
+                  intents: ctx.intents ?? INTENTS,
                   properties: { os: "linux", browser: "pollis-discord-relay", device: "pollis-discord-relay" },
                 },
               },
@@ -292,6 +304,17 @@ function dispatch(state: GatewayState, t: string | null, d: unknown, actions: Ga
       const id = str(data.message_id);
       if (guild && channel && id) {
         actions.push({ type: "dispatch", event: { kind: "reaction", guild_id: guild, channel_id: channel, id } });
+      }
+      break;
+    }
+    case "GUILD_MEMBER_UPDATE": {
+      // Only with the Server Members intent. A bot's roles never make a tag member.
+      const guild = str(data.guild_id);
+      const user = (data.user ?? null) as Record<string, unknown> | null;
+      const id = user ? str(user.id) : null;
+      if (guild && id && user?.bot !== true && Array.isArray(data.roles)) {
+        const roles = data.roles.filter((r): r is string => typeof r === "string");
+        actions.push({ type: "dispatch", event: { kind: "member_roles", guild_id: guild, user_id: id, roles } });
       }
       break;
     }

@@ -64,6 +64,7 @@ export const AddSecretChannelMembersPage: React.FC = observer(() => {
             disabled={add.isPending}
             emptyLabel={t("secret.add.nobody")}
             testId="secret-add-picker"
+            offerTags
           />
         )}
         {add.isError && (

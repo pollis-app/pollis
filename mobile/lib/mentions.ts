@@ -83,6 +83,8 @@ export interface MentionCandidate {
   aliasAvatarUrl?: string | null;
   /** A bot (#1182): the picker shows the Bot badge on its row. */
   isBot?: boolean;
+  /** A group tag (#294), not a person: `username` is its name, this its member count. */
+  tagMembers?: number;
 }
 
 const MENTION_SUGGESTION_LIMIT = 8;

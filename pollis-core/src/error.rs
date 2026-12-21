@@ -178,6 +178,10 @@ pub enum UserError {
     /// as [`Error::UserDetail`] with [`secret_channel_needs_update_english`], which the apps
     /// read the names back out of.
     SecretChannelNeedsUpdate,
+    /// #294: a tag name has no letter or digit to keep, or is one of the reserved names.
+    TagNameInvalid,
+    /// #294: another tag of the group already has that name.
+    TagNameTaken,
     /// The group no longer exists.
     GroupGone,
     /// A group-alias update that changes nothing.
@@ -286,6 +290,8 @@ impl UserError {
             UserError::ChannelGone => "channel_gone",
             UserError::ChannelNameTaken => "channel_name_taken",
             UserError::SecretChannelNeedsUpdate => "secret_channel_needs_update",
+            UserError::TagNameInvalid => "tag_name_invalid",
+            UserError::TagNameTaken => "tag_name_taken",
             UserError::GroupGone => "group_gone",
             UserError::NothingToChange => "nothing_to_change",
             UserError::MessageNotSentYet => "message_not_sent_yet",
@@ -372,6 +378,8 @@ impl UserError {
             UserError::ChannelGone => "channel not found",
             UserError::ChannelNameTaken => "There's already a channel with that name.",
             UserError::SecretChannelNeedsUpdate => "Someone needs to update Pollis first.",
+            UserError::TagNameInvalid => "A tag name needs a letter or a number.",
+            UserError::TagNameTaken => "There's already a tag with that name.",
             UserError::GroupGone => "group not found",
             UserError::NothingToChange => "nothing to change",
             UserError::MessageNotSentYet => "message has not been sent yet",
@@ -436,7 +444,7 @@ pub fn secret_channel_needs_update_english(names: &str) -> String {
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 68] = [
+    const ALL: [UserError; 70] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -472,6 +480,8 @@ mod user_error_tests {
         UserError::ChannelGone,
         UserError::ChannelNameTaken,
         UserError::SecretChannelNeedsUpdate,
+        UserError::TagNameInvalid,
+        UserError::TagNameTaken,
         UserError::GroupGone,
         UserError::NothingToChange,
         UserError::MessageNotSentYet,

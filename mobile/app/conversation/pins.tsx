@@ -137,6 +137,7 @@ function PinnedMessagesScreen() {
               selfName={body.selfName}
               mentionLabels={body.mentionLabels}
               botMentions={body.botMentions}
+              selfTags={body.selfTags}
             />
           ) : null}
           {preview.text && linkPreview ? (

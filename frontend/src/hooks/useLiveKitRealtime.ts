@@ -23,6 +23,7 @@ import { botQueryKeys } from './queries/useBots';
 import { botAppQueryKeys } from './queries/useBotApps';
 import { blocksQueryKeys } from './queries/useBlocks';
 import { aliasQueryKeys, channelAliasName } from './queries/useGroupAliases';
+import { tagQueryKeys } from './queries/useGroupTags';
 import { notify, setNotifyPrefs, setMutedChannels, loadDeviceCallRingtone } from '../utils/notify';
 import { logIgnored } from '../utils/log';
 import { runMessageWake, type WakeFresh } from '../utils/messageWake';
@@ -127,6 +128,11 @@ type RealtimeEvent =
   | {
     // #1182: a host joined one of this admin's bots; DS-only.
     type: 'bots_changed';
+    group_id: string;
+  }
+  | {
+    // #294: a group's tags or their members changed; DS-only.
+    type: 'tags_changed';
     group_id: string;
   }
   | {
@@ -647,6 +653,11 @@ export function useLiveKitRealtime() {
         queryClientRef.current.invalidateQueries({ queryKey: botQueryKeys.all });
         // #2005: an approval or the runtime's report changed; the bot's App section re-reads.
         queryClientRef.current.invalidateQueries({ queryKey: botAppQueryKeys.all });
+        return;
+      }
+
+      if (event.type === 'tags_changed') {
+        queryClientRef.current.invalidateQueries({ queryKey: tagQueryKeys.group(event.group_id) });
         return;
       }
 

@@ -74,6 +74,11 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "user_preferences",
     "users",
     "group_alias",
+    // #294: the account's tag memberships and Discord claim memory; a tag it made stays,
+    // its `created_by` blanked to the tag's own id.
+    "group_tag",
+    "group_tag_member",
+    "discord_move_member",
     "vault_attachment_ref",
     "vault_message",
     // #2109: the account's pending claims on shared objects.
@@ -92,6 +97,10 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "channel_category",
     "channel_mute",
     "group_alias",
+    // #294: a group's tags, their members and who claimed what in its move.
+    "group_tag",
+    "group_tag_member",
+    "discord_move_member",
     "channels",
     "conversation_membership_version",
     "conversation_seq",
@@ -308,6 +317,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // hang on the group membership (the caller tears down any it emptied).
     conn.execute("DELETE FROM secret_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM secret_channel_left WHERE user_id = ?1", uid()).await?;
+    // #294: tag memberships hang on the group membership too.
+    crate::tags::purge_user(conn, user_id).await?;
     conn.execute("DELETE FROM group_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM dm_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute(
@@ -621,6 +632,8 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     conn.execute("DELETE FROM group_invite_link WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM group_invite WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM group_join_request WHERE group_id = ?1", gid()).await?;
+    // Its tags (#294), before the memberships they hang on.
+    crate::tags::purge_group(conn, group_id).await?;
     conn.execute("DELETE FROM group_member WHERE group_id = ?1", gid()).await?;
     // Every alias in the group (#2003), current and former members'.
     crate::aliases::purge_aliases_where(conn, "group_id = ?1", &[group_id.to_string()]).await?;

@@ -1522,6 +1522,15 @@ The payload is now `data: { h }` and nothing else, and `mobile/lib/push/routing.
 
 **Lifecycle.** A row survives leave and removal (a rejoin restores it). It goes with an owner or admin reset, with the group (`teardown::purge_group`) and with the account or an identity reset (`teardown::purge_user_rows`).
 
+### group_tag / group_tag_member / discord_move_member _(migration 000075, #294)_
+- `group_tag(id PK, group_id, name, mentionable 0|1 DEFAULT 1, discord_role_id NULL, created_by, created_at)`; UNIQUE `(group_id, name)`; partial UNIQUE index `idx_group_tag_discord_role(group_id, discord_role_id) WHERE discord_role_id IS NOT NULL`
+- `group_tag_member(tag_id, user_id, added_by, added_at)`, PK `(tag_id, user_id)`; index by `user_id`
+- `discord_move_member(group_id, discord_user_id, user_id, claimed_at)`, PK `(group_id, discord_user_id)`; index by `user_id`
+
+**What it is.** A tag is a named subset of a group's members that its admins manage; it grants nothing (no DS gate reads these tables). `name` is what follows `@`: the CHECK holds it to 1–32 of `a-z0-9_-`, starting and ending with a letter or digit, never `all` / `everyone` / `here` (the same rule as `pollis_api::tags::is_tag_name`). `mentionable = 0`: only the group's admins may mention it (the sender's device decides; the DS cannot read mentions). `discord_role_id`: the Discord role a move seeded it from, one tag per role. `group_tag_member.added_by` is the admin, or `discord` for a row a claim's proof or a live role change made, which only a later role change takes away. `discord_move_member` remembers which member claimed which Discord account in a moving group, so a role change the relay reports (`/v1/relay/member-roles`) reaches the right member; it goes at Finish, Undo, leave/removal and account deletion.
+
+**Invalid states.** `group_tag_member_insert_guard` refuses a row for anyone who is not a current member of the tag's group; `group_tag_member_update_guard` refuses re-pointing a row; `group_tag_group_fixed` refuses moving a tag to another group; `group_member_leaves_tags` (AFTER DELETE ON `group_member`) and `group_tag_delete_members` cascade as a backstop for the explicit deletes in `tags::leave_all_in_group`, `tags::purge_group` and `tags::purge_user`. The read (`tags::list_tags`) also joins `group_member`, so a stranded row is never served. Tests: `pollis-delivery/tests/group_tags.rs`.
+
 ### avatar_release _(migration 000051, #2003)_
 - `r2_key` TEXT PRIMARY KEY, `released_at` TEXT NOT NULL DEFAULT `datetime('now')`
 

@@ -15,6 +15,7 @@ import { groupQueryKeys, useUserGroupsWithChannels } from "./queries/useUserGrou
 import { groupInviteQueryKeys } from "./queries/useGroupInvites";
 import { secretChannelQueryKeys } from "./queries/useSecretChannels";
 import { aliasQueryKeys } from "./queries/useGroupAliases";
+import { tagQueryKeys } from "./queries/useGroupTags";
 import { botQueryKeys } from "./queries/useBots";
 import { discordMoveQueryKeys } from "./queries/useDiscordMove";
 import { botAppQueryKeys } from "./queries/useBotApps";
@@ -211,6 +212,10 @@ export function useInboxRealtime() {
           void qc.invalidateQueries({ queryKey: botQueryKeys.all });
           // #2005: an approval or the runtime's report changed; the bot's App section re-reads.
           void qc.invalidateQueries({ queryKey: botAppQueryKeys.all });
+          break;
+        case "tags_changed":
+          // #294: an admin changed this group's tags; the tags pages, the composer and mentions re-read.
+          void qc.invalidateQueries({ queryKey: tagQueryKeys.group(event.group_id) });
           break;
         case "discord_move_status":
           // #1180: a move's progress or state changed; the open Bring in history page redraws.

@@ -11,6 +11,7 @@ import {
   type GatewayAction,
   type GatewayInput,
   type GatewayState,
+  gatewayIntents,
   gatewayStep,
   gatewayUrl,
   initialState,
@@ -156,7 +157,7 @@ export class Gateway {
   }
 
   private step(input: GatewayInput): GatewayAction[] {
-    const { state, actions } = gatewayStep(this.gw, input, { token: this.token, random: Math.random });
+    const { state, actions } = gatewayStep(this.gw, input, { token: this.token, random: Math.random, intents: gatewayIntents(this.env) });
     this.gw = state;
     return actions;
   }

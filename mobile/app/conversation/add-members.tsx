@@ -12,8 +12,11 @@ import { space } from "../../theme/tokens";
 import {
   useAddSecretChannelMembers,
   useGroupMembers,
+  useGroupTags,
   useSecretChannelMembers,
 } from "../../hooks/queries";
+import { applyTagPick } from "../../lib/tags";
+import { isGroupAdmin } from "../../lib/identityFields";
 import { appStore } from "../../stores/appStore";
 import { useThemeRerender } from "../../components/theme";
 
@@ -31,6 +34,16 @@ function AddSecretChannelMembers() {
   const inIt = useMemo(() => new Set(members.map((m) => m.user_id)), [members]);
   const add = useAddSecretChannelMembers(channelId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+
+  // An admin may pick a tag (#294): all of its people not in the channel yet, at once.
+  const iAmAdmin = isGroupAdmin(roster.find((m) => m.user_id === me)?.role, undefined);
+  const { data: tags = [] } = useGroupTags(iAmAdmin ? groupId : null);
+  const pickTag = (userIds: string[], on: boolean) => {
+    if (add.isError) {
+      add.reset();
+    }
+    setPicked((prev) => applyTagPick(prev, userIds, on));
+  };
 
   const toggle = (userId: string) => {
     if (add.isError) {
@@ -65,6 +78,8 @@ function AddSecretChannelMembers() {
           exclude={inIt}
           selected={picked}
           onToggle={toggle}
+          tags={iAmAdmin ? tags : undefined}
+          onPickTag={pickTag}
           disabled={add.isPending}
           emptyText={t("secretChannel.add.everyoneIn")}
         />

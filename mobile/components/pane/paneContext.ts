@@ -27,6 +27,8 @@ const PANE_PATHS = [
   "/group/emoji",
   "/group/requests",
   "/group/bots",
+  "/group/tags",
+  "/group/tag",
   "/group/bot",
   "/group/add-bot",
   "/group/history",

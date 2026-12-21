@@ -12,7 +12,7 @@ import { SettingsSection } from "../components/ui/SettingsSection";
 import { ConfirmBlock } from "../components/ui/ConfirmBlock";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
-import { Avatar } from "../components/ui/Avatar";
+import { PersonRow } from "../components/Channels/PersonRow";
 import { errorMessage } from "../utils/errorMessage";
 import { activeLocale } from "../utils/format";
 import { isSecretChannel, memberName } from "../utils/secretChannels";
@@ -69,14 +69,7 @@ export const SecretChannelMembersPage: React.FC = observer(() => {
           ) : (
             <ul className="flex flex-col gap-3" data-testid="secret-members-list">
               {sorted.map((m) => (
-                <li key={m.user_id} className="flex items-center gap-3 min-w-0" data-testid={`secret-member-${m.user_id}`}>
-                  <Avatar avatarKey={m.avatar_url ?? null} size={28} />
-                  <bdi className="truncate text-body text-fg">{memberName(m)}</bdi>
-                  {m.display_name && m.username && (
-                    <bdi className="truncate text-secondary text-muted">@{m.username}</bdi>
-                  )}
-                  {m.user_id === me && <span className="shrink-0 text-secondary text-muted">{t("members.self")}</span>}
-                </li>
+                <PersonRow key={m.user_id} person={m} isSelf={m.user_id === me} testId={`secret-member-${m.user_id}`} />
               ))}
             </ul>
           )}

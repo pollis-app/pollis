@@ -114,6 +114,8 @@ mod rich_push;
 mod share;
 #[path = "flows/group_aliases.rs"]
 mod group_aliases;
+#[path = "flows/group_tags.rs"]
+mod group_tags;
 #[path = "flows/reports.rs"]
 mod reports;
 #[path = "flows/sealed_sender.rs"]

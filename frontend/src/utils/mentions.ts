@@ -99,6 +99,11 @@ export interface MentionCandidate {
   avatarUrl?: string;
   /** A bot account (#1182): the picker shows the Bot badge. */
   isBot?: boolean;
+  /**
+   * A group tag (#294), not a person: `username` is the tag's name and `userId` is `tag:<id>`.
+   * The picker shows how many people it reaches.
+   */
+  tag?: { memberCount: number };
 }
 
 /** Max suggestions shown at once, matching Slack's composer list depth. */

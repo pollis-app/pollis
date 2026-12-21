@@ -628,6 +628,42 @@ realtime `membership_changed`). Copy is `channels:secret.*`.
 
 Playwright: `e2e/secret-channels.spec.ts`, and the private-channel row in `e2e/discord-move.spec.ts`.
 
+### Group tags on desktop (#294)
+
+A tag names some of a group's members (`@moderators`); `@name` in a channel notifies its members
+who can see the channel, and an admin picking people for a secret channel may pick a tag to choose
+all of them. A tag grants nothing. The core and its rules: `commands.md` → "Group tags"; a move
+from Discord seeds them from the server's roles (`docs/discord-move.md`). Hooks in
+`hooks/queries/useGroupTags.ts` (key `['groups', 'tags', groupId]`, invalidated by the realtime
+`tags_changed`), pure helpers in `utils/tags.ts`. Copy is `channels:tags.*`. Every screen is an
+existing pattern; nothing new is styled.
+
+- **Group menu**: admins get "Tags" (lucide `Tag`) beside Rename and Bots, opening
+  `/groups/$groupId/tags`, Bots' page shape: a sentence, a `NavigableList` of `@name` with
+  "N people · Only admins can mention · From Discord" under it, and New tag. A member gets no row.
+- **New tag** (`…/tags/new`): the form pattern. The name (`TextInput`, its rule under it; the core
+  normalizes "Raid Team" to `raid-team`), who may mention it (`TagMentionChoice`, the labelled
+  `RadioList` New channel uses: Anyone in the group / Only admins), and its first people
+  (`SecretMemberPicker`). A taken or empty name is the core's coded error under the form.
+- **A tag's page** (`…/tags/$tagId`): `SettingsSection`s in the order an admin needs them: its
+  people (`PersonRow`, the secret channel member page's row, with a red Remove; Add people opens
+  `…/tags/$tagId/add`, the picker minus who is in), who may mention it (saved on change,
+  optimistically), its name (Save name once it changed) and Delete tag, a `ConfirmBlock` in place.
+  A Discord-made tag says so under its people.
+- **Members page**: lists no tags; the group menu's Tags page is the one place tags are managed.
+- **Mentions**: in a channel the picker (`useMentionCandidates`) offers the tags this user may
+  mention (all for an admin, the mentionable ones for anyone else) after the people, each with the
+  letter tile `@` and "N people"; a person's handle wins a name clash. A message's `@name` that names
+  a current tag draws as a `MentionToken`, the viewer's own style when they are in the tag.
+- **Secret channels**: `SecretMemberPicker`'s `offerTags` (New channel, a secret channel's Add
+  people) puts the group's tags above the people for an admin, under "Tags" and "People": a tag's
+  checkbox chooses (or clears) everyone in it the picker offers, each still theirs to clear, and it
+  is ticked while all of them are chosen.
+
+Playwright: `e2e/group-tags.spec.ts` (also the review screenshots beside Bots, Members, Custom
+emoji and a secret channel's pages, `e2e/artifacts/group-tags/`), and the roles-as-tags scenario in
+`e2e/discord-move-members.spec.ts`.
+
 ### Secret channels on mobile (#2555)
 
 The core and its rules: `mls.md` → "Secret channels". Pure rules in `mobile/lib/secretChannels.ts`
@@ -1403,7 +1439,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**292 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**298 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1453,9 +1489,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **PairingAppReview** — props: preview, onAdd, onBack — `frontend/src/components/Bots/PairingAppReview.tsx`
 - **PendingAppSection** — props: view, pending — `frontend/src/components/Bots/PendingAppSection.tsx`
 
-### `components/Channels` (1)
+### `components/Channels` (2)
 
-- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, testId — `frontend/src/components/Channels/SecretMemberPicker.tsx`
+- **PersonRow** — props: person, isSelf, testId, action — `frontend/src/components/Channels/PersonRow.tsx`. One person in a settings page's list of people (a secret channel's, a tag's, #294): avatar, name, handle beside a display name, "(you)", an optional row action.
+- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, testId, offerTags — `frontend/src/components/Channels/SecretMemberPicker.tsx`
 
 ### `components/Diagnostics` (2)
 
@@ -1606,6 +1643,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
+### `components/Tags` (1)
+
+- **TagMentionChoice** — props: value, onChange, disabled, testId, showLabel — `frontend/src/components/Tags/TagMentionChoice.tsx`. Who may mention a tag (#294), the labelled `RadioList` of New channel: Anyone in the group / Only admins.
+
 ### `components/ui` (60)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
@@ -1694,11 +1735,12 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **StageTile** — `frontend/src/components/Voice/stage/StageTile.tsx`
 - **VoiceStage** — props: channelName, isInCall, onJoin, onLeave, onBack, onOpenSettings, observerParticipants, headerActions, footer, callMode — `frontend/src/components/Voice/stage/VoiceStage.tsx`
 
-### `pages` (73)
+### `pages` (77)
 
 - **AddBotHostPage** — `frontend/src/pages/AddBotHostPage.tsx`
 - **AddBotPage** — `frontend/src/pages/AddBotPage.tsx`
 - **AddSecretChannelMembersPage** — `frontend/src/pages/AddSecretChannelMembersPage.tsx`
+- **AddTagMembersPage** — `frontend/src/pages/AddTagMembersPage.tsx`
 - **AllJoinRequestsPage** — `frontend/src/pages/AllJoinRequestsPage.tsx`
 - **ArcadePage** — `frontend/src/pages/ArcadePage.tsx`
 - **BlockedPage** — `frontend/src/pages/BlockedPage.tsx`
@@ -1744,6 +1786,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **LinkDevicePage** — `frontend/src/pages/LinkDevicePage.tsx`
 - **Members** — props: groupId, groupName, isAdmin — `frontend/src/pages/Members.tsx`
 - **MembersPage** — `frontend/src/pages/MembersPage.tsx`
+- **NewTagPage** — `frontend/src/pages/NewTagPage.tsx`
 - **OpenSourceLicensePage** — `frontend/src/pages/OpenSourceLicensePage.tsx`
 - **OpenSourcePage** — `frontend/src/pages/OpenSourcePage.tsx`
 - **PreferencesPage** — `frontend/src/pages/PreferencesPage.tsx`
@@ -1764,6 +1807,8 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SettingsPage** — `frontend/src/pages/SettingsPage.tsx`
 - **StartDM** — props: onSuccess — `frontend/src/pages/StartDM.tsx`
 - **StartDMPage** — `frontend/src/pages/StartDMPage.tsx`
+- **TagPage** — `frontend/src/pages/TagPage.tsx`
+- **TagsPage** — `frontend/src/pages/TagsPage.tsx`
 - **UpdatePage** — `frontend/src/pages/UpdatePage.tsx`. Under the status block, a "What's new in <version>" section with the newest release's notes (`useLatestReleaseNotes` → `get_latest_release_notes`, see commands.md → release_notes); absent when there are none.
 - **UserProfilePage** — `frontend/src/pages/UserProfile.tsx`
 - **VaultPage** — `frontend/src/pages/Vault.tsx`

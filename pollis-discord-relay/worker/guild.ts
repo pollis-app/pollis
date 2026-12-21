@@ -74,7 +74,9 @@ export class Guild {
         return json({ ok: true });
       }
       case "gateway_event": {
-        if (!binding || !binding.channels.includes(String(body.channel_id))) {
+        // A member's roles (#294) are the server's, not a channel's.
+        const serverWide = body.kind === "member_roles";
+        if (!binding || (!serverWide && !binding.channels.includes(String(body.channel_id)))) {
           return json({ forwarded: false });
         }
         const r = await callDoJson<{ forwarded: boolean }>(this.env.MOVE, binding.group_id, "event", body);

@@ -59,6 +59,7 @@ const MOVE_OPS: Record<string, string> = {
   "/v1/moves/undo": "undo",
   "/v1/moves/finish": "finish",
   "/v1/moves/key": "key",
+  "/v1/moves/member-roles": "member_roles",
 };
 
 async function route(request: Request, env: Env): Promise<Response> {

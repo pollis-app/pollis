@@ -58,6 +58,19 @@ pub mod test_key {
         guild: Option<(&str, bool)>,
         channels: &[&str],
     ) -> String {
+        attest_with_roles(discord_user_id, n, iat, guild, channels, &[])
+    }
+
+    /// [`attest_with_channels`], the guild proof also listing the Discord `roles` the holder has
+    /// there (#294), as the relay signs them.
+    pub fn attest_with_roles(
+        discord_user_id: &str,
+        n: &str,
+        iat: i64,
+        guild: Option<(&str, bool)>,
+        channels: &[&str],
+        roles: &[&str],
+    ) -> String {
         use base64::Engine as _;
         use ed25519_dalek::Signer as _;
         let mut payload =
@@ -66,6 +79,9 @@ pub mod test_key {
             payload["guild"] = serde_json::json!({ "id": id, "manage": manage });
             if !channels.is_empty() {
                 payload["guild"]["channels"] = serde_json::json!(channels);
+            }
+            if !roles.is_empty() {
+                payload["guild"]["roles"] = serde_json::json!(roles);
             }
         }
         let payload = payload.to_string();
@@ -133,6 +149,11 @@ pub struct GuildProof {
     /// a secret channel of the group. Absent from a relay before secret channels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channels: Vec<String>,
+    /// The Discord roles this person holds there (#294): role ids, `@everyone` and managed
+    /// roles left out. The DS adds the person to each of the group's tags a move seeded from
+    /// one of them. Absent from a relay before tags.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
 }
 
 /// A verified attestation.
@@ -326,7 +347,7 @@ mod tests {
         let att = test_key::attest_with("1001", &n, now, Some(("555", true)));
         let proof = DiscordProof { attestation: att, r: B64.encode(r) };
         let ok = check_proof(&proof, "g1", "alice", "555", now, true).unwrap();
-        assert_eq!(ok.guild, Some(GuildProof { id: "555".into(), manage: true, channels: Vec::new() }));
+        assert_eq!(ok.guild, Some(GuildProof { id: "555".into(), manage: true, channels: Vec::new(), roles: Vec::new() }));
         assert_eq!(check_proof(&proof, "g1", "bob", "555", now, true), Err(ProofError::Invalid));
         assert_eq!(check_proof(&proof, "g2", "alice", "555", now, true), Err(ProofError::Invalid));
         assert_eq!(check_proof(&proof, "g1", "alice", "556", now, true), Err(ProofError::WrongServer));

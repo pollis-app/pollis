@@ -200,9 +200,10 @@ export class FakeDiscord {
         if (!u) {
           return { kind: "error", status: 404, body: { message: "Unknown Member" } };
         }
+        // Bob holds Admins; Alice and Carol the Raid Team role, which anyone may mention (#294).
         return ok({
           user: { id: u.id, username: u.key, global_name: u.name, avatar: u.avatar },
-          roles: u.manage ? [(BigInt(guildId) + 9n).toString()] : [],
+          roles: [(BigInt(guildId) + (u.manage ? 9n : 10n)).toString()],
           nick: u.nick,
           avatar: u.server_avatar,
         });
@@ -214,7 +215,8 @@ export class FakeDiscord {
         owner_id: TEST_USERS[1].id,
         roles: [
           { id: guildId, name: "@everyone", permissions: "1024" },
-          { id: (BigInt(guildId) + 9n).toString(), name: "Admins", permissions: "32" },
+          { id: (BigInt(guildId) + 9n).toString(), name: "Admins", permissions: "32", position: 2 },
+          { id: (BigInt(guildId) + 10n).toString(), name: "Raid Team", permissions: "0", position: 1, mentionable: true },
         ],
         emojis: [],
       });

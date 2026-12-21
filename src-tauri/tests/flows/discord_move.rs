@@ -1586,3 +1586,102 @@ async fn imported_authors_show_their_server_name_and_picture_and_claims_and_assi
     discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
     assert!(authors::imported_authors(&alice.state, group.clone()).await.unwrap().is_empty());
 }
+
+/// The members of the tag named `name`, sorted.
+fn tag_members(tags: &[pollis_core::commands::groups::GroupTag], name: &str) -> Vec<String> {
+    let mut ids = tags.iter().find(|t| t.name == name).map(|t| t.member_ids.clone()).unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+/// #294: the server's roles come in as the group's tags at configure (not `@everyone`, not a
+/// bot's or the booster role; "mentionable" as on Discord). A claim puts its holder in the tags of
+/// their roles, an admin's assignment of an author does the same for the member, and a role
+/// change on Discord while the move is live follows for a claimed member.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_servers_roles_become_tags_that_claims_assignments_and_role_changes_fill() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let roles = relay.call("/__test/ids", json!({}))["roles"].clone();
+    let (r_mod, r_member) = (roles["mod"].as_str().unwrap().to_string(), roles["member"].as_str().unwrap().to_string());
+    let mut alice = TestClient::new().await;
+    alice.sign_up("roles-alice@test.local").await;
+    let group = alice.create_group("Roles").await;
+    let general = alice.general_channel_id(&group).await;
+    // Dave is a member already, and never signs in with Discord.
+    let mut dave = TestClient::new().await;
+    let dave_p = dave.sign_up("roles-dave@test.local").await;
+    alice.invite(&group, &dave_p.username).await;
+    let invite = dave.first_pending_invite().await.expect("pending invite");
+    dave.accept_invite(invite["id"].as_str().unwrap()).await;
+    dave.poll().await;
+    alice.poll().await;
+
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+
+    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    let mut seeded: Vec<(String, bool, Option<String>)> =
+        tags.iter().map(|t| (t.name.clone(), t.mentionable, t.discord_role_id.clone())).collect();
+    seeded.sort();
+    assert_eq!(
+        seeded,
+        vec![("members".into(), false, Some(r_member.clone())), ("mods".into(), true, Some(r_mod.clone()))],
+        "one tag per role of the server's own, as mentionable as on Discord"
+    );
+    assert!(tags.iter().all(|t| t.member_ids.is_empty()), "nobody is in a tag before they claim");
+    assert_eq!(pollis_core::commands::groups::list_group_tags(&dave.state, group.clone()).await.unwrap().len(), 2, "every member reads them");
+
+    // Bob joins as the moderator (Mods and the booster role on Discord): in @mods only.
+    let mut bob = TestClient::new().await;
+    bob.sign_up("roles-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::Page)
+        .await
+        .unwrap();
+    relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
+    let claim = discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone()).await.unwrap().expect("collected");
+    assert!(claim.joined);
+    // Carol joins as the plain member (Members on Discord).
+    let mut carol = TestClient::new().await;
+    carol.sign_up("roles-carol@test.local").await;
+    let start = discord_claim::discord_claim_begin(&carol.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::Page)
+        .await
+        .unwrap();
+    relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    discord_claim::discord_claim_pickup(&carol.state, start.nonce.clone()).await.unwrap().expect("collected");
+
+    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(tag_members(&tags, "mods"), vec![bob.user_id().to_string()]);
+    assert_eq!(tag_members(&tags, "members"), vec![carol.user_id().to_string()]);
+
+    // On Discord Carol becomes a mod and stops being a member: her tags follow, live.
+    relay.call("/__test/member_roles", json!({ "user": ids.member, "roles": [r_mod] }));
+    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    let mut mods = vec![bob.user_id().to_string(), carol.user_id().to_string()];
+    mods.sort();
+    assert_eq!(tag_members(&tags, "mods"), mods);
+    assert!(tag_members(&tags, "members").is_empty());
+
+    // The owner (whose account nobody claimed) gets Members, then an admin assigns the owner's
+    // old messages to Dave: Dave joins @members.
+    relay.call("/__test/member_roles", json!({ "user": ids.owner, "roles": [r_member] }));
+    alice.fetch_channel_messages(&general).await;
+    authors::assign_imported_author(&alice.state, group.clone(), "discord".into(), ids.owner.clone(), Some(dave.user_id().into()))
+        .await
+        .expect("assign");
+    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(tag_members(&tags, "members"), vec![dave.user_id().to_string()]);
+
+    // `@mods` now reaches Bob and Carol, from anyone (Discord lets anyone mention Mods).
+    let ping = dave.send_channel_message_id(&general, "@mods help please").await;
+    let mut named = crate::harness::sent_push_audience(&ping).expect("sent").push_mentions.unwrap_or_default();
+    named.sort();
+    assert_eq!(named, mods);
+}

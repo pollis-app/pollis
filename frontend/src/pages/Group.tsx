@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
 import { isMoved, useDiscordMoveStatus } from "../hooks/queries/useDiscordMove";
-import { BellOff, Bot, EyeOff, Hash, History, Lock, Plus, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { BellOff, Bot, EyeOff, Hash, History, Lock, Plus, Tag, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -176,6 +176,16 @@ export const GroupPage: React.FC = observer(() => {
         action: () => navigate({ to: "/groups/$groupId/rename", params: { groupId } }),
         type: "system" as const,
         testId: "menu-item-rename-group",
+        activateOn: "press" as const,
+      },
+      // Tags (#294): admins name groups of members, for mentions and secret channels.
+      {
+        id: "tags",
+        label: t("group.tags"),
+        icon: <Tag size={14} />,
+        action: () => navigate({ to: "/groups/$groupId/tags", params: { groupId } }),
+        type: "system" as const,
+        testId: "menu-item-tags",
         activateOn: "press" as const,
       },
       // Bots (#1182): admins create and manage them.

@@ -168,9 +168,39 @@ pub async fn assign_imported_author(
         }
     }
     let conversation_id = discord_claim::first_channel(state, &group_id, &me).await?;
-    let record = WireRecord::Assign { v: 1, source, external_id, user_id };
+    let record = WireRecord::Assign { v: 1, source: source.clone(), external_id: external_id.clone(), user_id: user_id.clone() };
     discord_claim::post(state, &group_id, &conversation_id, &me, &record).await?;
+    // The member joins the tags of the author's Discord roles (#294), while the bot can still
+    // read them. Best-effort: the assignment stands either way.
+    if let (Some(member), "discord") = (user_id.as_deref(), source.as_str()) {
+        match author_roles(state, &group_id, &me, &external_id).await {
+            Ok(roles) if !roles.is_empty() => {
+                crate::commands::groups::add_to_role_tags(state, &group_id, &me, member, &roles).await;
+            }
+            Ok(_) => {}
+            Err(e) => crate::diag!("[discord_move] assign: the author's roles: {e}"),
+        }
+    }
     // An admin who assigns an author to themself owes their own alias from Discord.
     super::alias::apply_owed(state, &group_id, &me).await;
     Ok(())
+}
+
+/// The Discord roles `discord_user_id` holds on the group's moving server, as the relay reads
+/// them (`/v1/moves/member-roles`, admins, while the move is copying or live). Empty when they
+/// left the server.
+async fn author_roles(state: &Arc<AppState>, group_id: &str, me: &str, discord_user_id: &str) -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Roles {
+        #[serde(default)]
+        roles: Vec<String>,
+    }
+    let ticket = super::ticket(state, group_id, me).await?;
+    let raw = super::relay_post(
+        state,
+        "/v1/moves/member-roles",
+        serde_json::json!({ "group_id": group_id, "ticket": ticket, "discord_user_id": discord_user_id }),
+    )
+    .await?;
+    Ok(serde_json::from_value::<Roles>(raw).map(|r| r.roles).unwrap_or_default())
 }

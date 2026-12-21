@@ -141,8 +141,8 @@ test("a claim for a moving server proves membership, and says who manages it (#1
     const token = new URL(r.headers.get("location") as string).searchParams.get("attestation") as string;
     return verify(token, CLAIM_KEY_PAIR.publicKey);
   };
-  assert.deepEqual((await claimAs(U_PLAIN))?.guild, { id: G1, manage: false });
-  assert.deepEqual((await claimAs(U_MOD))?.guild, { id: G1, manage: true });
+  assert.deepEqual((await claimAs(U_PLAIN))?.guild, { id: G1, manage: false, roles: [R_MEMBER] });
+  assert.deepEqual((await claimAs(U_MOD))?.guild, { id: G1, manage: true, roles: [R_MOD] });
   assert.equal((await claimAs(U_OWNER2))?.guild, undefined, "not a member: no proof");
   // A server that is not moving proves nothing.
   assert.equal((await claimAs(U_PLAIN, await claimState(relay, N, "app", G2)))?.guild, undefined);
@@ -185,8 +185,8 @@ test("a claim lists the private channels its holder could view, by the Pollis ch
     return (await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild;
   };
   // A public channel is never listed: everyone in the group reads it anyway.
-  assert.deepEqual(await claimAs(U_PLAIN), { id: G1, manage: false }, "a member who could not view it");
-  assert.deepEqual(await claimAs(U_MOD), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] });
+  assert.deepEqual(await claimAs(U_PLAIN), { id: G1, manage: false, roles: [R_MEMBER] }, "a member who could not view it");
+  assert.deepEqual(await claimAs(U_MOD), { id: G1, manage: true, channels: ["01JPOLLISQUIET"], roles: [R_MOD] });
   assert.deepEqual(await claimAs(U_OWNER), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] }, "the owner sees every channel");
 });
 
@@ -204,7 +204,7 @@ test("a channel the app made secret is a secret channel, though Discord now show
   const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
   const token = new URL(back.headers.get("location") as string).searchParams.get("attestation") as string;
   // Everyone who can view it is admitted by their claim, not left out of a channel nobody joins.
-  assert.deepEqual((await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild, { id: G1, manage: false, channels: ["01JPOLLISGENERAL"] });
+  assert.deepEqual((await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild, { id: G1, manage: false, channels: ["01JPOLLISGENERAL"], roles: [R_MEMBER] });
 });
 
 test("a channel's visibility follows Discord's own order: everyone, roles, then the member", () => {

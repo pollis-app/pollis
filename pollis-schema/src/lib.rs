@@ -425,6 +425,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         include_str!("../migrations/000074_ingest_pin.sql"),
     ),
     (
+        75,
+        "group_tags",
+        include_str!("../migrations/000075_group_tags.sql"),
+    ),
+    (
         76,
         "ingest_reaction",
         include_str!("../migrations/000076_ingest_reaction.sql"),
