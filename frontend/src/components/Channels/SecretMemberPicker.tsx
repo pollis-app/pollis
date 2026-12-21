@@ -2,11 +2,11 @@ import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObserver } from "mobx-react-lite";
 import { useGroupMembers } from "../../hooks/queries/useGroups";
-import { useGroupTags } from "../../hooks/queries/useGroupTags";
+import { useGroupRoles } from "../../hooks/queries/useGroupRoles";
 import { appStore } from "../../stores/appStore";
 import { activeLocale } from "../../utils/format";
 import { memberName, pickableMembers } from "../../utils/secretChannels";
-import { membersOfTags } from "../../utils/tags";
+import { membersOfRoles } from "../../utils/roles";
 import { Checkbox } from "../ui/Checkbox";
 import { TextInput } from "../ui/TextInput";
 
@@ -24,14 +24,14 @@ interface SecretMemberPickerProps {
   emptyLabel: string;
   testId: string;
   /**
-   * #294: an admin also gets the group's tags above the people, each choosing (or clearing)
-   * everyone in it at once. Off where the people picked are themselves a tag's.
+   * #294: an admin also gets the group's roles above the people, each choosing (or clearing)
+   * everyone in it at once. Off where the people picked are themselves a role's.
    */
-  offerTags?: boolean;
+  offerRoles?: boolean;
 }
 
 /**
- * Pick people of the group for a secret channel (#2555), or for a tag (#294): a checkbox per
+ * Pick people of the group for a secret channel (#2555), or for a role (#294): a checkbox per
  * person, bots left out, with a search field once the list is long.
  */
 export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
@@ -42,22 +42,22 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
   disabled = false,
   emptyLabel,
   testId,
-  offerTags = false,
+  offerRoles = false,
 }) => {
   const { t } = useTranslation("channels");
   const me = useObserver(() => appStore.currentUser?.id);
   const { data: members = [], isLoading } = useGroupMembers(groupId);
   const isAdmin = members.some((m) => m.user_id === me && m.role === "admin");
-  const { data: tags = [] } = useGroupTags(offerTags && isAdmin ? groupId : null);
+  const { data: tags = [] } = useGroupRoles(offerRoles && isAdmin ? groupId : null);
   const [query, setQuery] = useState("");
   const offered = useMemo(() => pickableMembers(members, exclude, "", activeLocale()), [members, exclude]);
   const shown = useMemo(() => pickableMembers(members, exclude, query, activeLocale()), [members, exclude, query]);
   const offeredIds = useMemo(() => new Set(offered.map((m) => m.user_id)), [offered]);
-  // A tag with nobody left to offer chooses nothing, so it is not shown.
-  const pickableTags = useMemo(
+  // A role with nobody left to offer chooses nothing, so it is not shown.
+  const pickableRoles = useMemo(
     () =>
       tags
-        .map((tag) => ({ tag, ids: membersOfTags([tag], new Set([tag.id]), offeredIds) }))
+        .map((tag) => ({ tag, ids: membersOfRoles([tag], new Set([tag.id]), offeredIds) }))
         .filter((x) => x.ids.size > 0),
     [tags, offeredIds],
   );
@@ -84,7 +84,7 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
     onChange(next);
   };
 
-  // A tag chooses everyone in it, or clears them all; each person stays theirs to change.
+  // A role chooses everyone in it, or clears them all; each person stays theirs to change.
   const toggleTag = (ids: ReadonlySet<string>, on: boolean) => {
     const next = new Set(selected);
     for (const id of ids) {
@@ -99,20 +99,20 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
 
   return (
     <div data-testid={testId} className="flex flex-col gap-3">
-      {pickableTags.length > 0 && (
-        <div className="flex flex-col gap-2.5" data-testid={`${testId}-tags`}>
-          <p className="text-secondary font-sans font-medium text-fg">{t("tags.picker.heading")}</p>
-          {pickableTags.map(({ tag, ids }) => (
+      {pickableRoles.length > 0 && (
+        <div className="flex flex-col gap-2.5" data-testid={`${testId}-roles`}>
+          <p className="text-secondary font-sans font-medium text-fg">{t("roles.picker.heading")}</p>
+          {pickableRoles.map(({ tag, ids }) => (
             <Checkbox
               key={tag.id}
-              label={t("tags.picker.option", { name: tag.name, count: ids.size })}
+              label={t("roles.picker.option", { name: tag.name, count: ids.size })}
               checked={[...ids].every((id) => selected.has(id))}
               disabled={disabled}
               onChange={(on) => toggleTag(ids, on)}
-              data-testid={`${testId}-tag-${tag.name}`}
+              data-testid={`${testId}-role-${tag.name}`}
             />
           ))}
-          <p className="pt-2 text-secondary font-sans font-medium text-fg">{t("tags.picker.peopleHeading")}</p>
+          <p className="pt-2 text-secondary font-sans font-medium text-fg">{t("roles.picker.peopleHeading")}</p>
         </div>
       )}
       {offered.length >= SEARCH_FROM && (

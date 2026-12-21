@@ -320,18 +320,19 @@ interface MockGroupAlias {
   avatar_url: string | null;
 }
 
-/** #294: a group tag, as `list_group_tags` returns it. */
-interface MockGroupTag {
+/** #294: a group role, as `list_group_roles` returns it. */
+interface MockGroupRole {
   id: string;
   group_id: string;
   name: string;
   mentionable: boolean;
   discord_role_id: string | null;
   member_ids: string[];
+  builtin?: boolean;
 }
 
-/** #294: a typed tag name as pollis-core normalizes it (`pollis_api::tags::tag_name_from`), ASCII only. */
-function tagNameMock(raw: string): string | null {
+/** #294: a typed role name as pollis-core normalizes it (`pollis_api::roles::role_name_from`), ASCII only. */
+function roleNameMock(raw: string): string | null {
   const name = raw
     .replace(/^@/, '')
     .toLowerCase()
@@ -339,15 +340,49 @@ function tagNameMock(raw: string): string | null {
     .replace(/^-+|-+$/g, '')
     .slice(0, 32)
     .replace(/-+$/, '');
-  return name && !['all', 'everyone', 'here'].includes(name) ? name : null;
+  return name || null;
 }
 
-/** #294: the tag, when this user may manage it (an admin of its group). */
-function adminTagMock(groupId: string, tagId: string): MockGroupTag {
-  if (roleInGroup(groupId) !== 'admin') {
-    throw 'core_error:group_admin_only: only group admins can manage tags';
+/** #294: names a group's own role may never take (`pollis_api::roles::RESERVED_ROLE_NAMES`). */
+const RESERVED_ROLE_NAMES = ['all', 'everyone', 'here', 'admin', 'admins'];
+
+/** #294: a typed role name as pollis-core checks it: normalized, refused when empty or reserved. */
+function checkedRoleNameMock(raw: string): string {
+  const normal = roleNameMock(raw);
+  if (!normal) {
+    throw 'core_error:role_name_invalid: A role name needs a letter or a number.';
   }
-  const tag = store.groupTags.find((x) => x.id === tagId && x.group_id === groupId);
+  if (RESERVED_ROLE_NAMES.includes(normal)) {
+    throw 'core_error:role_name_reserved: That name is taken by Pollis.';
+  }
+  return normal;
+}
+
+/** #294: the built-in Admin role of `groupId`: its members are the group's admins. */
+function adminRoleOf(groupId: string): MockGroupRole {
+  const roster = store.groupMembers[groupId] ?? [];
+  const me = store.session?.id;
+  const admins = roster.filter((m) => m.role === 'admin').map((m) => m.user_id);
+  if (admins.length === 0 && me && roleInGroup(groupId) === 'admin') {
+    admins.push(me);
+  }
+  return {
+    id: 'admin',
+    group_id: groupId,
+    name: 'admin',
+    mentionable: store.adminRoleMentionable[groupId] ?? false,
+    discord_role_id: null,
+    member_ids: admins,
+    builtin: true,
+  };
+}
+
+/** #294: the role, when this user may manage it (an admin of its group). */
+function adminRoleMock(groupId: string, roleId: string): MockGroupRole {
+  if (roleInGroup(groupId) !== 'admin') {
+    throw 'core_error:group_admin_only: only group admins can manage roles';
+  }
+  const tag = store.groupRoles.find((x) => x.id === roleId && x.group_id === groupId);
   if (!tag) {
     throw 'Forbidden';
   }
@@ -355,8 +390,8 @@ function adminTagMock(groupId: string, tagId: string): MockGroupTag {
 }
 
 /** #294: the DS wakes the group's rooms when its tags change. */
-function emitTagsChanged(groupId: string): void {
-  queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'tags_changed', group_id: groupId }));
+function emitRolesChanged(groupId: string): void {
+  queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'roles_changed', group_id: groupId }));
 }
 
 /** #1180: one group's Discord move, as the mock core and relay hold it (`e2e/discord-move*.spec.ts`). */
@@ -450,8 +485,10 @@ interface MockStore {
   groupCommands: Record<string, unknown[]>;
   /** #2003: every alias the mock DS holds, of members past and present. */
   groupAliases: MockGroupAlias[];
-  /** #294: every group's tags, as `list_group_tags` returns them. */
-  groupTags: MockGroupTag[];
+  /** #294: every group's own roles, as `list_group_roles` returns them (after the Admin role). */
+  groupRoles: MockGroupRole[];
+  /** #294: who may mention each group's built-in Admin role (default: only admins). */
+  adminRoleMentionable: Record<string, boolean>;
   /** Bytes `upload_public_file` received, served back by `get_public_file_url`. */
   uploadedFiles: Record<string, string>;
   /** #1338: the DS has called this device revoked; every command refuses. */
@@ -662,7 +699,8 @@ const store: MockStore = {
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
   groupCommands: (preload.groupCommands as Record<string, unknown[]> | undefined) ?? {},
   groupAliases: (preload.groupAliases as MockGroupAlias[] | undefined) ?? [],
-  groupTags: (preload.groupTags as MockGroupTag[] | undefined) ?? [],
+  groupRoles: (preload.groupRoles as MockGroupRole[] | undefined) ?? [],
+  adminRoleMentionable: (preload.adminRoleMentionable as Record<string, boolean> | undefined) ?? {},
   voiceRooms: (preload.voiceRooms as Record<string, MockCallMember[]> | undefined) ?? {},
   uploadedFiles: {},
   deviceRevoked: false,
@@ -2760,73 +2798,105 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return store.groupAliases.filter((a) => a.group_id === groupId);
     }
 
-    // Group tags (#294), with the DS's rules: members read them, admins manage them.
-    case 'list_group_tags': {
+    // Group roles (#294), with the DS's rules: members read them, admins manage them; the
+    // built-in Admin role first, its members the group's admins.
+    case 'list_group_roles': {
       const { groupId } = args as { groupId: string };
       if (roleInGroup(groupId) === null) {
         return [];
       }
-      return store.groupTags.filter((x) => x.group_id === groupId).map((x) => ({ ...x, member_ids: [...x.member_ids] }));
+      return [
+        adminRoleOf(groupId),
+        ...store.groupRoles
+          .filter((x) => x.group_id === groupId)
+          .map((x) => ({ ...x, member_ids: [...x.member_ids], builtin: false })),
+      ];
     }
-    case 'create_group_tag': {
+    case 'create_group_role': {
       const { groupId, name, mentionable, memberIds } = args as { groupId: string; name: string; mentionable: boolean; memberIds: string[] };
       if (roleInGroup(groupId) !== 'admin') {
-        throw 'core_error:group_admin_only: only group admins can manage tags';
+        throw 'core_error:group_admin_only: only group admins can manage roles';
       }
-      const normal = tagNameMock(name);
-      if (!normal) {
-        throw 'core_error:tag_name_invalid: A tag name needs a letter or a number.';
+      const normal = checkedRoleNameMock(name);
+      if (store.groupRoles.some((x) => x.group_id === groupId && x.name === normal)) {
+        throw "core_error:role_name_taken: There's already a role with that name.";
       }
-      if (store.groupTags.some((x) => x.group_id === groupId && x.name === normal)) {
-        throw "core_error:tag_name_taken: There's already a tag with that name.";
-      }
-      const tag: MockGroupTag = {
-        id: `tag_${store.groupTags.length + 1}_${Date.now()}`,
+      const tag: MockGroupRole = {
+        id: `tag_${store.groupRoles.length + 1}_${Date.now()}`,
         group_id: groupId,
         name: normal,
         mentionable,
         discord_role_id: null,
         member_ids: [...new Set(memberIds)],
       };
-      store.groupTags.push(tag);
-      emitTagsChanged(groupId);
+      store.groupRoles.push(tag);
+      emitRolesChanged(groupId);
       return { ...tag };
     }
-    case 'update_group_tag': {
-      const { groupId, tagId, name, mentionable } = args as { groupId: string; tagId: string; name?: string; mentionable?: boolean };
-      const tag = adminTagMock(groupId, tagId);
-      if (name !== undefined && name !== null) {
-        const normal = tagNameMock(name);
-        if (!normal) {
-          throw 'core_error:tag_name_invalid: A tag name needs a letter or a number.';
+    case 'update_group_role': {
+      const { groupId, roleId, name, mentionable } = args as { groupId: string; roleId: string; name?: string; mentionable?: boolean };
+      if (roleId === 'admin') {
+        if (roleInGroup(groupId) !== 'admin') {
+          throw 'core_error:group_admin_only: only group admins can manage roles';
         }
-        if (store.groupTags.some((x) => x.group_id === groupId && x.name === normal && x.id !== tagId)) {
-          throw "core_error:tag_name_taken: There's already a tag with that name.";
+        if (name !== undefined && name !== null) {
+          throw "core_error:role_built_in: The Admin role is built in.";
+        }
+        if (mentionable !== undefined && mentionable !== null) {
+          store.adminRoleMentionable[groupId] = mentionable;
+        }
+        emitRolesChanged(groupId);
+        return null;
+      }
+      const tag = adminRoleMock(groupId, roleId);
+      if (name !== undefined && name !== null) {
+        const normal = checkedRoleNameMock(name);
+        if (store.groupRoles.some((x) => x.group_id === groupId && x.name === normal && x.id !== roleId)) {
+          throw "core_error:role_name_taken: There's already a role with that name.";
         }
         tag.name = normal;
       }
       if (mentionable !== undefined && mentionable !== null) {
         tag.mentionable = mentionable;
       }
-      emitTagsChanged(groupId);
+      emitRolesChanged(groupId);
       return null;
     }
-    case 'delete_group_tag': {
-      const { groupId, tagId } = args as { groupId: string; tagId: string };
-      adminTagMock(groupId, tagId);
-      store.groupTags = store.groupTags.filter((x) => x.id !== tagId);
-      emitTagsChanged(groupId);
+    case 'delete_group_role': {
+      const { groupId, roleId } = args as { groupId: string; roleId: string };
+      if (roleId === 'admin') {
+        throw "core_error:role_built_in: The Admin role is built in.";
+      }
+      adminRoleMock(groupId, roleId);
+      store.groupRoles = store.groupRoles.filter((x) => x.id !== roleId);
+      emitRolesChanged(groupId);
       return null;
     }
-    case 'set_group_tag_members': {
-      const { groupId, tagId, add, remove } = args as { groupId: string; tagId: string; add: string[]; remove: string[] };
-      const tag = adminTagMock(groupId, tagId);
+    case 'set_group_role_members': {
+      const { groupId, roleId, add, remove } = args as { groupId: string; roleId: string; add: string[]; remove: string[] };
       const roster = store.groupMembers[groupId] ?? [];
+      // The Admin role's people are the members' roles (the set-member-role write).
+      if (roleId === 'admin') {
+        if (roleInGroup(groupId) !== 'admin') {
+          throw 'core_error:group_admin_only: only group admins can manage roles';
+        }
+        for (const m of roster) {
+          if (add.includes(m.user_id) && !m.is_bot) {
+            m.role = 'admin';
+          }
+          if (remove.includes(m.user_id)) {
+            m.role = 'member';
+          }
+        }
+        emitRolesChanged(groupId);
+        return null;
+      }
+      const tag = adminRoleMock(groupId, roleId);
       if (add.some((id) => !roster.some((r) => r.user_id === id && !r.is_bot))) {
         throw 'Forbidden';
       }
       tag.member_ids = [...tag.member_ids.filter((id) => !remove.includes(id)), ...add.filter((id) => !tag.member_ids.includes(id))];
-      emitTagsChanged(groupId);
+      emitRolesChanged(groupId);
       return null;
     }
 
@@ -4669,10 +4739,10 @@ const openChannels: Channel<unknown>[] = [];
     }
     attributeImportedMock(wait.groupId, discordUserId, me);
     // #294: the proof lists the roles they hold on Discord; the DS puts them in those roles' tags.
-    for (const tag of store.groupTags) {
+    for (const tag of store.groupRoles) {
       if (tag.group_id === wait.groupId && tag.discord_role_id && (outcome.roles ?? []).includes(tag.discord_role_id) && !tag.member_ids.includes(me)) {
         tag.member_ids.push(me);
-        emitTagsChanged(wait.groupId);
+        emitRolesChanged(wait.groupId);
       }
     }
     discordClaimResults.set(nonce, { claim: { ...claim, accepted: true, groupId: wait.groupId, joined, admin: outcome.admin === true } });

@@ -63,7 +63,7 @@ pub mod profile;
 pub mod reads;
 pub mod redact;
 pub mod reports;
-pub mod tags;
+pub mod roles;
 pub mod vault;
 pub mod writes;
 
@@ -264,7 +264,7 @@ endpoints! {
     Relay    ingest::RelayAttachmentClaimBody   => "/v1/relay/attachments/claim",        ingest::RelayAttachmentClaimResponse;
     Relay    ingest::RelayAttachmentRegisterBody => "/v1/relay/attachments/register",    StatusOk, idempotent;
     Relay    ingest::RelayFinishBody            => "/v1/relay/finish",                   StatusOk;
-    Relay    tags::RelayMemberRolesBody         => "/v1/relay/member-roles",             StatusOk;
+    Relay    roles::RelayMemberRolesBody         => "/v1/relay/member-roles",             StatusOk;
 
     Client   vault::SaveVaultMessageBody        => "/v1/vault/save",                     StatusOk, idempotent;
     Client   vault::DeleteVaultMessageBody      => "/v1/vault/delete",                   StatusOk, idempotent;
@@ -298,11 +298,11 @@ endpoints! {
     Client   profile::MyAliasesBody             => "/v1/read/my-aliases",                profile::MyAliasesResponse, read;
 
     // #294: group tags.
-    Client   tags::CreateGroupTagBody           => "/v1/tags/create",                    StatusOk;
-    Client   tags::UpdateGroupTagBody           => "/v1/tags/update",                    StatusOk;
-    Client   tags::DeleteGroupTagBody           => "/v1/tags/delete",                    StatusOk;
-    Client   tags::GroupTagMembersBody          => "/v1/tags/members",                   StatusOk;
-    Client   tags::GroupTagsBody                => "/v1/read/tags",                      tags::GroupTagsResponse, read;
+    Client   roles::CreateGroupRoleBody           => "/v1/roles/create",                    StatusOk;
+    Client   roles::UpdateGroupRoleBody           => "/v1/roles/update",                    StatusOk;
+    Client   roles::DeleteGroupRoleBody           => "/v1/roles/delete",                    StatusOk;
+    Client   roles::GroupRoleMembersBody          => "/v1/roles/members",                   StatusOk;
+    Client   roles::GroupRolesBody                => "/v1/read/roles",                      roles::GroupRolesResponse, read;
 
     Client   devices::PublishKeyPackagesBody    => "/v1/key-packages",                   StatusOk;
     Client   devices::ClaimKeyPackageBody       => "/v1/key-packages/claim",             devices::ClaimKeyPackageResponse;

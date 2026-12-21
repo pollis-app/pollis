@@ -56,17 +56,17 @@ export const MentionSuggestList: React.FC<MentionSuggestListProps> = ({
       onHover={onHover}
       renderItem={(c) => (
         <>
-          {/* A tag (#294) wears the letter tile with `@`, the tile a name without a picture gets. */}
+          {/* A role (#294) wears the letter tile with `@`, the tile a name without a picture gets. */}
           <Avatar
             avatarKey={c.tag ? null : (c.avatarUrl ?? null)}
             size={22}
             alt={c.username}
             letter={c.tag ? "@" : undefined}
           />
-          {/* A tag reads `@mods · 2 people`, so it is never taken for a person named "mods". */}
+          {/* A role reads `@mods · 2 people`, so it is never taken for a person named "mods". */}
           {c.tag ? (
-            <bdi className="truncate text-fg" data-testid={`mention-option-tag-${c.username}`}>
-              {t("channels:tags.picker.option", { name: c.username, count: c.tag.memberCount })}
+            <bdi className="truncate text-fg" data-testid={`mention-option-role-${c.username}`}>
+              {t("channels:roles.picker.option", { name: c.username, count: c.tag.memberCount })}
             </bdi>
           ) : (
             <span className="truncate text-fg">

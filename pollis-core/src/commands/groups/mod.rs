@@ -12,7 +12,7 @@ mod invites;
 mod join_requests;
 mod membership;
 mod secret_channels;
-mod tags;
+mod roles;
 mod types;
 
 pub use types::{
@@ -37,11 +37,12 @@ pub use aliases::{
 };
 pub(crate) use aliases::{cache_group_aliases, cached_alias_name};
 
-pub use tags::{
-    create_group_tag, delete_group_tag, list_group_tags, set_group_tag_members, update_group_tag, GroupTag,
+pub use roles::{
+    ADMIN_ROLE_ID,
+    create_group_role, delete_group_role, list_group_roles, set_group_role_members, update_group_role, GroupRole,
 };
-pub(crate) use tags::{
-    add_to_role_tags, mention_audience as tag_mention_audience, read_tags as tags_of, seed_from_discord_roles, tags_for_tokens,
+pub(crate) use roles::{
+    add_to_discord_seeded_roles, mention_audience as role_mention_audience, read_roles as roles_of, seed_from_discord_roles, roles_for_tokens,
     DiscordRole,
 };
 

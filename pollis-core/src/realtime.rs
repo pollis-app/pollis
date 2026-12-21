@@ -101,9 +101,9 @@ pub enum RealtimeEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         group_id: Option<String>,
     },
-    /// A group's tags (#294) or their members changed. DS-originated and content-free; re-read
-    /// them (`list_group_tags`).
-    TagsChanged {
+    /// A group's roles (#294) or their members changed. DS-originated and content-free; re-read
+    /// them (`list_group_roles`).
+    RolesChanged {
         group_id: String,
     },
     /// A user's public profile (handle, display name, picture) changed (#2084). Sent by the DS

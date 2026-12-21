@@ -3,16 +3,16 @@ import { useObserver } from "mobx-react-lite";
 import { appStore } from "../../stores/appStore";
 import { useGroupMembers } from "./useGroups";
 import { useGroupAliases } from "./useGroupAliases";
-import { useGroupTags } from "./useGroupTags";
+import { useGroupRoles } from "./useGroupRoles";
 import { aliasAvatar, aliasName } from "../../utils/groupAlias";
 import { useDMConversations } from "./useMessages";
 import type { MentionCandidate } from "../../utils/mentions";
 import { isBotUser } from "../../utils/bots";
-import { mentionableTags } from "../../utils/tags";
+import { mentionableRoles } from "../../utils/roles";
 
 /**
  * Mentionable people (#843), only from membership the user can already see; never a directory
- * lookup. Excludes self. In a channel, also the group's tags this user may mention (#294).
+ * lookup. Excludes self. In a channel, also the group's roles this user may mention (#294).
  */
 export function useMentionCandidates(): MentionCandidate[] {
   const currentUser = useObserver(() => appStore.currentUser);
@@ -23,7 +23,7 @@ export function useMentionCandidates(): MentionCandidate[] {
   const groupMembers = useGroupMembers(chatGroupId);
   // The picker shows each member as this group does (#2003); it still inserts `@handle`.
   const aliases = useGroupAliases(chatGroupId);
-  const { data: tags } = useGroupTags(selectedChannelId ? chatGroupId : null);
+  const { data: tags } = useGroupRoles(selectedChannelId ? chatGroupId : null);
   const dmConversations = useDMConversations();
 
   const members = groupMembers.data;
@@ -40,9 +40,9 @@ export function useMentionCandidates(): MentionCandidate[] {
           avatarUrl: aliasAvatar(aliases, m.user_id, m.avatar_url) ?? undefined,
           isBot: isBotUser(m),
         }));
-      // A tag only admins may mention is offered to admins only, as the core resolves it.
+      // A role only admins may mention is offered to admins only, as the core resolves it.
       const isAdmin = (members ?? []).some((m) => m.user_id === currentUser?.id && m.role === "admin");
-      const tagged: MentionCandidate[] = mentionableTags(tags ?? [], isAdmin)
+      const tagged: MentionCandidate[] = mentionableRoles(tags ?? [], isAdmin)
         // A person's handle wins a clash: `@name` reaches them either way.
         .filter((tag) => !people.some((p) => p.username.toLowerCase() === tag.name))
         .map((tag) => ({

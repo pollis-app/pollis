@@ -37,8 +37,8 @@ interface BodyProps {
   mentionLabels?: ReadonlyMap<string, string>;
   /** Lowercased handles of the bots in this roster (#1182): their mentions carry the Bot badge. */
   botMentions?: ReadonlySet<string>;
-  /** Names of the tags the viewer is in (#294): `@tag` draws as a mention of them. */
-  selfTags?: ReadonlySet<string>;
+  /** Names of the roles the viewer is in (#294): `@role` draws as a mention of them. */
+  selfRoles?: ReadonlySet<string>;
   emojiSize?: number;
   linkify?: boolean;
 }
@@ -63,7 +63,7 @@ function renderRun(text: string, prefix: string, o: RunOptions): React.ReactNode
         ...renderEmojiSegments(text.slice(cursor, m.start), `${prefix}pre-${i}`, emojiSize, renderText),
       );
     }
-    const isSelf = m.name === "all" || m.name === o.selfName || (o.selfTags?.has(m.name) ?? false);
+    const isSelf = m.name === "all" || m.name === o.selfName || (o.selfRoles?.has(m.name) ?? false);
     nodes.push(
       <MentionToken
         key={`${prefix}m-${i}`}

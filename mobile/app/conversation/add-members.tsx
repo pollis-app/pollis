@@ -12,10 +12,10 @@ import { space } from "../../theme/tokens";
 import {
   useAddSecretChannelMembers,
   useGroupMembers,
-  useGroupTags,
+  useGroupRoles,
   useSecretChannelMembers,
 } from "../../hooks/queries";
-import { applyTagPick } from "../../lib/tags";
+import { applyRolePick, togglePick } from "../../lib/roles";
 import { isGroupAdmin } from "../../lib/identityFields";
 import { appStore } from "../../stores/appStore";
 import { useThemeRerender } from "../../components/theme";
@@ -35,29 +35,21 @@ function AddSecretChannelMembers() {
   const add = useAddSecretChannelMembers(channelId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 
-  // An admin may pick a tag (#294): all of its people not in the channel yet, at once.
+  // An admin may pick a role (#294): all of its people not in the channel yet, at once.
   const iAmAdmin = isGroupAdmin(roster.find((m) => m.user_id === me)?.role, undefined);
-  const { data: tags = [] } = useGroupTags(iAmAdmin ? groupId : null);
-  const pickTag = (userIds: string[], on: boolean) => {
+  const { data: tags = [] } = useGroupRoles(iAmAdmin ? groupId : null);
+  const pickRole = (userIds: string[], on: boolean) => {
     if (add.isError) {
       add.reset();
     }
-    setPicked((prev) => applyTagPick(prev, userIds, on));
+    setPicked((prev) => applyRolePick(prev, userIds, on));
   };
 
   const toggle = (userId: string) => {
     if (add.isError) {
       add.reset();
     }
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(userId)) {
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
-      return next;
-    });
+    setPicked((prev) => togglePick(prev, userId));
   };
 
   const onAdd = () => {
@@ -79,7 +71,7 @@ function AddSecretChannelMembers() {
           selected={picked}
           onToggle={toggle}
           tags={iAmAdmin ? tags : undefined}
-          onPickTag={pickTag}
+          onPickRole={pickRole}
           disabled={add.isPending}
           emptyText={t("secretChannel.add.everyoneIn")}
         />

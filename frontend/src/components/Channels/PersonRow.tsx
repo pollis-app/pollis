@@ -12,12 +12,12 @@ interface PersonRowProps {
   };
   isSelf: boolean;
   testId: string;
-  /** A row action, at the row's end (a tag's Remove). */
+  /** A row action, at the row's end (a role's Remove). */
   action?: React.ReactNode;
 }
 
 /**
- * One person in a settings page's list of people: a secret channel's members (#2555) and a tag's
+ * One person in a settings page's list of people: a secret channel's members (#2555) and a role's
  * (#294). The avatar, the name (the handle beside a display name), "(you)", then any action.
  */
 export const PersonRow: React.FC<PersonRowProps> = ({ person, isSelf, testId, action }) => {

@@ -104,7 +104,8 @@ background the ramp flips toward black.
   block, leave, delete, discard, wipe. Desktop `<Button variant="danger">`; mobile
   `<Button variant="danger">`, `<Chip variant="danger">`, or a `ListRow` whose glyph and name are
   `semantic.danger`. A destructive action never wears the accent, so it can never look like the
-  affirmative choice beside it. The only other red in the app is the Windows title-bar close
+  affirmative choice beside it, nor when armed: a two-tap destructive `Chip` stays red on its
+  second step, where only its label changes ("Remove" → "Confirm"). The only other red in the app is the Windows title-bar close
   hover, which copies the operating system.
 - **Controls are filled, never bordered (#2545).** Buttons, chips and pills, inputs (text
   fields, text areas, selects, OTP cells), checkboxes, radios and switches draw no edge at rest,

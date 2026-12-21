@@ -73,8 +73,8 @@ Workers Logs and Logpush are off in both configs.
    shortly after, once per burst (`docs/discord-move.md` → "Reactions").
    With `DISCORD_MEMBER_INTENT=1` (off in both configs: the Server Members intent is
    privileged and must be on in Discord's developer portal first), a member's role change
-   (`GUILD_MEMBER_UPDATE`) goes to the DS as `/v1/relay/member-roles`, which updates the tags of
-   whoever claimed that account (`docs/discord-move.md` → "Roles become tags"). Nothing of it is kept.
+   (`GUILD_MEMBER_UPDATE`) goes to the DS as `/v1/relay/member-roles`, which updates the roles of
+   whoever claimed that account (`docs/discord-move.md` → "Discord roles come across as roles"). Nothing of it is kept.
 6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` (at
    most daily) retries the files a move noted as missed, by Discord ids, and posts edits adding
    them; `finish` locks the

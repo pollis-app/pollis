@@ -397,6 +397,8 @@ export function useRemoveMember(groupId: string | null) {
       queryClient.invalidateQueries({
         queryKey: groupInviteQueryKeys.members(groupId),
       });
+      // The admins are the built-in Admin role's members (#294).
+      queryClient.invalidateQueries({ queryKey: ["groups", "roles", groupId] });
     },
   });
 }
@@ -422,6 +424,8 @@ export function useSetMemberRole(groupId: string | null) {
       queryClient.invalidateQueries({
         queryKey: groupInviteQueryKeys.members(groupId),
       });
+      // The admins are the built-in Admin role's members (#294).
+      queryClient.invalidateQueries({ queryKey: ["groups", "roles", groupId] });
     },
   });
 }

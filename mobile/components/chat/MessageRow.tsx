@@ -87,7 +87,7 @@ export function MessageRow({
   selfName,
   mentionLabels,
   botMentions,
-  selfTags,
+  selfRoles,
   attachments,
   linkPreview,
   onOpenAttachment,
@@ -153,8 +153,8 @@ export function MessageRow({
   mentionLabels?: ReadonlyMap<string, string>;
   // Lowercased handles of the roster's bots (#1182): their mentions carry the Bot badge.
   botMentions?: ReadonlySet<string>;
-  /** Names of the tags the viewer is in (#294). */
-  selfTags?: ReadonlySet<string>;
+  /** Names of the roles the viewer is in (#294). */
+  selfRoles?: ReadonlySet<string>;
   attachments?: MessageAttachment[];
   // The sender's link preview (#1987); pass null where it must not show (an unaccepted request).
   linkPreview?: LinkPreview | null;
@@ -213,9 +213,9 @@ export function MessageRow({
     return findMentions(scanText(text)).some(
       (m) =>
         mentionNames.has(m.name) &&
-        (m.name === "all" || (!!selfName && m.name === selfName) || (selfTags?.has(m.name) ?? false)),
+        (m.name === "all" || (!!selfName && m.name === selfName) || (selfRoles?.has(m.name) ?? false)),
     );
-  }, [text, mentionNames, selfName, selfTags]);
+  }, [text, mentionNames, selfName, selfRoles]);
 
   // Pills that land after the row painted fade in rather than blink (#2115).
   const paintedWithoutReactions = useRef(!reactions || reactions.length === 0);
@@ -501,7 +501,7 @@ export function MessageRow({
                 selfName={selfName}
                 mentionLabels={mentionLabels}
                 botMentions={botMentions}
-                selfTags={selfTags}
+                selfRoles={selfRoles}
                 trailing={
                   edited ? (
                     <Text style={ty.meta} testID={editUnsent ? "text-edit-unsent" : undefined}>

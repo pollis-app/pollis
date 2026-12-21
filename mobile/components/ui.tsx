@@ -558,7 +558,9 @@ export function Chip({
   trailing?: React.ReactNode;
 }) {
   const inert = !!disabled || !!loading;
-  const v = selected ? "on" : variant;
+  // A destructive chip stays red when armed (a two-tap confirm): its label says Confirm, and the
+  // accent would make it read as the affirmative choice (one red, docs/design/README.md).
+  const v = selected && variant !== "danger" ? "on" : variant;
   const surface: ControlSurface = variant === "outline" ? "raised" : "base";
   const off = disabled ? controlDisabled(currentTheme(), surface) : null;
   const accentFill = v === "on" || v === "solid";

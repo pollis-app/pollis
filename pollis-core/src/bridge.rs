@@ -977,38 +977,38 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             groups::reset_group_alias(group_id, user_id, requester_id, &state()?).await?;
             ok(())
         }
-        // Group tags (#294).
-        "list_group_tags" => {
+        // Group roles (#294).
+        "list_group_roles" => {
             let group_id: String = arg(&args, "groupId")?;
-            ok(groups::list_group_tags(&state()?, group_id).await?)
+            ok(groups::list_group_roles(&state()?, group_id).await?)
         }
-        "create_group_tag" => {
+        "create_group_role" => {
             let group_id: String = arg(&args, "groupId")?;
             let name: String = arg(&args, "name")?;
             let mentionable: bool = arg(&args, "mentionable")?;
             let member_ids: Vec<String> = arg_opt(&args, "memberIds")?.unwrap_or_default();
-            ok(groups::create_group_tag(&state()?, group_id, name, mentionable, member_ids).await?)
+            ok(groups::create_group_role(&state()?, group_id, name, mentionable, member_ids).await?)
         }
-        "update_group_tag" => {
+        "update_group_role" => {
             let group_id: String = arg(&args, "groupId")?;
-            let tag_id: String = arg(&args, "tagId")?;
+            let role_id: String = arg(&args, "roleId")?;
             let name: Option<String> = arg_opt(&args, "name")?;
             let mentionable: Option<bool> = arg_opt(&args, "mentionable")?;
-            groups::update_group_tag(&state()?, group_id, tag_id, name, mentionable).await?;
+            groups::update_group_role(&state()?, group_id, role_id, name, mentionable).await?;
             ok(())
         }
-        "delete_group_tag" => {
+        "delete_group_role" => {
             let group_id: String = arg(&args, "groupId")?;
-            let tag_id: String = arg(&args, "tagId")?;
-            groups::delete_group_tag(&state()?, group_id, tag_id).await?;
+            let role_id: String = arg(&args, "roleId")?;
+            groups::delete_group_role(&state()?, group_id, role_id).await?;
             ok(())
         }
-        "set_group_tag_members" => {
+        "set_group_role_members" => {
             let group_id: String = arg(&args, "groupId")?;
-            let tag_id: String = arg(&args, "tagId")?;
+            let role_id: String = arg(&args, "roleId")?;
             let add: Vec<String> = arg_opt(&args, "add")?.unwrap_or_default();
             let remove: Vec<String> = arg_opt(&args, "remove")?.unwrap_or_default();
-            groups::set_group_tag_members(&state()?, group_id, tag_id, add, remove).await?;
+            groups::set_group_role_members(&state()?, group_id, role_id, add, remove).await?;
             ok(())
         }
         "create_group" => {
@@ -2142,11 +2142,11 @@ mod tests {
             "set_group_alias",
             "reset_group_alias",
             // #294
-            "list_group_tags",
-            "create_group_tag",
-            "update_group_tag",
-            "delete_group_tag",
-            "set_group_tag_members",
+            "list_group_roles",
+            "create_group_role",
+            "update_group_role",
+            "delete_group_role",
+            "set_group_role_members",
             // #2031
             "create_channel_category",
             "rename_channel_category",

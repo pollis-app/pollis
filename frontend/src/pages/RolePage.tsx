@@ -6,11 +6,11 @@ import { useFinishFlow } from "../hooks/useFinishFlow";
 import { useBotGroup } from "../hooks/queries/useBots";
 import { useGroupMembers } from "../hooks/queries/useGroups";
 import {
-  useDeleteGroupTag,
-  useGroupTags,
-  useSetGroupTagMembers,
-  useUpdateGroupTag,
-} from "../hooks/queries/useGroupTags";
+  useDeleteGroupRole,
+  useGroupRoles,
+  useSetGroupRoleMembers,
+  useUpdateGroupRole,
+} from "../hooks/queries/useGroupRoles";
 import { appStore } from "../stores/appStore";
 import { PageShell } from "../components/Layout/PageShell";
 import { PageColumn } from "../components/ui/PageColumn";
@@ -20,28 +20,28 @@ import { Button } from "../components/ui/Button";
 import { TextInput } from "../components/ui/TextInput";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PersonRow } from "../components/Channels/PersonRow";
-import { TagMentionChoice } from "../components/Tags/TagMentionChoice";
+import { RoleMentionChoice } from "../components/Roles/RoleMentionChoice";
 import { errorMessage } from "../utils/errorMessage";
 import { activeLocale } from "../utils/format";
 import { memberName } from "../utils/secretChannels";
 
 /**
- * One tag (#294), for the group's admins: its people (Add people, Remove), who may mention it,
+ * One role (#294), for the group's admins: its people (Add people, Remove), who may mention it,
  * its name and Delete. Laid out as a secret channel's members page.
  */
-export const TagPage: React.FC = observer(() => {
+export const RolePage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
   const navigate = useNavigate();
   const { finish } = useFinishFlow();
-  const { groupId, tagId } = useParams({ from: "/groups/$groupId/tags/$tagId" });
+  const { groupId, roleId } = useParams({ from: "/groups/$groupId/roles/$roleId" });
   const { group, isAdmin } = useBotGroup(groupId);
-  const { data: tags, isLoading } = useGroupTags(isAdmin ? groupId : null);
+  const { data: tags, isLoading } = useGroupRoles(isAdmin ? groupId : null);
   const { data: roster = [] } = useGroupMembers(isAdmin ? groupId : null);
-  const tag = tags?.find((x) => x.id === tagId);
-  const update = useUpdateGroupTag();
-  const rename = useUpdateGroupTag();
-  const setMembers = useSetGroupTagMembers();
-  const del = useDeleteGroupTag();
+  const tag = tags?.find((x) => x.id === roleId);
+  const update = useUpdateGroupRole();
+  const rename = useUpdateGroupRole();
+  const setMembers = useSetGroupRoleMembers();
+  const del = useDeleteGroupRole();
   const [name, setName] = useState(tag?.name ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const me = appStore.currentUser?.id;
@@ -61,16 +61,16 @@ export const TagPage: React.FC = observer(() => {
 
   if (!group || !isAdmin) {
     return (
-      <PageShell title={t("nav:breadcrumb.tag")}>
-        <EmptyState testId="tag-admin-only">{t("tags.adminOnly")}</EmptyState>
+      <PageShell title={t("nav:breadcrumb.role")}>
+        <EmptyState testId="role-admin-only">{t("roles.adminOnly")}</EmptyState>
       </PageShell>
     );
   }
 
   if (!tag) {
     return (
-      <PageShell title={t("nav:breadcrumb.tag")}>
-        {isLoading ? null : <EmptyState testId="tag-gone">{t("tags.notFound")}</EmptyState>}
+      <PageShell title={t("nav:breadcrumb.role")}>
+        {isLoading ? null : <EmptyState testId="role-gone">{t("roles.notFound")}</EmptyState>}
       </PageShell>
     );
   }
@@ -79,37 +79,41 @@ export const TagPage: React.FC = observer(() => {
   const removing = setMembers.isPending ? setMembers.variables?.remove[0] : undefined;
 
   return (
-    <PageShell title={t("tags.tag.pageTitle", { name: tag.name, group: group.name })} scrollable>
-      <PageColumn spacing="sections" paneTestId="tag-page">
+    <PageShell title={t("roles.role.pageTitle", { name: tag.name, group: group.name })} scrollable>
+      <PageColumn spacing="sections" paneTestId="role-page">
         <SettingsSection
-          title={t("tags.people", { count: people.length })}
-          description={tag.discord_role_id ? t("tags.tag.fromDiscordLead") : undefined}
-          testId="tag-members-section"
+          title={t("roles.people", { count: people.length })}
+          description={
+            tag.builtin ? t("roles.role.adminLead") : tag.discord_role_id ? t("roles.role.fromDiscordLead") : undefined
+          }
+          testId="role-members-section"
         >
           {people.length === 0 ? (
-            <p className="text-secondary text-muted" data-testid="tag-members-empty">
-              {t("tags.tag.membersEmpty")}
+            <p className="text-secondary text-muted" data-testid="role-members-empty">
+              {t("roles.role.membersEmpty")}
             </p>
           ) : (
-            <ul className="flex flex-col gap-3" data-testid="tag-members-list">
+            <ul className="flex flex-col gap-3" data-testid="role-members-list">
               {people.map((m) => (
                 <PersonRow
                   key={m.user_id}
                   person={m}
                   isSelf={m.user_id === me}
-                  testId={`tag-member-${m.user_id}`}
+                  testId={`role-member-${m.user_id}`}
                   action={
-                  <Button
+                  // The Admin role: no Remove on yourself, as the Members page has no role control
+                  // for you.
+                  tag.builtin && m.user_id === me ? undefined : <Button
                     size="sm"
                     variant="danger"
-                    data-testid={`tag-member-remove-${m.user_id}`}
-                    aria-label={t("tags.tag.removeLabel", { name: memberName(m), tag: tag.name })}
+                    data-testid={`role-member-remove-${m.user_id}`}
+                    aria-label={t("roles.role.removeLabel", { name: memberName(m), role: tag.name })}
                     disabled={setMembers.isPending}
                     isLoading={removing === m.user_id}
-                    loadingText={t("tags.tag.removing")}
-                    onClick={() => setMembers.mutate({ groupId, tagId, add: [], remove: [m.user_id] })}
+                    loadingText={t("roles.role.removing")}
+                    onClick={() => setMembers.mutate({ groupId, roleId, add: [], remove: [m.user_id] })}
                   >
-                    {t("tags.tag.remove")}
+                    {t("roles.role.remove")}
                   </Button>
                   }
                 />
@@ -117,109 +121,109 @@ export const TagPage: React.FC = observer(() => {
             </ul>
           )}
           {setMembers.isError && (
-            <p role="alert" className="text-secondary text-danger" data-testid="tag-members-error">
-              {errorMessage(setMembers.error, t("tags.tag.removeFailed"))}
+            <p role="alert" className="text-secondary text-danger" data-testid="role-members-error">
+              {errorMessage(setMembers.error, t("roles.role.removeFailed"))}
             </p>
           )}
           <div>
             <Button
               variant="secondary"
-              data-testid="tag-members-add"
+              data-testid="role-members-add"
               activateOn="press"
-              onClick={() => navigate({ to: "/groups/$groupId/tags/$tagId/add", params: { groupId, tagId } })}
+              onClick={() => navigate({ to: "/groups/$groupId/roles/$roleId/add", params: { groupId, roleId } })}
             >
-              {t("tags.tag.addPeople")}
+              {t("roles.role.addPeople")}
             </Button>
           </div>
         </SettingsSection>
 
-        <SettingsSection title={t("tags.mention.label")} testId="tag-mention-section">
-          <TagMentionChoice
+        <SettingsSection title={t("roles.mention.label")} testId="role-mention-section">
+          <RoleMentionChoice
             value={tag.mentionable}
             showLabel={false}
             onChange={(mentionable) => {
               if (mentionable !== tag.mentionable) {
-                update.mutate({ groupId, tagId, mentionable });
+                update.mutate({ groupId, roleId, mentionable });
               }
             }}
-            testId="tag-mention"
+            testId="role-mention"
           />
           {update.isError && (
-            <p role="alert" className="text-secondary text-danger" data-testid="tag-mention-error">
-              {errorMessage(update.error, t("tags.mention.failed"))}
+            <p role="alert" className="text-secondary text-danger" data-testid="role-mention-error">
+              {errorMessage(update.error, t("roles.mention.failed"))}
             </p>
           )}
         </SettingsSection>
 
-        <SettingsSection
-          title={t("tags.name.label")}
-          testId="tag-name-section"
+        {!tag.builtin && <SettingsSection
+          title={t("roles.name.label")}
+          testId="role-name-section"
         >
           <form
             className="flex flex-col gap-4"
-            data-testid="tag-rename-form"
+            data-testid="role-rename-form"
             onSubmit={async (e) => {
               e.preventDefault();
               if (!renamed || rename.isPending) {
                 return;
               }
               try {
-                await rename.mutateAsync({ groupId, tagId, name: name.trim() });
+                await rename.mutateAsync({ groupId, roleId, name: name.trim() });
               } catch {
                 // Shown through `rename.isError`.
               }
             }}
           >
             <TextInput
-              ariaLabel={t("tags.name.label")}
+              ariaLabel={t("roles.name.label")}
               value={name}
               onChange={(v) => {
                 rename.reset();
                 setName(v);
               }}
-              description={t("tags.name.hint")}
-              error={rename.isError ? errorMessage(rename.error, t("tags.tag.renameFailed")) : undefined}
+              description={t("roles.name.hint")}
+              error={rename.isError ? errorMessage(rename.error, t("roles.role.renameFailed")) : undefined}
               disabled={rename.isPending}
-              id="tag-name"
-              data-testid="tag-name"
+              id="role-name"
+              data-testid="role-name"
             />
             <div>
               <Button
                 type="submit"
                 variant="secondary"
-                data-testid="tag-rename"
+                data-testid="role-rename"
                 disabled={!renamed || rename.isPending}
                 isLoading={rename.isPending}
-                loadingText={t("tags.tag.renaming")}
+                loadingText={t("roles.role.renaming")}
               >
-                {t("tags.tag.rename")}
+                {t("roles.role.rename")}
               </Button>
             </div>
           </form>
-        </SettingsSection>
+        </SettingsSection>}
 
-        <SettingsSection title={t("tags.delete.heading")} testId="tag-delete-section">
+        {!tag.builtin && <SettingsSection title={t("roles.delete.heading")} testId="role-delete-section">
           {confirmingDelete ? (
             <ConfirmBlock
-              testId="tag-delete-confirm"
-              question={t("tags.delete.question", { name: tag.name })}
-              consequence={t("tags.delete.consequence")}
-              error={del.isError ? errorMessage(del.error, t("tags.delete.failed")) : null}
-              errorTestId="tag-delete-error"
-              confirmTestId="tag-delete-confirm-button"
-              confirmLabel={t("tags.delete.confirm")}
-              pendingLabel={t("tags.delete.deleting")}
+              testId="role-delete-confirm"
+              question={t("roles.delete.question", { name: tag.name })}
+              consequence={t("roles.delete.consequence")}
+              error={del.isError ? errorMessage(del.error, t("roles.delete.failed")) : null}
+              errorTestId="role-delete-error"
+              confirmTestId="role-delete-confirm-button"
+              confirmLabel={t("roles.delete.confirm")}
+              pendingLabel={t("roles.delete.deleting")}
               isPending={del.isPending}
               onConfirm={async () => {
                 try {
-                  await del.mutateAsync({ groupId, tagId });
-                  finish({ to: "/groups/$groupId/tags", params: { groupId } });
+                  await del.mutateAsync({ groupId, roleId });
+                  finish({ to: "/groups/$groupId/roles", params: { groupId } });
                 } catch {
                   // Shown through `del.isError`.
                 }
               }}
               cancel={{
-                testId: "tag-delete-cancel",
+                testId: "role-delete-cancel",
                 disabled: del.isPending,
                 onClick: () => {
                   del.reset();
@@ -229,12 +233,12 @@ export const TagPage: React.FC = observer(() => {
             />
           ) : (
             <div>
-              <Button variant="danger" data-testid="tag-delete" onClick={() => setConfirmingDelete(true)}>
-                {t("tags.delete.confirm")}
+              <Button variant="danger" data-testid="role-delete" onClick={() => setConfirmingDelete(true)}>
+                {t("roles.delete.confirm")}
               </Button>
             </div>
           )}
-        </SettingsSection>
+        </SettingsSection>}
       </PageColumn>
     </PageShell>
   );

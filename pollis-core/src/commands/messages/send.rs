@@ -497,12 +497,12 @@ pub(super) async fn deliver_queued(
         } else {
             (mls_group_id.clone(), Vec::new(), false)
         };
-    // `@tag` (#294): the tag's members among the people who can see this channel. The group's
-    // tags are read only when a token names no member.
+    // `@role` (#294): the role's members among the people who can see this channel. The group's
+    // roles are read only when a token names no member.
     let tagged: Vec<String> = if is_channel && !mentions.tokens().is_empty() {
         let usernames: Vec<String> = members.iter().map(|(_, u)| u.to_lowercase()).collect();
-        let tags = crate::commands::groups::tags_for_tokens(state, &sender_id, &owning_group, mentions.tokens(), &usernames).await;
-        crate::commands::groups::tag_mention_audience(mentions.tokens(), &tags, sender_is_admin, &members)
+        let tags = crate::commands::groups::roles_for_tokens(state, &sender_id, &owning_group, mentions.tokens(), &usernames).await;
+        crate::commands::groups::role_mention_audience(mentions.tokens(), &tags, sender_is_admin, &members)
     } else {
         Vec::new()
     };
@@ -513,7 +513,7 @@ pub(super) async fn deliver_queued(
     };
 
     // Push fan-out is on the DS (#987, #1431); `direct` names who gets through a mute: the
-    // members named by `@username` and those a `@tag` reaches.
+    // members named by `@username` and those a `@role` reaches.
     let direct: Vec<String> = if is_channel {
         let mut direct = direct_mentions(&mentions, &members);
         for id in &tagged {
@@ -706,7 +706,7 @@ async fn channel_roster(
     };
     // A channel id resolves to its owning group, whose roster carries the usernames.
     let group = crate::commands::ds_reads::group(state, conversation_id, sender_id, false).await?;
-    // Whether the sender may mention a tag only admins may (#294).
+    // Whether the sender may mention a role only admins may (#294).
     let sender_is_admin = group.members.iter().any(|m| m.user_id == sender_id && m.role == "admin");
     let members = group
         .members
@@ -888,7 +888,7 @@ impl Mentions {
         }
     }
 
-    /// The `@name` tokens, lower case: usernames and tag names alike (#294).
+    /// The `@name` tokens, lower case: usernames and role names alike (#294).
     pub(crate) fn tokens(&self) -> &[String] {
         &self.tokens
     }
@@ -937,7 +937,7 @@ pub(crate) fn mention_audience(
     }
 }
 
-/// `audience` widened by the members a `@tag` reaches (#294): they are woken as if named.
+/// `audience` widened by the members a `@role` reaches (#294): they are woken as if named.
 pub(crate) fn with_tagged(audience: MentionAudience, tagged: &[String]) -> MentionAudience {
     if tagged.is_empty() {
         return audience;
@@ -1071,7 +1071,7 @@ mod tests {
         );
         assert_eq!(with_tagged(MentionAudience::Everyone, &tagged), MentionAudience::Everyone);
         assert_eq!(with_tagged(MentionAudience::Nobody, &[]), MentionAudience::Nobody);
-        // A tag's name is a token like any `@name`.
+        // A role's name is a token like any `@name`.
         assert_eq!(Mentions::parse("ping @raid-team now").tokens(), ["raid-team".to_string()]);
     }
 

@@ -657,14 +657,14 @@ pub(crate) async fn group_aliases(
     ds_post_json(state, &body).await
 }
 
-/// Every tag of `group_id` (#294), with its members; `authorized: false` when the caller is not
+/// Every role of `group_id` (#294), with its members; `authorized: false` when the caller is not
 /// a current member.
-pub(crate) async fn group_tags(
+pub(crate) async fn group_roles(
     state: &Arc<AppState>,
     user_id: &str,
     group_id: &str,
-) -> Result<pollis_api::tags::GroupTagsResponse> {
-    let body = pollis_api::tags::GroupTagsBody {
+) -> Result<pollis_api::roles::GroupRolesResponse> {
+    let body = pollis_api::roles::GroupRolesBody {
         group_id: group_id.to_string(),
         user_id: Some(user_id.to_string()),
     };

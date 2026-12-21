@@ -103,15 +103,15 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
           }
         }
       } else if (/^\/groups\/[^/]+\/tags(\/|$)/.test(pathname)) {
-        // Tags (#294): Tags → New tag, or Tags → Tag → Add people.
-        out.push({ label: t("nav:breadcrumb.tags"), to: `/groups/${groupId}/tags` });
-        const tagId = pathname.match(/\/tags\/([^/]+)/)?.[1];
-        if (tagId === "new") {
-          out.push({ label: t("nav:breadcrumb.newTag"), to: pathname });
-        } else if (tagId) {
-          out.push({ label: t("nav:breadcrumb.tag"), to: `/groups/${groupId}/tags/${tagId}` });
+        // Roles (#294): Roles → New role, or Roles → Role → Add people.
+        out.push({ label: t("nav:breadcrumb.roles"), to: `/groups/${groupId}/tags` });
+        const roleId = pathname.match(/\/tags\/([^/]+)/)?.[1];
+        if (roleId === "new") {
+          out.push({ label: t("nav:breadcrumb.newRole"), to: pathname });
+        } else if (roleId) {
+          out.push({ label: t("nav:breadcrumb.role"), to: `/groups/${groupId}/tags/${roleId}` });
           if (pathname.endsWith("/add")) {
-            out.push({ label: t("nav:breadcrumb.addTagMembers"), to: pathname });
+            out.push({ label: t("nav:breadcrumb.addRoleMembers"), to: pathname });
           }
         }
       } else if (pathname.endsWith("/secret-channels")) {

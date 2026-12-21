@@ -18,7 +18,7 @@ import {
   EmptyState,
 } from "../../components/ui";
 import { LabeledField, Hint, ErrorText } from "../../components/groups/FormBits";
-import { TagsRow } from "../../components/groups/TagsRow";
+import { RolesRow } from "../../components/groups/RolesRow";
 import { ReadOnlyField } from "../../components/self/SettingsField";
 import { identityFieldMode } from "../../lib/identityFields";
 import { useGroupAccess } from "../../hooks/useGroupAccess";
@@ -369,9 +369,9 @@ function GroupSettings() {
                 }
               />
             </Group>
-            {/* Tags (#294): a name for a group of people, to mention them at once. */}
-            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:tags.title")}</SectionTitle>
-            <TagsRow groupId={id} />
+            {/* Roles (#294): a name for a group of people, to mention them at once. */}
+            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:roles.title")}</SectionTitle>
+            <RolesRow groupId={id} />
             <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:bots.title")}</SectionTitle>
             <Group>
               <ListRow

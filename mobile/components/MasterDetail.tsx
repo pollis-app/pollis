@@ -24,8 +24,9 @@ import GroupEmoji from "../app/group/emoji";
 import JoinRequests from "../app/group/requests";
 import GroupBots from "../app/group/bots";
 import BotPage from "../app/group/bot";
-import GroupTags from "../app/group/tags";
-import GroupTagPage from "../app/group/tag";
+import GroupRoles from "../app/group/roles";
+import GroupRolePage from "../app/group/role";
+import AddRoleMembers from "../app/group/role-add";
 import AddBot from "../app/group/add-bot";
 import DiscordClaims from "../app/group/discord-claims";
 import BringInHistory from "../app/group/history";
@@ -50,8 +51,9 @@ const PANE_SCREENS: Record<PanePath, ComponentType> = {
   "/group/requests": JoinRequests,
   "/group/bots": GroupBots,
   "/group/bot": BotPage,
-  "/group/tags": GroupTags,
-  "/group/tag": GroupTagPage,
+  "/group/roles": GroupRoles,
+  "/group/role": GroupRolePage,
+  "/group/role-add": AddRoleMembers,
   "/group/add-bot": AddBot,
   "/group/discord-claims": DiscordClaims,
   "/group/history": BringInHistory,

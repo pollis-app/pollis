@@ -672,8 +672,8 @@ pub async fn apply_undo(conn: &Connection, authed: Option<&str>, body: &MoveUndo
     tx.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     // The run's secret channels stay, their members too; no later claim adds anyone (#2555).
     tx.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
-    // The run's tags stay too (they are the group's now); who claimed what is forgotten (#294).
-    crate::tags::forget_discord_members(&tx, &body.group_id).await?;
+    // The run's roles stay too (they are the group's now); who claimed what is forgotten (#294).
+    crate::roles::forget_discord_members(&tx, &body.group_id).await?;
     if let Some(link) = current.and_then(|m| m.invite_link_id) {
         tx.execute(
             "UPDATE group_invite_link SET revoked_at = datetime('now') WHERE id = ?1 AND group_id = ?2 AND revoked_at IS NULL",
@@ -1162,8 +1162,8 @@ pub async fn apply_claim_role(
     if let Some(g) = att.guild.as_ref() {
         crate::secret_channels::admit_from_discord(conn, &body.group_id, actor, &g.channels).await?;
     }
-    // And the tags of the Discord roles they hold there (#294).
-    crate::tags::apply_discord_proof(conn, &body.group_id, actor, &att).await?;
+    // And the roles of the Discord roles they hold there (#294).
+    crate::roles::apply_discord_proof(conn, &body.group_id, actor, &att).await?;
     if role == "admin" {
         return Ok(Some(true));
     }
@@ -2018,7 +2018,7 @@ pub async fn relay_finish(State(state): State<AppState>, req: RawRequest) -> Res
     )
     .await?;
     // No role change reaches the group after Finish: who claimed what is forgotten (#294).
-    crate::tags::forget_discord_members(&conn, &parsed.group_id).await?;
+    crate::roles::forget_discord_members(&conn, &parsed.group_id).await?;
     wake_status(&state, &parsed.group_id).await;
     Ok(ok_response::<RelayFinishBody>(pollis_api::StatusOk::Ok))
 }

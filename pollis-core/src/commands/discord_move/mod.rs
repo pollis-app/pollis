@@ -626,7 +626,7 @@ pub(crate) async fn configure_inner(
     // The structure again, from the relay: a choice is trusted no further than its ids.
     let raw = relay_post(state, "/v1/moves/preview", serde_json::json!({ "group_id": group_id, "ticket": ticket_now })).await?;
     let preview: RelayPreview = serde_json::from_value(raw).map_err(|_| Error::User(UserError::DiscordMoveFailed))?;
-    // The server's roles, for the group's tags (#294).
+    // The server's roles, for the group's roles (#294).
     let roles: Vec<groups::DiscordRole> = preview
         .guild
         .get("roles")
@@ -725,8 +725,8 @@ pub(crate) async fn configure_inner(
     // The server's custom emoji become the group's; the relay writes them into the moved text.
     let moved_emoji = emoji::bring(state, &group_id, &user_id, emoji::server_emoji(&export)).await;
 
-    // The server's roles become the group's tags (#294), before anyone can claim: each claim's
-    // proof then puts its holder in the tags of the roles they hold.
+    // The server's roles become the group's roles (#294), before anyone can claim: each claim's
+    // proof then puts its holder in the roles made from the Discord roles they hold.
     groups::seed_from_discord_roles(state, &group_id, &user_id, &export.community.id, roles).await;
 
     let ticket_now = ticket(state, &group_id, &user_id).await?;

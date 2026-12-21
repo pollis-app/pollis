@@ -117,7 +117,7 @@ function ThreadScreen() {
     selfName,
     mentionLabels: aliasMentionLabels,
     botMentions,
-    selfTags,
+    selfRoles,
   } = useMessageBodyContext(kind, conversationId, mentionGroupId);
   // No sender previews in an unaccepted DM request, as in its conversation (#1987).
   const isPendingRequest = useIsDmRequest(kind, conversationId);
@@ -240,7 +240,7 @@ function ThreadScreen() {
           }
           mentionNames={mentionNames}
           botMentions={botMentions}
-          selfTags={selfTags}
+          selfRoles={selfRoles}
           mentionLabels={aliasMentionLabels}
           selfName={selfName}
           onPressAvatar={
@@ -256,7 +256,7 @@ function ThreadScreen() {
         />
       );
     },
-    [currentUser, router, t, replies, claimantOf, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, selfTags, aliasMentionLabels, isPendingRequest, rising, riseIn],
+    [currentUser, router, t, replies, claimantOf, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, selfRoles, aliasMentionLabels, isPendingRequest, rising, riseIn],
   );
 
   const rootClaimant = root ? claimantOf(root) : null;
@@ -296,7 +296,7 @@ function ThreadScreen() {
           }
           mentionNames={mentionNames}
           botMentions={botMentions}
-          selfTags={selfTags}
+          selfRoles={selfRoles}
           mentionLabels={aliasMentionLabels}
           selfName={selfName}
         />

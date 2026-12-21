@@ -11,16 +11,16 @@ import { useGroupAliases } from "./queries/useGroupAliases";
 import { useMentionCandidates } from "./useMentionCandidates";
 import { botHandles } from "../lib/bots";
 import { mentionLabels } from "../lib/groupAlias";
-import { useGroupTags } from "./queries/useGroupTags";
-import { myTagNames } from "../lib/tags";
+import { useGroupRoles } from "./queries/useGroupRoles";
+import { myRoleNames } from "../lib/roles";
 
 export interface MessageBodyContext {
   mentionNames: ReadonlySet<string>;
   selfName: string | null;
   mentionLabels: ReadonlyMap<string, string>;
   botMentions: ReadonlySet<string>;
-  /** Names of the group's tags (#294) the viewer is in: a mention of one draws as theirs. */
-  selfTags: ReadonlySet<string>;
+  /** Names of the group's roles (#294) the viewer is in: a mention of one draws as theirs. */
+  selfRoles: ReadonlySet<string>;
 }
 
 export function useMessageBodyContext(
@@ -33,7 +33,7 @@ export function useMessageBodyContext(
   const mentionCandidates = useMentionCandidates(kind, conversationId, groupId);
   const { data: groupMembers } = useGroupMembers(channelGroupId);
   const aliases = useGroupAliases(channelGroupId);
-  const { data: tags } = useGroupTags(channelGroupId);
+  const { data: tags } = useGroupRoles(channelGroupId);
 
   const selfName = currentUser?.username?.toLowerCase() ?? null;
   const mentionNames = useMemo(() => {
@@ -44,13 +44,13 @@ export function useMessageBodyContext(
     if (selfName) {
       set.add(selfName);
     }
-    // Every tag draws as a mention, the ones only admins may use too (#294).
+    // Every role draws as a mention, the ones only admins may use too (#294).
     for (const tag of tags ?? []) {
       set.add(tag.name);
     }
     return set;
   }, [mentionCandidates, selfName, tags]);
-  const selfTags = useMemo(() => myTagNames(tags ?? [], currentUser?.id), [tags, currentUser?.id]);
+  const selfRoles = useMemo(() => myRoleNames(tags ?? [], currentUser?.id), [tags, currentUser?.id]);
   const labels = useMemo(
     () => mentionLabels(aliases, groupMembers ?? []),
     [aliases, groupMembers],
@@ -58,7 +58,7 @@ export function useMessageBodyContext(
   const botMentions = useMemo(() => botHandles(groupMembers ?? []), [groupMembers]);
 
   return useMemo(
-    () => ({ mentionNames, selfName, mentionLabels: labels, botMentions, selfTags }),
-    [mentionNames, selfName, labels, botMentions, selfTags],
+    () => ({ mentionNames, selfName, mentionLabels: labels, botMentions, selfRoles }),
+    [mentionNames, selfName, labels, botMentions, selfRoles],
   );
 }

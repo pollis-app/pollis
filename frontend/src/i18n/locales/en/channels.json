@@ -22,7 +22,7 @@
     "inviteMember": "Invite people",
     "joinRequests": "Join requests",
     "bots": "Bots",
-    "tags": "Tags",
+    "roles": "Roles",
     "leave": "Leave group",
     "inCall_one": "{{count}} in call",
     "inCall_other": "{{count}} in call"
@@ -576,18 +576,18 @@
       "memberCount_other": "{{count}} members"
     }
   },
-  "tags": {
-    "pageTitle": "Tags — {{group}}",
-    "intro": "A tag names some of the people in this group, like @moderators. Writing it in a channel notifies everyone in the tag who can see that channel. A tag gives no extra permissions.",
-    "adminOnly": "Only this group's admins manage its tags.",
-    "empty": "No tags yet.",
-    "new": "New tag",
-    "loadFailed": "Couldn't load the tags.",
-    "notFound": "This tag no longer exists.",
+  "roles": {
+    "pageTitle": "Roles — {{group}}",
+    "intro": "A role names some of the people in this group, like @moderators. Writing it in a channel notifies everyone with the role who can see that channel. Admin is built in: admins manage the group. Other roles give no extra permissions.",
+    "adminOnly": "Only this group's admins manage its roles.",
+    "new": "New role",
+    "loadFailed": "Couldn't load the roles.",
+    "notFound": "This role no longer exists.",
     "people_one": "{{count}} person",
     "people_other": "{{count}} people",
     "adminsOnlyMark": "Only admins can mention",
     "fromDiscord": "From Discord",
+    "builtIn": "Built in",
     "name": {
       "label": "Name",
       "placeholder": "moderators",
@@ -596,51 +596,52 @@
     "mention": {
       "label": "Who can mention it",
       "anyone": "Anyone in the group",
-      "anyoneDetail": "Everyone in the tag who can see the channel is notified.",
+      "anyoneDetail": "Everyone with the role who can see the channel is notified.",
       "admins": "Only admins",
       "adminsDetail": "Others can still write it, but it notifies no one.",
       "failed": "Couldn't save that."
     },
     "create": {
-      "pageTitle": "New tag — {{group}}",
-      "membersLabel": "People in it",
+      "pageTitle": "New role — {{group}}",
+      "membersLabel": "People with it",
       "membersHint": "You can add more people later.",
       "membersNone": "No one is in the group yet. You can add people later.",
-      "submit": "Create tag",
+      "submit": "Create role",
       "submitting": "Creating…",
-      "failed": "Couldn't create the tag."
+      "failed": "Couldn't create the role."
     },
-    "tag": {
+    "role": {
       "pageTitle": "@{{name}} — {{group}}",
       "rename": "Save name",
       "renaming": "Saving…",
-      "renameFailed": "Couldn't rename the tag.",
+      "renameFailed": "Couldn't rename the role.",
       "fromDiscordLead": "Made from a Discord role. People who have it join as they connect their Discord account.",
-      "membersEmpty": "No one is in this tag yet.",
+      "membersEmpty": "No one has this role yet.",
       "addPeople": "Add people",
       "remove": "Remove",
-      "removeLabel": "Remove {{name}} from @{{tag}}",
+      "removeLabel": "Remove {{name}} from @{{role}}",
       "removing": "Removing…",
-      "removeFailed": "Couldn't remove them."
+      "removeFailed": "Couldn't remove them.",
+      "adminLead": "Admins manage the group: its settings, channels, people and roles. Only admins can add or remove admins."
     },
     "delete": {
-      "heading": "Delete tag",
+      "heading": "Delete role",
       "question": "Delete @{{name}}?",
       "consequence": "Its people stay in the group, and messages that mention it stay as they are.",
-      "confirm": "Delete tag",
+      "confirm": "Delete role",
       "deleting": "Deleting…",
-      "failed": "Couldn't delete the tag."
+      "failed": "Couldn't delete the role."
     },
     "add": {
       "pageTitle": "Add people — @{{name}}",
-      "lead": "Who should be in @{{name}}?",
-      "nobody": "Everyone in the group is already in it.",
+      "lead": "Who should have @{{name}}?",
+      "nobody": "Everyone in the group already has it.",
       "submit": "Add",
       "adding": "Adding…",
       "failed": "Couldn't add them."
     },
     "picker": {
-      "heading": "Tags",
+      "heading": "Roles",
       "peopleHeading": "People",
       "option_one": "@{{name}} · {{count}} person",
       "option_other": "@{{name}} · {{count}} people"
