@@ -57,25 +57,7 @@ pub async fn add_secret_channel_members(
         return Err(needs_update_named(state, &channel_id, &requester_id, e).await);
     }
 
-    // Ingest-before-advance (#440), then the reconcile adds the new devices.
-    if let Err(e) = Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(
-        state,
-        &channel_id,
-        &requester_id,
-    ))
-    .await
-    {
-        crate::diag!("[mls] add_secret_channel_members: catch-up: {e}");
-    }
-    if let Err(e) = Box::pin(crate::commands::mls::reconcile_group_mls_impl(
-        state,
-        &channel_id,
-        &requester_id,
-    ))
-    .await
-    {
-        crate::diag!("[mls] add_secret_channel_members: reconcile: {e}");
-    }
+    catch_up_and_reconcile(state, &channel_id, &requester_id, "add_secret_channel_members").await;
     if let Some(group_id) = owning_group(state, &channel_id, &requester_id).await {
         notify_group(state, &group_id, "add secret channel members").await;
     }
@@ -181,26 +163,22 @@ pub async fn set_secret_channel_roles(
         requester_id: Some(requester_id.clone()),
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;
-    // Ingest-before-advance (#440), then the reconcile adds and removes devices.
-    if let Err(e) = Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(
-        state,
-        &channel_id,
-        &requester_id,
-    ))
-    .await
-    {
-        crate::diag!("[mls] set_secret_channel_roles: catch-up: {e}");
-    }
-    if let Err(e) = Box::pin(crate::commands::mls::reconcile_group_mls_impl(
-        state,
-        &channel_id,
-        &requester_id,
-    ))
-    .await
-    {
-        crate::diag!("[mls] set_secret_channel_roles: reconcile: {e}");
-    }
+    catch_up_and_reconcile(state, &channel_id, &requester_id, "set_secret_channel_roles").await;
     Ok(())
+}
+
+/// After a write that changed a secret channel's roster: ingest-before-advance (#440), then the
+/// reconcile adds the devices of whoever joined and removes whoever left. Best effort; `what`
+/// names the caller in the log.
+async fn catch_up_and_reconcile(state: &Arc<AppState>, channel_id: &str, requester_id: &str, what: &str) {
+    if let Err(e) =
+        Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(state, channel_id, requester_id)).await
+    {
+        crate::diag!("[mls] {what}: catch-up: {e}");
+    }
+    if let Err(e) = Box::pin(crate::commands::mls::reconcile_group_mls_impl(state, channel_id, requester_id)).await {
+        crate::diag!("[mls] {what}: reconcile: {e}");
+    }
 }
 
 /// Join the MLS group of every secret channel of `group_id` the DS lists this account in but
