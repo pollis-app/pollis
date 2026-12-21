@@ -41,10 +41,6 @@ pub(super) struct AvatarRef {
     pub content_type: Option<String>,
 }
 
-fn is_hex64(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 /// Keep `name` and `avatar` as `author_id`'s profile in `group_id` unless a newer one is held.
 /// A picture that is not a well-formed shared object reference is no picture.
 pub(super) fn note(
@@ -59,7 +55,7 @@ pub(super) fn note(
     if name.is_empty() || author_id.is_empty() || author_id.len() > 64 {
         return Ok(());
     }
-    let avatar = avatar.filter(|a| pollis_api::messages::is_shared_object_id(&a.id) && is_hex64(&a.sha256));
+    let avatar = avatar.filter(|a| pollis_api::messages::is_shared_object_id(&a.id) && crate::commands::avatar::is_hex64(&a.sha256));
     let content_type = avatar.map(|a| {
         a.content_type.clone().filter(|t| t.starts_with("image/") && t.len() <= 64).unwrap_or_else(|| "image/png".to_string())
     });
