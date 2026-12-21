@@ -12,7 +12,7 @@ secret, claim key and move ticket key; never a Pollis key. It has no Turso, R2 o
 
 | Durable Object | One per | Holds |
 |---|---|---|
-| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the Discord ids of the messages it last saw pinned, the Discord ids of the messages whose reactions changed and are still to be read again, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL |
+| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the Discord ids of the messages it last saw pinned, the Discord ids of the messages whose reactions changed and are still to be read again, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL, each copied author's server name and picture path with the stored picture's reference (`worker/authors.ts`) |
 | `Guild` | Discord server | which group's move the server is bound to, and the mapped channel ids |
 | `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global quota for claim sign-ins |
 | `Gateway` | singleton (shard 0) | one Gateway connection; its session id, resume URL and sequence number |
@@ -59,6 +59,10 @@ Workers Logs and Logpush are off in both configs.
    `worker/files.ts`) and uploaded only when the DS has none. What became of each file is
    counted (per move and over all moves; counts only). Record ids are derived from the Discord ids
    (`worker/ids.ts`), so a message seen twice is stored once and an edit names its target.
+   Each record names its author as Discord shows them in the server (nickname, global name,
+   username) and carries their server (else own) picture, fetched from the CDN once, sealed and
+   stored like a file (`worker/authors.ts`; `docs/discord-move.md` → "Imported authors"). The
+   backfill reads each author once with Get Guild Member; a live message's `member` refreshes it.
 5. Live: the Gateway's new messages, edits and deletes are forwarded the same way. A message
    pinned on Discord gets a `pin` record after it in the backfill, and a pin or unpin seen live
    (`MESSAGE_UPDATE`'s `pinned`, when it changes from what the `Move` object last saw) gets one
