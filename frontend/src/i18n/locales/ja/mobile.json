@@ -36,7 +36,6 @@
       "stepDevicePaired": "デバイスをペアリング済み",
       "stepInitializeIdentity": "ID を初期化",
       "stepKeysLoaded": "キーを読み込み済み",
-      "stepResolvePeers": "相手を確認",
       "title": "設定中",
       "working": "処理中…"
     },

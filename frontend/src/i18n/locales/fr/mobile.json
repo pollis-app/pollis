@@ -36,7 +36,6 @@
       "stepDevicePaired": "Appareil associé",
       "stepInitializeIdentity": "Initialisation de l'identité",
       "stepKeysLoaded": "Clés chargées",
-      "stepResolvePeers": "Résolution des contacts",
       "title": "Configuration",
       "working": "Traitement…"
     },

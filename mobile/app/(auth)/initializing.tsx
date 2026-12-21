@@ -92,7 +92,6 @@ function Initializing() {
             ? "active"
             : "todo",
     },
-    { n: t("auth.initializing.stepResolvePeers"), s: "—", state: "todo" },
   ];
   const percent = initIdentity.isSuccess ? 100 : initIdentity.isPending ? 62 : 30;
 
