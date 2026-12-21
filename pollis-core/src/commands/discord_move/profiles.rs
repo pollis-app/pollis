@@ -78,6 +78,20 @@ pub(super) fn note(
     Ok(())
 }
 
+/// Keep the server profile a claim's guild proof names for its claimer (the relay read it at
+/// the claim, `at` its signed time) as Discord author `author_id`'s, unless a newer one is held:
+/// the claimer's alias then comes from it though nothing of theirs was imported.
+pub(crate) fn note_claimed(
+    conn: &rusqlite::Connection,
+    group_id: &str,
+    author_id: &str,
+    profile: &pollis_api::discord_claim::ClaimProfile,
+    at: i64,
+) -> Result<()> {
+    let avatar = profile.avatar.as_ref().map(|a| AvatarRef { id: a.id.clone(), sha256: a.sha256.clone(), content_type: None });
+    note(conn, group_id, author_id, &profile.name, avatar.as_ref(), at)
+}
+
 fn row_profile(r: &rusqlite::Row<'_>) -> rusqlite::Result<Profile> {
     let id: Option<String> = r.get(1)?;
     let sha: Option<String> = r.get(2)?;

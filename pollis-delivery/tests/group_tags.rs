@@ -217,6 +217,7 @@ fn attestation(discord_user_id: &str, roles: &[&str]) -> Attestation {
             manage: false,
             channels: Vec::new(),
             roles: roles.iter().map(|s| s.to_string()).collect(),
+            profile: None,
         }),
     }
 }

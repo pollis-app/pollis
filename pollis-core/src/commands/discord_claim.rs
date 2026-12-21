@@ -156,10 +156,31 @@ pub(crate) fn record_received(conn: &rusqlite::Connection, id: &str, group_id: &
     };
     match store(conn, group_id, &record) {
         Ok(0) => {}
-        // New here: the member it links owes their alias from Discord (#1180).
-        Ok(_) => crate::commands::discord_move::alias::owe(conn, group_id, &record),
+        Ok(_) => stored_new(conn, group_id, &record, bytes),
         Err(e) => crate::diag!("[discord_claim] {group_id}: record {id} not stored: {e}"),
     }
+}
+
+/// A record new on this device: the member it links owes their alias from Discord (#1180), and
+/// a claim's guild proof brings the claimer's server profile, which that alias is made from
+/// when nothing of theirs was imported. Best effort, as the alias is.
+fn stored_new(conn: &rusqlite::Connection, group_id: &str, record: &Stored, bytes: &[u8]) {
+    if let Stored::Claim { discord_user_id, iat, .. } = record {
+        let profile = match serde_json::from_slice::<WireRecord>(bytes) {
+            Ok(WireRecord::Claim { attestation, .. }) => {
+                verify_attestation(&attestation).and_then(|a| a.guild).and_then(|g| g.profile)
+            }
+            _ => None,
+        };
+        if let Some(p) = profile {
+            if let Err(e) =
+                crate::commands::discord_move::profiles::note_claimed(conn, group_id, discord_user_id, &p, *iat)
+            {
+                crate::diag!("[discord_claim] {group_id}: claimer's profile not kept: {e}");
+            }
+        }
+    }
+    crate::commands::discord_move::alias::owe(conn, group_id, record);
 }
 
 fn load(conn: &rusqlite::Connection, group_id: &str) -> rusqlite::Result<Vec<Stored>> {
@@ -621,7 +642,7 @@ pub(crate) async fn post(
     with_db(state, |conn| {
         if let Some(stored) = check(&id, group_id, user_id, &bytes) {
             if store(conn, group_id, &stored)? > 0 {
-                crate::commands::discord_move::alias::owe(conn, group_id, &stored);
+                stored_new(conn, group_id, &stored, &bytes);
             }
         }
         Ok(())

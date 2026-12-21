@@ -40,7 +40,9 @@ Each record carries its author's server profile (name and a picture stored as a 
 object); devices keep the newest per author (`ingest_author`, `discord_move/profiles.rs`) and draw
 every message of theirs with it. A claim or an assignment owes the linked member one alias update
 from that profile, which their own device applies (`discord_alias_owed`, `discord_move/alias.rs`;
-`docs/discord-move.md` → "Imported authors", "Alias from Discord").
+`docs/discord-move.md` → "Imported authors", "Alias from Discord"). A claim's signed guild proof
+carries the claimer's own server profile (`GuildProof::profile`), kept like a record's, so a
+claimer with no imported messages gets the alias too.
 
 - **Mobile** (`mobile/`, same commands over the bridge): Group settings → Bring in history
   (`app/group/history.tsx`) shows only Discord's section, while `move_sources` lists it live: Slack,
