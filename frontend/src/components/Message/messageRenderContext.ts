@@ -12,6 +12,8 @@ export interface MessageRenderContext {
   /** Lowercased names an `@mention` may resolve to. */
   mentionNames: ReadonlySet<string>;
   selfName?: string;
+  /** The lower-case names of the group's tags the viewer is in (#294): a mention of one is theirs. */
+  selfTags?: ReadonlySet<string>;
   /** When the viewer joined this group (ms), so a quote of an earlier message says so; null in DMs. */
   viewerJoinedAtMs?: number | null;
   /** Draw senders' link previews (#1987); false in an unaccepted DM request. Modern look only. */

@@ -1,0 +1,116 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# GROUP TAGS (#294). The admin creates a group, opens Settings → Tags, sees the
+# empty list, makes @night-shift ("Night Shift" is normalized), with only admins
+# allowed to mention it, renames it, switches it to anyone, and deletes it with
+# two taps. The tag page's people picker includes the admin. Pages, no modal.
+
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-groups"
+- runFlow: ../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "E2E Tags Group"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../subflows/group-created.yaml
+    env:
+      GROUP: "E2E Tags Group"
+
+# Group settings → Tags (admins).
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: "row-group-tags"
+    direction: DOWN
+- tapOn:
+    id: "row-group-tags"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-tags"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "tags-empty"
+    timeout: 30000
+- takeScreenshot: group-tags-01-empty
+
+# New tag: name, who can mention it (a radio list), people.
+- tapOn:
+    id: "btn-new-tag"
+- extendedWaitUntil:
+    visible:
+      id: "screen-new-tag"
+    timeout: 10000
+- tapOn:
+    id: "input-tag-name"
+- inputText: "Night Shift"
+- hideKeyboard
+- tapOn:
+    id: "radio-tag-admins"
+- takeScreenshot: group-tags-02-new
+- tapOn:
+    id: "btn-create-tag"
+- extendedWaitUntil:
+    visible:
+      id: "row-tag-night-shift"
+    timeout: 20000
+- takeScreenshot: group-tags-03-list
+
+# Rename it and let anyone mention it.
+- tapOn:
+    id: "row-tag-night-shift"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-tag"
+    timeout: 10000
+- tapOn:
+    id: "input-tag-name"
+- eraseText: 20
+- inputText: "night-crew"
+- hideKeyboard
+- tapOn:
+    id: "radio-tag-anyone"
+- takeScreenshot: group-tags-04-edit
+- tapOn:
+    id: "btn-save-tag"
+- extendedWaitUntil:
+    visible:
+      id: "row-tag-night-crew"
+    timeout: 20000
+
+# Delete: two taps.
+- tapOn:
+    id: "row-tag-night-crew"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-tag"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "btn-delete-tag"
+    direction: DOWN
+- tapOn:
+    id: "btn-delete-tag"
+- assertVisible: "Tap again to delete @night-crew"
+- tapOn:
+    id: "btn-delete-tag"
+- extendedWaitUntil:
+    visible:
+      id: "tags-empty"
+    timeout: 20000

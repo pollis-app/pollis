@@ -77,7 +77,9 @@
     "serverIdentityChanged": "This server isn't the one you joined, so Pollis has stopped connecting to it. Ask your administrator.",
     "joinLinkInvalid": "That isn't a Pollis join link. Check it, or ask for a new one.",
     "joinLinkServerMismatch": "The server at that address isn't the one the join link was made for. Ask your administrator for a new link.",
-    "secretChannelNeedsUpdate": "{{names}} needs to update Pollis first."
+    "secretChannelNeedsUpdate": "{{names}} needs to update Pollis first.",
+    "tagNameInvalid": "A tag name needs a letter or a number.",
+    "tagNameTaken": "There's already a tag with that name."
   },
   "server": {
     "invalidCode": "That code isn't right. Check it and try again.",

@@ -296,17 +296,33 @@ export function Composer({
                 onPress={() => acceptMention(candidate)}
                 style={({ pressed }) => suggestionRow(pressed, i)}
               >
-                <UserAvatar
-                  userId={candidate.userId}
-                  avatarKey={candidate.avatarUrl}
-                  aliasKey={candidate.aliasAvatarUrl}
-                  label={candidate.username}
-                  size="sm"
-                  on="raised"
-                />
+                {candidate.tagMembers !== undefined ? (
+                  // A tag (#294): the people glyph in the avatar's column, so the names line up.
+                  <View style={{ width: 30, alignItems: "center" }}>
+                    <Icon.users size={20} color={semantic.dim} />
+                  </View>
+                ) : (
+                  <UserAvatar
+                    userId={candidate.userId}
+                    avatarKey={candidate.avatarUrl}
+                    aliasKey={candidate.aliasAvatarUrl}
+                    label={candidate.username}
+                    size="sm"
+                    on="raised"
+                  />
+                )}
                 <Text style={[ty.body, { color: semantic.text }]}>
                   @{candidate.username}
                 </Text>
+                {candidate.tagMembers !== undefined ? (
+                  <Text
+                    testID={`text-mention-tag-count-${candidate.username}`}
+                    numberOfLines={1}
+                    style={[ty.body, { color: semantic.muted, flexShrink: 1 }]}
+                  >
+                    {t("mobile:group.detail.memberCount", { count: candidate.tagMembers })}
+                  </Text>
+                ) : null}
                 {candidate.displayName ? (
                   <Text
                     testID={`text-mention-alias-${candidate.username}`}

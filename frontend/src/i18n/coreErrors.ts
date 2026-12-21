@@ -134,6 +134,10 @@ function coreCodeText(code: string, english: string): string | null {
       const behind = SECRET_CHANNEL_NEEDS_UPDATE.exec(english);
       return behind ? i18n.t("errors:core.secretChannelNeedsUpdate", { names: behind[1] }) : null;
     }
+    case "tag_name_invalid":
+      return i18n.t("errors:core.tagNameInvalid");
+    case "tag_name_taken":
+      return i18n.t("errors:core.tagNameTaken");
     case "group_gone":
       return i18n.t("errors:core.groupGone");
     case "nothing_to_change":

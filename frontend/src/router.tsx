@@ -45,6 +45,10 @@ import { AddBotPage } from "./pages/AddBotPage";
 import { BotPage } from "./pages/BotPage";
 import { AddBotHostPage } from "./pages/AddBotHostPage";
 import { DeleteBotPage } from "./pages/DeleteBotPage";
+import { TagsPage } from "./pages/TagsPage";
+import { NewTagPage } from "./pages/NewTagPage";
+import { TagPage } from "./pages/TagPage";
+import { AddTagMembersPage } from "./pages/AddTagMembersPage";
 import { BringInHistoryPage } from "./pages/BringInHistoryPage";
 import { ConnectedAccountsPage } from "./pages/ConnectedAccountsPage";
 import { DiscordClaimsPage, validateDiscordClaimsSearch } from "./pages/DiscordClaimsPage";
@@ -205,6 +209,31 @@ const deleteBotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/$groupId/bots/$botId/delete",
   component: DeleteBotPage,
+});
+
+// Group tags (#294): group settings → Tags, admins only.
+const tagsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/tags",
+  component: TagsPage,
+});
+
+const newTagRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/tags/new",
+  component: NewTagPage,
+});
+
+const tagRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/tags/$tagId",
+  component: TagPage,
+});
+
+const addTagMembersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/tags/$tagId/add",
+  component: AddTagMembersPage,
 });
 
 // Moving a group (#1180): group settings → Bring in history, admins only. Discord runs here;
@@ -509,6 +538,10 @@ const routeTree = rootRoute.addChildren([
   botRoute,
   addBotHostRoute,
   deleteBotRoute,
+  tagsRoute,
+  newTagRoute,
+  tagRoute,
+  addTagMembersRoute,
   bringInHistoryRoute,
   discordClaimsRoute,
   inviteMemberRoute,

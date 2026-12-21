@@ -101,6 +101,11 @@ pub enum RealtimeEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         group_id: Option<String>,
     },
+    /// A group's tags (#294) or their members changed. DS-originated and content-free; re-read
+    /// them (`list_group_tags`).
+    TagsChanged {
+        group_id: String,
+    },
     /// A user's public profile (handle, display name, picture) changed (#2084). Sent by the DS
     /// to that user's inbox and to every group and DM room they are in; content-free, so
     /// re-read it over the signed channel (`get_user_profile`) and redraw what names them.

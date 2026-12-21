@@ -3,6 +3,8 @@ import { useGroupMembers, useUserGroupsWithChannels } from "../../hooks/queries/
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { useMentionCandidates } from "../../hooks/queries/useMentionCandidates";
+import { useGroupTags } from "../../hooks/queries/useGroupTags";
+import { tagNamesOf } from "../../utils/tags";
 import { useSkin } from "../../hooks/queries/usePreferences";
 import { appStore } from "../../stores/appStore";
 import { botHandleSet, botIdSet } from "../../utils/bots";
@@ -40,17 +42,23 @@ export function useMessageRenderContext(
   const { data: discordClaims } = useDiscordClaims(groupIdForNames);
 
   const mentionCandidates = useMentionCandidates();
+  // Group tags (#294): every current tag's `@name` draws as a mention, the viewer's own as theirs.
+  const { data: tags } = useGroupTags(groupIdForNames);
+  const selfTags = useMemo(() => tagNamesOf(tags ?? [], currentUser?.id), [tags, currentUser?.id]);
   const selfName = currentUser?.username?.toLowerCase();
   const mentionNames = useMemo(() => {
     const set = new Set<string>(["all"]);
     for (const c of mentionCandidates) {
       set.add(c.username.toLowerCase());
     }
+    for (const tag of tags ?? []) {
+      set.add(tag.name);
+    }
     if (selfName) {
       set.add(selfName);
     }
     return set;
-  }, [mentionCandidates, selfName]);
+  }, [mentionCandidates, selfName, tags]);
   // A quoted original from before this user joined never reaches them (`utils/replyQuote.ts`).
   const viewerJoinedAtMs = useMemo(() => {
     const me = groupMembers.find((m) => m.user_id === currentUser?.id);
@@ -65,6 +73,7 @@ export function useMessageRenderContext(
       currentUserId: currentUser?.id,
       mentionNames,
       selfName,
+      selfTags,
       viewerJoinedAtMs,
       linkPreviews,
       aliases,
@@ -81,6 +90,7 @@ export function useMessageRenderContext(
       currentUser?.id,
       mentionNames,
       selfName,
+      selfTags,
       viewerJoinedAtMs,
       linkPreviews,
       aliases,

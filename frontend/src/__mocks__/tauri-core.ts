@@ -320,6 +320,45 @@ interface MockGroupAlias {
   avatar_url: string | null;
 }
 
+/** #294: a group tag, as `list_group_tags` returns it. */
+interface MockGroupTag {
+  id: string;
+  group_id: string;
+  name: string;
+  mentionable: boolean;
+  discord_role_id: string | null;
+  member_ids: string[];
+}
+
+/** #294: a typed tag name as pollis-core normalizes it (`pollis_api::tags::tag_name_from`), ASCII only. */
+function tagNameMock(raw: string): string | null {
+  const name = raw
+    .replace(/^@/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/, '');
+  return name && !['all', 'everyone', 'here'].includes(name) ? name : null;
+}
+
+/** #294: the tag, when this user may manage it (an admin of its group). */
+function adminTagMock(groupId: string, tagId: string): MockGroupTag {
+  if (roleInGroup(groupId) !== 'admin') {
+    throw 'core_error:group_admin_only: only group admins can manage tags';
+  }
+  const tag = store.groupTags.find((x) => x.id === tagId && x.group_id === groupId);
+  if (!tag) {
+    throw 'Forbidden';
+  }
+  return tag;
+}
+
+/** #294: the DS wakes the group's rooms when its tags change. */
+function emitTagsChanged(groupId: string): void {
+  queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'tags_changed', group_id: groupId }));
+}
+
 /** #1180: one group's Discord move, as the mock core and relay hold it (`e2e/discord-move*.spec.ts`). */
 interface MockDiscordMove {
   status: {
@@ -411,6 +450,8 @@ interface MockStore {
   groupCommands: Record<string, unknown[]>;
   /** #2003: every alias the mock DS holds, of members past and present. */
   groupAliases: MockGroupAlias[];
+  /** #294: every group's tags, as `list_group_tags` returns them. */
+  groupTags: MockGroupTag[];
   /** Bytes `upload_public_file` received, served back by `get_public_file_url`. */
   uploadedFiles: Record<string, string>;
   /** #1338: the DS has called this device revoked; every command refuses. */
@@ -621,6 +662,7 @@ const store: MockStore = {
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
   groupCommands: (preload.groupCommands as Record<string, unknown[]> | undefined) ?? {},
   groupAliases: (preload.groupAliases as MockGroupAlias[] | undefined) ?? [],
+  groupTags: (preload.groupTags as MockGroupTag[] | undefined) ?? [],
   voiceRooms: (preload.voiceRooms as Record<string, MockCallMember[]> | undefined) ?? {},
   uploadedFiles: {},
   deviceRevoked: false,
@@ -2718,6 +2760,76 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return store.groupAliases.filter((a) => a.group_id === groupId);
     }
 
+    // Group tags (#294), with the DS's rules: members read them, admins manage them.
+    case 'list_group_tags': {
+      const { groupId } = args as { groupId: string };
+      if (roleInGroup(groupId) === null) {
+        return [];
+      }
+      return store.groupTags.filter((x) => x.group_id === groupId).map((x) => ({ ...x, member_ids: [...x.member_ids] }));
+    }
+    case 'create_group_tag': {
+      const { groupId, name, mentionable, memberIds } = args as { groupId: string; name: string; mentionable: boolean; memberIds: string[] };
+      if (roleInGroup(groupId) !== 'admin') {
+        throw 'core_error:group_admin_only: only group admins can manage tags';
+      }
+      const normal = tagNameMock(name);
+      if (!normal) {
+        throw 'core_error:tag_name_invalid: A tag name needs a letter or a number.';
+      }
+      if (store.groupTags.some((x) => x.group_id === groupId && x.name === normal)) {
+        throw "core_error:tag_name_taken: There's already a tag with that name.";
+      }
+      const tag: MockGroupTag = {
+        id: `tag_${store.groupTags.length + 1}_${Date.now()}`,
+        group_id: groupId,
+        name: normal,
+        mentionable,
+        discord_role_id: null,
+        member_ids: [...new Set(memberIds)],
+      };
+      store.groupTags.push(tag);
+      emitTagsChanged(groupId);
+      return { ...tag };
+    }
+    case 'update_group_tag': {
+      const { groupId, tagId, name, mentionable } = args as { groupId: string; tagId: string; name?: string; mentionable?: boolean };
+      const tag = adminTagMock(groupId, tagId);
+      if (name !== undefined && name !== null) {
+        const normal = tagNameMock(name);
+        if (!normal) {
+          throw 'core_error:tag_name_invalid: A tag name needs a letter or a number.';
+        }
+        if (store.groupTags.some((x) => x.group_id === groupId && x.name === normal && x.id !== tagId)) {
+          throw "core_error:tag_name_taken: There's already a tag with that name.";
+        }
+        tag.name = normal;
+      }
+      if (mentionable !== undefined && mentionable !== null) {
+        tag.mentionable = mentionable;
+      }
+      emitTagsChanged(groupId);
+      return null;
+    }
+    case 'delete_group_tag': {
+      const { groupId, tagId } = args as { groupId: string; tagId: string };
+      adminTagMock(groupId, tagId);
+      store.groupTags = store.groupTags.filter((x) => x.id !== tagId);
+      emitTagsChanged(groupId);
+      return null;
+    }
+    case 'set_group_tag_members': {
+      const { groupId, tagId, add, remove } = args as { groupId: string; tagId: string; add: string[]; remove: string[] };
+      const tag = adminTagMock(groupId, tagId);
+      const roster = store.groupMembers[groupId] ?? [];
+      if (add.some((id) => !roster.some((r) => r.user_id === id && !r.is_bot))) {
+        throw 'Forbidden';
+      }
+      tag.member_ids = [...tag.member_ids.filter((id) => !remove.includes(id)), ...add.filter((id) => !tag.member_ids.includes(id))];
+      emitTagsChanged(groupId);
+      return null;
+    }
+
     case 'list_my_aliases': {
       const { userId } = args as { userId: string };
       return store.groupAliases.filter((a) => a.user_id === userId);
@@ -4505,7 +4617,7 @@ const openChannels: Channel<unknown>[] = [];
  * #2465: the browser comes back from Discord for every claim waiting on it: signed in as
  * `discordUserId` (the claim is posted, or refused as taken), or with a Discord `error`.
  */
-(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean; appLink?: boolean }) => {
+(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean; appLink?: boolean; roles?: string[] }) => {
   let settled = 0;
   for (const [nonce, wait] of [...discordClaimWaits]) {
     discordClaimWaits.delete(nonce);
@@ -4556,6 +4668,13 @@ const openChannels: Channel<unknown>[] = [];
       author.assigned_by_admin = false;
     }
     attributeImportedMock(wait.groupId, discordUserId, me);
+    // #294: the proof lists the roles they hold on Discord; the DS puts them in those roles' tags.
+    for (const tag of store.groupTags) {
+      if (tag.group_id === wait.groupId && tag.discord_role_id && (outcome.roles ?? []).includes(tag.discord_role_id) && !tag.member_ids.includes(me)) {
+        tag.member_ids.push(me);
+        emitTagsChanged(wait.groupId);
+      }
+    }
     discordClaimResults.set(nonce, { claim: { ...claim, accepted: true, groupId: wait.groupId, joined, admin: outcome.admin === true } });
   }
   // #2545: the relay's result page; the app picks the result up on focus or from its link.

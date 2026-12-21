@@ -270,30 +270,49 @@ pub async fn apply_create_tag(
     Ok(WriteOutcome::Ok)
 }
 
-/// The group of `tag_id` when `actor` is one of its admins.
-async fn admin_tag_group(conn: &Connection, tag_id: &str, actor: &str) -> anyhow::Result<Option<String>> {
-    let Some(group_id) = tag_group(conn, tag_id).await? else {
-        return Ok(None);
+/// The handler of an admin's write to an existing tag: parse, apply, wake the tag's group.
+macro_rules! tag_write_handler {
+    ($(#[$doc:meta])* $name:ident, $body:ty, $apply:ident) => {
+        $(#[$doc])*
+        pub async fn $name(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+            let (authed, parsed) = match gate_and_parse::<$body>(&state, &req).await? {
+                Ok(v) => v,
+                Err(resp) => return Ok(resp),
+            };
+            let conn = state.db.conn().await?;
+            let (outcome, group) = $apply(&conn, authed.as_deref(), &parsed).await?;
+            if let (WriteOutcome::Ok, Some(group)) = (&outcome, group) {
+                spawn_changed_wakes(&state, group);
+            }
+            outcome_response::<$body>(outcome)
+        }
     };
-    if !crate::groups::is_admin(conn, &group_id, actor).await? {
-        return Ok(None);
-    }
-    Ok(Some(group_id))
 }
 
-/// `POST /v1/tags/update`.
-pub async fn update_tag(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
-    let (authed, parsed) = match gate_and_parse::<UpdateGroupTagBody>(&state, &req).await? {
-        Ok(v) => v,
-        Err(resp) => return Ok(resp),
+/// `(actor, group)` of a write to `tag_id` by one of its group's admins, or the refusal.
+async fn admin_of_tag(
+    conn: &Connection,
+    authed: Option<&str>,
+    requester: Option<&str>,
+    tag_id: &str,
+) -> anyhow::Result<Result<(String, String), WriteOutcome>> {
+    let actor = match resolve_actor(authed, requester) {
+        Ok(a) => a,
+        Err(o) => return Ok(Err(o)),
     };
-    let conn = state.db.conn().await?;
-    let (outcome, group) = apply_update_tag(&conn, authed.as_deref(), &parsed).await?;
-    if let (WriteOutcome::Ok, Some(group)) = (&outcome, group) {
-        spawn_changed_wakes(&state, group);
+    let Some(group_id) = tag_group(conn, tag_id).await? else {
+        return Ok(Err(WriteOutcome::Forbidden));
+    };
+    if !crate::groups::is_admin(conn, &group_id, &actor).await? {
+        return Ok(Err(WriteOutcome::Forbidden));
     }
-    outcome_response::<UpdateGroupTagBody>(outcome)
+    Ok(Ok((actor, group_id)))
 }
+
+tag_write_handler!(
+    /// `POST /v1/tags/update`.
+    update_tag, UpdateGroupTagBody, apply_update_tag
+);
 
 /// Rename a tag or change who may mention it. Authz: an admin of its group.
 pub async fn apply_update_tag(
@@ -301,18 +320,15 @@ pub async fn apply_update_tag(
     authed: Option<&str>,
     body: &UpdateGroupTagBody,
 ) -> anyhow::Result<(WriteOutcome, Option<String>)> {
-    let actor = match resolve_actor(authed, body.requester_id.as_deref()) {
-        Ok(a) => a,
-        Err(o) => return Ok((o, None)),
-    };
     if body.name.is_none() && body.mentionable.is_none() {
         return Ok((WriteOutcome::Invalid("nothing to change"), None));
     }
     if body.name.as_deref().is_some_and(|n| !is_tag_name(n)) {
         return Ok((WriteOutcome::Invalid(TAG_NAME_INVALID), None));
     }
-    let Some(group_id) = admin_tag_group(conn, &body.tag_id, &actor).await? else {
-        return Ok((WriteOutcome::Forbidden, None));
+    let group_id = match admin_of_tag(conn, authed, body.requester_id.as_deref(), &body.tag_id).await? {
+        Ok((_, g)) => g,
+        Err(o) => return Ok((o, None)),
     };
     let tx = crate::db::write_tx(conn).await?;
     if let Some(name) = body.name.as_deref() {
@@ -336,19 +352,10 @@ pub async fn apply_update_tag(
     Ok((WriteOutcome::Ok, Some(group_id)))
 }
 
-/// `POST /v1/tags/delete`.
-pub async fn delete_tag(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
-    let (authed, parsed) = match gate_and_parse::<DeleteGroupTagBody>(&state, &req).await? {
-        Ok(v) => v,
-        Err(resp) => return Ok(resp),
-    };
-    let conn = state.db.conn().await?;
-    let (outcome, group) = apply_delete_tag(&conn, authed.as_deref(), &parsed).await?;
-    if let (WriteOutcome::Ok, Some(group)) = (&outcome, group) {
-        spawn_changed_wakes(&state, group);
-    }
-    outcome_response::<DeleteGroupTagBody>(outcome)
-}
+tag_write_handler!(
+    /// `POST /v1/tags/delete`.
+    delete_tag, DeleteGroupTagBody, apply_delete_tag
+);
 
 /// Delete a tag and its member list. Authz: an admin of its group. A gone tag is a success.
 pub async fn apply_delete_tag(
@@ -356,15 +363,12 @@ pub async fn apply_delete_tag(
     authed: Option<&str>,
     body: &DeleteGroupTagBody,
 ) -> anyhow::Result<(WriteOutcome, Option<String>)> {
-    let actor = match resolve_actor(authed, body.requester_id.as_deref()) {
-        Ok(a) => a,
-        Err(o) => return Ok((o, None)),
-    };
     if tag_group(conn, &body.tag_id).await?.is_none() {
         return Ok((WriteOutcome::Ok, None));
     }
-    let Some(group_id) = admin_tag_group(conn, &body.tag_id, &actor).await? else {
-        return Ok((WriteOutcome::Forbidden, None));
+    let group_id = match admin_of_tag(conn, authed, body.requester_id.as_deref(), &body.tag_id).await? {
+        Ok((_, g)) => g,
+        Err(o) => return Ok((o, None)),
     };
     let tx = crate::db::write_tx(conn).await?;
     tx.execute("DELETE FROM group_tag_member WHERE tag_id = ?1", libsql::params![body.tag_id.clone()])
@@ -375,19 +379,10 @@ pub async fn apply_delete_tag(
     Ok((WriteOutcome::Ok, Some(group_id)))
 }
 
-/// `POST /v1/tags/members`.
-pub async fn set_members(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
-    let (authed, parsed) = match gate_and_parse::<GroupTagMembersBody>(&state, &req).await? {
-        Ok(v) => v,
-        Err(resp) => return Ok(resp),
-    };
-    let conn = state.db.conn().await?;
-    let (outcome, group) = apply_set_members(&conn, authed.as_deref(), &parsed).await?;
-    if let (WriteOutcome::Ok, Some(group)) = (&outcome, group) {
-        spawn_changed_wakes(&state, group);
-    }
-    outcome_response::<GroupTagMembersBody>(outcome)
-}
+tag_write_handler!(
+    /// `POST /v1/tags/members`.
+    set_members, GroupTagMembersBody, apply_set_members
+);
 
 /// Add and remove a tag's members. Authz: an admin of its group; everyone added a human member
 /// of it (anyone may be removed, so a stale row can always go).
@@ -396,16 +391,13 @@ pub async fn apply_set_members(
     authed: Option<&str>,
     body: &GroupTagMembersBody,
 ) -> anyhow::Result<(WriteOutcome, Option<String>)> {
-    let actor = match resolve_actor(authed, body.requester_id.as_deref()) {
-        Ok(a) => a,
-        Err(o) => return Ok((o, None)),
-    };
     let total = body.add.len() + body.remove.len();
     if total == 0 || total > MAX_TAG_MEMBERS_PER_REQUEST {
         return Ok((WriteOutcome::Invalid("add and remove out of range"), None));
     }
-    let Some(group_id) = admin_tag_group(conn, &body.tag_id, &actor).await? else {
-        return Ok((WriteOutcome::Forbidden, None));
+    let (actor, group_id) = match admin_of_tag(conn, authed, body.requester_id.as_deref(), &body.tag_id).await? {
+        Ok(v) => v,
+        Err(o) => return Ok((o, None)),
     };
     if !all_human_members(conn, &group_id, &body.add).await? {
         return Ok((WriteOutcome::Forbidden, None));

@@ -74,7 +74,9 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "user_preferences",
     "users",
     "group_alias",
-    // #294: the account's tag memberships and Discord claim memory; tags it made stay.
+    // #294: the account's tag memberships and Discord claim memory; a tag it made stays,
+    // its `created_by` blanked to the tag's own id.
+    "group_tag",
     "group_tag_member",
     "discord_move_member",
     "vault_attachment_ref",

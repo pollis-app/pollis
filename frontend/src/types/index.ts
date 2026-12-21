@@ -106,6 +106,20 @@ export interface SecretChannelMember {
   added_at: string;
 }
 
+/** #294: a group tag, as `list_group_tags` answers (Rust `GroupTag`). */
+export interface GroupTag {
+  id: string;
+  group_id: string;
+  /** What follows `@`: `a-z`, `0-9`, `_` and `-`. */
+  name: string;
+  /** False: only the group's admins may mention it. */
+  mentionable: boolean;
+  /** The Discord role a move made it from (#1180). */
+  discord_role_id: string | null;
+  /** Its members, current members of the group, oldest first. */
+  member_ids: string[];
+}
+
 /** A group's channel category (#2031): group-wide, admin-managed. */
 export interface ChannelCategory {
   id: string;

@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -8,42 +9,136 @@ import { Icon } from "../icons";
 import { fonts, semantic, space, type as ty, typeSize } from "../../theme/tokens";
 import { personName } from "../../lib/personName";
 import { PICKER_SEARCH_FROM, pickableMembers } from "../../lib/secretChannels";
+import { tagPick, type GroupTag } from "../../lib/tags";
 import type { GroupMember } from "../../hooks/queries";
 
+/** One checkbox row of the picker: a person, or a tag that picks its people (#294). */
+function PickRow({
+  testID,
+  glyph,
+  label,
+  sub,
+  ellipsizeMiddle = false,
+  checked,
+  disabled,
+  onPress,
+}: {
+  testID: string;
+  glyph: React.ReactNode;
+  label: string;
+  sub?: string;
+  ellipsizeMiddle?: boolean;
+  checked: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="checkbox"
+      accessibilityLabel={joinList(label, sub)}
+      accessibilityState={{ checked, disabled }}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space.xl,
+        minHeight: 56,
+        paddingVertical: space.sm,
+        paddingStart: space.xxl,
+        paddingEnd: space.xl,
+        backgroundColor: pressed && !disabled ? semantic.accentSoft : "transparent",
+      })}
+    >
+      {glyph}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text
+          numberOfLines={1}
+          ellipsizeMode={ellipsizeMiddle ? "middle" : "tail"}
+          style={{ fontFamily: fonts.medium, fontSize: typeSize.rowTitle, color: semantic.text }}
+        >
+          {label}
+        </Text>
+        {sub ? (
+          <Text numberOfLines={1} style={ty.secondary}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+      <Checkbox checked={checked} />
+    </Pressable>
+  );
+}
+
 /**
- * Pick people of a group for a secret channel (#2555): every member who is not you, not a bot and
- * not already in it, each a checkbox row; a search field once the list is long. `surface` is the
- * box the rows sit on (a sheet's `high`, a page's `raised`).
+ * Pick people of a group for a secret channel (#2555) or a tag (#294): every member who is not
+ * you (unless `includeMe`), not a bot and not already in it, each a checkbox row; a search field
+ * once the list is long. `tags` (an admin's) come first: a tag's row picks all of its people the
+ * picker offers, and un-picks them once they are all picked. `surface` is the box the rows sit on
+ * (a sheet's `high`, a page's `raised`).
  */
 export function MemberPicker({
   roster,
   me,
+  includeMe = false,
   exclude,
   selected,
   onToggle,
+  tags,
+  onPickTag,
   disabled = false,
   surface = "raised",
   emptyText,
 }: {
   roster: readonly GroupMember[];
   me: string | null | undefined;
+  includeMe?: boolean;
   exclude?: ReadonlySet<string>;
   selected: ReadonlySet<string>;
   onToggle: (userId: string) => void;
+  tags?: readonly GroupTag[];
+  onPickTag?: (userIds: string[], on: boolean) => void;
   disabled?: boolean;
   surface?: "raised" | "high";
   emptyText: string;
 }) {
   const { t } = useTranslation("mobile");
   const [query, setQuery] = useState("");
-  const everyone = useMemo(() => pickableMembers(roster, { me, exclude }), [roster, me, exclude]);
-  const shown = useMemo(() => pickableMembers(roster, { me, exclude, query }), [roster, me, exclude, query]);
+  const viewer = includeMe ? null : me;
+  const everyone = useMemo(() => pickableMembers(roster, { me: viewer, exclude }), [roster, viewer, exclude]);
+  const shown = useMemo(() => pickableMembers(roster, { me: viewer, exclude, query }), [roster, viewer, exclude, query]);
+  const pickableIds = useMemo(() => everyone.map((m) => m.user_id), [everyone]);
+  // A tag none of whose people can be picked here offers nothing.
+  const tagRows = useMemo(
+    () =>
+      (onPickTag ? (tags ?? []) : [])
+        .map((tag) => ({ tag, pick: tagPick(tag, pickableIds, selected) }))
+        .filter((row) => row.pick.ids.length > 0),
+    [tags, onPickTag, pickableIds, selected],
+  );
 
   if (everyone.length === 0) {
     return <EmptyState testID="picker-no-members">{emptyText}</EmptyState>;
   }
   return (
     <View style={{ gap: space.md }}>
+      {tagRows.length > 0 ? (
+        <Group surface={surface} testID="list-tag-picker">
+          {tagRows.map(({ tag, pick }) => (
+            <PickRow
+              key={tag.id}
+              testID={`row-pick-tag-${tag.name}`}
+              glyph={<Icon.users size={20} color={semantic.dim} />}
+              label={`@${tag.name}`}
+              sub={t("group.detail.memberCount", { count: pick.ids.length })}
+              checked={pick.all}
+              disabled={disabled}
+              onPress={() => onPickTag?.(pick.ids, !pick.all)}
+            />
+          ))}
+        </Group>
+      ) : null}
       {everyone.length > PICKER_SEARCH_FROM ? (
         <Field
           testID="input-picker-search"
@@ -62,37 +157,19 @@ export function MemberPicker({
         <Group surface={surface} testID="list-member-picker">
           {shown.map((m) => {
             const label = personName({ username: m.username, preferred_name: m.display_name }, m.user_id.slice(0, 8));
-            const checked = selected.has(m.user_id);
             return (
-              <Pressable
+              <PickRow
                 key={m.user_id}
                 testID={`row-pick-member-${m.user_id}`}
-                onPress={() => onToggle(m.user_id)}
+                glyph={
+                  <UserAvatar userId={m.user_id} avatarKey={m.avatar_url} label={m.username || m.user_id} size="sm" on={surface} />
+                }
+                label={label.name}
+                ellipsizeMiddle={label.isHandle}
+                checked={selected.has(m.user_id)}
                 disabled={disabled}
-                accessibilityRole="checkbox"
-                accessibilityLabel={label.name}
-                accessibilityState={{ checked, disabled }}
-                style={({ pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: space.xl,
-                  minHeight: 56,
-                  paddingVertical: space.sm,
-                  paddingStart: space.xxl,
-                  paddingEnd: space.xl,
-                  backgroundColor: pressed && !disabled ? semantic.accentSoft : "transparent",
-                })}
-              >
-                <UserAvatar userId={m.user_id} avatarKey={m.avatar_url} label={m.username || m.user_id} size="sm" on={surface} />
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode={label.isHandle ? "middle" : "tail"}
-                  style={{ flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: typeSize.rowTitle, color: semantic.text }}
-                >
-                  {label.name}
-                </Text>
-                <Checkbox checked={checked} />
-              </Pressable>
+                onPress={() => onToggle(m.user_id)}
+              />
             );
           })}
         </Group>

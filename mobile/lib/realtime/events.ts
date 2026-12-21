@@ -85,6 +85,11 @@ export type RealtimeEvent =
       group_id: string;
     }
   | {
+      // DS-only (#294): the tags of `group_id` or their members changed; re-read them.
+      type: "tags_changed";
+      group_id: string;
+    }
+  | {
       // DS-only (#1180): the Discord move of `group_id` changed (progress or state); re-read it.
       type: "discord_move_status";
       group_id: string;
@@ -139,6 +144,7 @@ const KNOWN_TYPES = new Set<RealtimeEvent["type"]>([
   "channel_mutes_changed",
   "group_aliases_changed",
   "bots_changed",
+  "tags_changed",
   "discord_move_status",
   "read_cursors_changed",
   "verifications_changed",
@@ -194,6 +200,10 @@ export function decodeRealtimeEvent(
   if (type === "history_transfer") {
     return decodeHistoryTransfer(parsed as Record<string, unknown>);
   }
+  if (type === "tags_changed") {
+    const groupId = (parsed as { group_id?: unknown }).group_id;
+    return typeof groupId === "string" && groupId.length > 0 ? { type, group_id: groupId } : null;
+  }
   if (type === "profile_changed") {
     const userId = (parsed as { user_id?: unknown }).user_id;
     return typeof userId === "string" && userId.length > 0 ? { type, user_id: userId } : null;
@@ -211,6 +221,7 @@ export function isTrustedOrigin(event: RealtimeEvent, fromParticipant: boolean):
     event.type === "channel_mutes_changed" ||
     event.type === "group_aliases_changed" ||
     event.type === "bots_changed" ||
+    event.type === "tags_changed" ||
     event.type === "discord_move_status" ||
     event.type === "read_cursors_changed" ||
     event.type === "verifications_changed" ||

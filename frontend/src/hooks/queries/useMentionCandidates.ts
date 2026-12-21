@@ -3,12 +3,17 @@ import { useObserver } from "mobx-react-lite";
 import { appStore } from "../../stores/appStore";
 import { useGroupMembers } from "./useGroups";
 import { useGroupAliases } from "./useGroupAliases";
+import { useGroupTags } from "./useGroupTags";
 import { aliasAvatar, aliasName } from "../../utils/groupAlias";
 import { useDMConversations } from "./useMessages";
 import type { MentionCandidate } from "../../utils/mentions";
 import { isBotUser } from "../../utils/bots";
+import { mentionableTags } from "../../utils/tags";
 
-/** Mentionable people (#843), only from membership the user can already see; never a directory lookup. Excludes self. */
+/**
+ * Mentionable people (#843), only from membership the user can already see; never a directory
+ * lookup. Excludes self. In a channel, also the group's tags this user may mention (#294).
+ */
 export function useMentionCandidates(): MentionCandidate[] {
   const currentUser = useObserver(() => appStore.currentUser);
   const chatGroupId = useObserver(() => appStore.chatGroupId);
@@ -18,6 +23,7 @@ export function useMentionCandidates(): MentionCandidate[] {
   const groupMembers = useGroupMembers(chatGroupId);
   // The picker shows each member as this group does (#2003); it still inserts `@handle`.
   const aliases = useGroupAliases(chatGroupId);
+  const { data: tags } = useGroupTags(selectedChannelId ? chatGroupId : null);
   const dmConversations = useDMConversations();
 
   const members = groupMembers.data;
@@ -25,7 +31,7 @@ export function useMentionCandidates(): MentionCandidate[] {
 
   return useMemo(() => {
     if (selectedChannelId) {
-      return (members ?? [])
+      const people: MentionCandidate[] = (members ?? [])
         .filter((m) => m.user_id !== currentUser?.id && !!m.username)
         .map((m) => ({
           userId: m.user_id,
@@ -34,6 +40,17 @@ export function useMentionCandidates(): MentionCandidate[] {
           avatarUrl: aliasAvatar(aliases, m.user_id, m.avatar_url) ?? undefined,
           isBot: isBotUser(m),
         }));
+      // A tag only admins may mention is offered to admins only, as the core resolves it.
+      const isAdmin = (members ?? []).some((m) => m.user_id === currentUser?.id && m.role === "admin");
+      const tagged: MentionCandidate[] = mentionableTags(tags ?? [], isAdmin)
+        // A person's handle wins a clash: `@name` reaches them either way.
+        .filter((tag) => !people.some((p) => p.username.toLowerCase() === tag.name))
+        .map((tag) => ({
+          userId: `tag:${tag.id}`,
+          username: tag.name,
+          tag: { memberCount: tag.member_ids.length },
+        }));
+      return [...people, ...tagged];
     }
 
     if (selectedConversationId) {
@@ -51,5 +68,5 @@ export function useMentionCandidates(): MentionCandidate[] {
     }
 
     return [];
-  }, [selectedChannelId, selectedConversationId, members, conversations, currentUser?.id, aliases]);
+  }, [selectedChannelId, selectedConversationId, members, conversations, currentUser?.id, aliases, tags]);
 }

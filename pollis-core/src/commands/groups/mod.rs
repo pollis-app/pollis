@@ -41,7 +41,7 @@ pub use tags::{
     create_group_tag, delete_group_tag, list_group_tags, set_group_tag_members, update_group_tag, GroupTag,
 };
 pub(crate) use tags::{
-    add_to_role_tags, mention_audience as tag_mention_audience, seed_from_discord_roles, tags_for_tokens,
+    add_to_role_tags, mention_audience as tag_mention_audience, read_tags as tags_of, seed_from_discord_roles, tags_for_tokens,
     DiscordRole,
 };
 

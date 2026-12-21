@@ -1223,7 +1223,7 @@ async fn tag_mentions_me(
     let read = async {
         let group = crate::commands::ds_reads::group(state, conversation_id, user_id, false).await?;
         let sender_is_admin = group.members.iter().any(|m| m.user_id == sender_id && m.role == "admin");
-        let tags = crate::commands::groups::list_group_tags(state, group.group_id.clone()).await?;
+        let tags = crate::commands::groups::tags_of(state, user_id, &group.group_id).await?;
         let me = [(user_id.to_string(), String::new())];
         Ok::<bool, crate::error::Error>(
             !crate::commands::groups::tag_mention_audience(tokens, &tags, sender_is_admin, &me).is_empty(),

@@ -36,6 +36,7 @@ export interface RowContext {
   botSenders: ReadonlySet<string>;
   botGroup: string | undefined;
   botMentions: ReadonlySet<string> | undefined;
+  selfTags: ReadonlySet<string> | undefined;
   mentionNames: ReadonlySet<string> | undefined;
   selfName: string | null | undefined;
   mentionLabels: ReadonlyMap<string, string> | undefined;
@@ -182,6 +183,7 @@ export const MessageRowItem = memo(function MessageRowItem({
           : null
       }
       botMentions={ctx.botMentions}
+      selfTags={ctx.selfTags}
       threadCount={threadCount}
       threadLastReply={threadLastReplyAt ? timeLabel(new Date(threadLastReplyAt).getTime()) : undefined}
       onOpenThread={() => handlers.onOpenThread(m.id)}

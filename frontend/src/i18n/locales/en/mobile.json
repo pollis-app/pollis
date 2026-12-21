@@ -936,5 +936,37 @@
       "deleteHint": "Deleting a secret channel removes it and its history for everyone in it.",
       "deleteFailed": "Couldn't delete the channel. Try again."
     }
+  },
+  "tags": {
+    "title": "Tags",
+    "settingsRowSub": "Mention a group of people at once",
+    "intro": "A tag names a group of people, like @moderators. Writing @ and its name in a channel notifies everyone in the tag who can see that channel. Tags give no extra permissions.",
+    "adminsOnly": "Only group admins can manage tags.",
+    "empty": "No tags yet.",
+    "loadFailed": "Couldn't load tags. Try again.",
+    "fromDiscord": "From Discord",
+    "add": "New tag",
+    "newTitle": "New tag",
+    "nameLabel": "Name",
+    "namePlaceholder": "moderators",
+    "nameHint": "People write @ and this name. Letters, numbers and dashes.",
+    "whoLabel": "Who can mention it",
+    "whoAnyone": "Anyone in the group",
+    "whoAdmins": "Only admins",
+    "whoAdminsSub": "When someone else writes it, nobody is notified.",
+    "membersLabel": "People",
+    "membersNone": "There's no one in this group to add yet.",
+    "create": "Create tag",
+    "creating": "Creating…",
+    "createFailed": "Couldn't create the tag. Try again.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveFailed": "Couldn't save the tag. Try again.",
+    "delete": "Delete tag",
+    "deleteConfirm": "Tap again to delete @{{name}}",
+    "deleting": "Deleting…",
+    "deleteHint": "The people in it stay in the group.",
+    "deleteFailed": "Couldn't delete the tag. Try again.",
+    "gone": "This tag was deleted."
   }
 }

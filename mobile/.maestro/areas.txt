@@ -66,12 +66,14 @@ mobile/lib/resetConfirm.ts                     secret-key-reset
 
 # --- groups and channels ---
 mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu group-header-pinned offline-reading
-mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories group-header-pinned duplicate-channel-name secret-channels
+mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories group-header-pinned duplicate-channel-name secret-channels group-tags
 mobile/lib/channelLayout.ts                    groups channel-categories
 mobile/lib/categoryCollapse.ts                 channel-categories
-mobile/app/group/*                             groups channel-menu channel-mute custom-emoji copy-state empty-states finished-forms-back secret-channels
+mobile/app/group/*                             groups channel-menu channel-mute custom-emoji copy-state empty-states finished-forms-back secret-channels group-tags
 # Secret channels (#2555); two-client/secret-channels/ runs by its script.
 mobile/lib/secretChannels.ts                   secret-channels messaging
+# Group tags (#294).
+mobile/lib/tags.ts                             group-tags
 mobile/hooks/useTypingPublisher.ts             secret-channels messaging
 mobile/hooks/useConversationRealtime.ts        secret-channels messaging
 mobile/components/MasterDetail.tsx             ipad-two-pane

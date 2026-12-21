@@ -57,7 +57,7 @@ pub async fn list_group_tags(state: &Arc<AppState>, group_id: String) -> Result<
     read_tags(state, &user_id, &group_id).await
 }
 
-async fn read_tags(state: &Arc<AppState>, user_id: &str, group_id: &str) -> Result<Vec<GroupTag>> {
+pub(crate) async fn read_tags(state: &Arc<AppState>, user_id: &str, group_id: &str) -> Result<Vec<GroupTag>> {
     let resp = crate::commands::ds_reads::group_tags(state, user_id, group_id).await?;
     if !resp.authorized {
         return Ok(Vec::new());
