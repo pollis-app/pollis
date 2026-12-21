@@ -200,6 +200,8 @@ pub enum Refusal {
     MoveConflict(&'static str),
     /// 409 (#2555): people a secret channel would take have no device that can show one yet.
     NeedsUpdate { user_ids: Vec<String> },
+    /// 409 (#2581): the leaver is in the secret channel through one of its roles.
+    ThroughRole,
 }
 
 impl Refusal {
@@ -234,6 +236,7 @@ impl Refusal {
             Refusal::AttachmentRemoved => "attachment_removed",
             Refusal::MoveConflict(code) => code,
             Refusal::NeedsUpdate { .. } => pollis_api::groups::SECRET_CHANNEL_NEEDS_UPDATE,
+            Refusal::ThroughRole => pollis_api::groups::SECRET_CHANNEL_THROUGH_ROLE,
         }
     }
 
@@ -266,7 +269,8 @@ impl Refusal {
             | Refusal::EmojiShortcodeTaken
             | Refusal::HistoryWindowFull
             | Refusal::MoveConflict(_)
-            | Refusal::NeedsUpdate { .. } => StatusCode::CONFLICT,
+            | Refusal::NeedsUpdate { .. }
+            | Refusal::ThroughRole => StatusCode::CONFLICT,
             Refusal::AttachmentRemoved => StatusCode::GONE,
         }
     }
@@ -304,6 +308,7 @@ impl Refusal {
             Refusal::OutsideAppGrant(why) => why,
             Refusal::MoveConflict(code) => code,
             Refusal::NeedsUpdate { .. } => "needs_update",
+            Refusal::ThroughRole => "through_role",
         };
         fixed.to_string()
     }
@@ -461,6 +466,7 @@ mod tests {
             (Refusal::AttachmentRemoved, 410, "attachment_removed", pollis_api::messages::ATTACHMENT_REMOVED),
             (Refusal::OutsideAppGrant("channel not granted"), 403, "forbidden", "channel not granted"),
             (Refusal::NeedsUpdate { user_ids: vec!["u".into()] }, 409, "needs_update", "needs_update"),
+            (Refusal::ThroughRole, 409, "through_role", "through_role"),
         ]
     }
 

@@ -56,6 +56,8 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     // #2555: the account's secret-channel memberships, and the ones it left.
     "secret_channel_member",
     "secret_channel_left",
+    // #2581: a role it gave a secret channel stays, its `added_by` collapsed to the role's id.
+    "secret_channel_role",
     "mls_key_package",
     "mls_key_package_claim",
     // Commit-log-DB tables, purged by the delete handler after the main transaction.
@@ -120,6 +122,8 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "secret_channel_member",
     "secret_channel_left",
     "discord_move_secret_channel",
+    // #2581: the roles a secret channel is given to.
+    "secret_channel_role",
     "mls_commit_log",
     "mls_commit_since",
     "mls_group_info",
@@ -468,7 +472,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
 
 /// Deal with the columns that name a user on a row belonging to something that
 /// outlives them: `groups.owner_id`, `dm_channel.created_by`,
-/// `dm_channel_member.added_by` and `secret_channel_member.added_by`.
+/// `dm_channel_member.added_by`, `secret_channel_member.added_by` and
+/// `secret_channel_role.added_by`.
 ///
 /// Those rows outlive the user and the columns are `NOT NULL`, so each is handed on:
 /// * **`dm_channel.created_by` is an authorization input** (`apply_remove_dm_member`).
@@ -516,6 +521,12 @@ async fn hand_over_dangling_pointers(conn: &Connection, user_id: &str) -> anyhow
     // The same audit field on a secret channel's member list (#2555).
     conn.execute(
         "UPDATE secret_channel_member SET added_by = user_id WHERE added_by = ?1",
+        uid(),
+    )
+    .await?;
+    // And on the roles a secret channel is given to (#2581): collapse to the role's own id.
+    conn.execute(
+        "UPDATE secret_channel_role SET added_by = role_id WHERE added_by = ?1",
         uid(),
     )
     .await?;
@@ -606,7 +617,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
         purge_conversation_rows(conn, channel_id).await?;
     }
     // Secret channels' rows (#2555), before the channels that own them.
-    for table in ["secret_channel_member", "secret_channel_left"] {
+    for table in ["secret_channel_role", "secret_channel_member", "secret_channel_left"] {
         conn.execute(
             &format!("DELETE FROM {table} WHERE channel_id IN (SELECT id FROM channels WHERE group_id = ?1)"),
             gid(),

@@ -215,6 +215,7 @@ endpoints! {
     Client   groups::MoveChannelBody            => "/v1/channels/move",                  StatusOk;
     Client   groups::AddSecretChannelMembersBody => "/v1/channels/secret/add",           StatusOk;
     Client   groups::LeaveSecretChannelBody     => "/v1/channels/secret/leave",          StatusOk;
+    Client   groups::SetSecretChannelRolesBody  => "/v1/channels/secret/roles",          StatusOk;
     Client   directory::SecretChannelMembersBody => "/v1/read/secret-channel-members",   directory::SecretChannelMembersResponse, read;
     Client   groups::CreateChannelCategoryBody  => "/v1/channel-categories/create",      StatusOk;
     Client   groups::RenameChannelCategoryBody  => "/v1/channel-categories/rename",      StatusOk;

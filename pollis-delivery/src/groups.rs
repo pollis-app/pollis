@@ -578,6 +578,20 @@ pub async fn apply_create_channel(
     } else if !body.member_ids.is_empty() {
         return Ok(WriteOutcome::Invalid("member_ids are for a secret channel"));
     }
+    // #2581: giving a secret channel to roles is an admin's, as every role write is.
+    if !body.role_ids.is_empty() {
+        if !secret {
+            return Ok(WriteOutcome::Invalid("role_ids are for a secret channel"));
+        }
+        if authed.is_some() && !is_admin(conn, &body.group_id, &creator).await? {
+            return Ok(WriteOutcome::Forbidden);
+        }
+        if let Some(refused) =
+            crate::secret_channels::check_role_ids(conn, &body.group_id, &body.role_ids).await?
+        {
+            return Ok(refused);
+        }
+    }
     // A Discord move's secret channel: made by an admin, for a move in review (#2555).
     if body.discord_move {
         if !secret {
@@ -641,6 +655,8 @@ pub async fn apply_create_channel(
     crate::channel_order::renumber_block(&tx, category, &block).await?;
     if secret {
         crate::secret_channels::insert_members(&tx, &body.id, &members, &creator).await?;
+        // Its roles' people join with it, in the same transaction (the triggers add them).
+        crate::secret_channels::replace_roles(&tx, &body.id, &body.role_ids, &creator).await?;
         if body.discord_move {
             tx.execute(
                 "INSERT INTO discord_move_secret_channel (channel_id, group_id) VALUES (?1, ?2)",
@@ -930,10 +946,13 @@ pub async fn set_member_role(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
+    // #2581: secret channels given to the Admin role follow it.
+    let before = crate::secret_channels::before_role_write(&conn, &parsed.group_id).await;
     let outcome = apply_set_member_role(&conn, authed.as_deref(), &parsed).await?;
     // The admins are the built-in Admin role's members (#294): the group's roles changed too.
     if matches!(outcome, WriteOutcome::Ok) {
         crate::roles::spawn_changed_wakes(&state, parsed.group_id.clone());
+        crate::secret_channels::settle_role_sync_logged(&state, before).await;
     }
     outcome_response::<SetMemberRoleBody>(outcome)
 }

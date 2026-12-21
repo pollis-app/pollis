@@ -353,9 +353,12 @@ macro_rules! role_write_handler {
                 Err(resp) => return Ok(resp),
             };
             let conn = state.db.conn().await?;
+            // #2581: the secret channels given to roles follow their people.
+            let before = crate::secret_channels::before_role_write(&conn, &parsed.group_id).await;
             let (outcome, group) = $apply(&conn, authed.as_deref(), &parsed).await?;
             if let (WriteOutcome::Ok, Some(group)) = (&outcome, group) {
                 spawn_changed_wakes(&state, group);
+                crate::secret_channels::settle_role_sync_logged(&state, before).await;
             }
             outcome_response::<$body>(outcome)
         }
@@ -626,8 +629,10 @@ pub async fn relay_member_roles(State(state): State<AppState>, req: RawRequest) 
     if !matches!(move_state, pollis_api::ingest::MoveState::Copying | pollis_api::ingest::MoveState::Live) {
         return Ok(ok_response::<RelayMemberRolesBody>(pollis_api::StatusOk::Ok));
     }
+    let before = crate::secret_channels::before_role_write(&conn, &parsed.group_id).await;
     if apply_member_roles(&conn, &parsed).await? {
         spawn_changed_wakes(&state, parsed.group_id.clone());
+        crate::secret_channels::settle_role_sync_logged(&state, before).await;
     }
     Ok(ok_response::<RelayMemberRolesBody>(pollis_api::StatusOk::Ok))
 }
