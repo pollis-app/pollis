@@ -9,8 +9,8 @@
 // a role's page: rename, who may mention it, add and remove people, delete confirmed in the page
 // column (no dialog); the Admin role's page (no name, no Delete, its people the group's admins, as
 // the Members page's toggle sets them); the Members page lists no roles; the mention picker offers a role (with how many people), only admins get one only
-// admins may mention; a `@role` the viewer is in draws as their mention; New channel's secret
-// member picker chooses a role's people at once, each still theirs to clear.
+// admins may mention; a `@role` the viewer is in draws as their mention. A secret channel given to roles is
+// `secret-channel-roles.spec.ts` (#2581).
 // Screenshots of the role screens beside the screens they mirror land in `artifacts/group-roles/`.
 
 import { test, expect, type Page } from "./lib/zero-loss";
@@ -230,34 +230,6 @@ test("a @role the viewer is in draws as their mention; another role as anyone's;
   await expect(page.locator('[data-testid="mention-self"][data-mention="admin"]')).toBeVisible();
   await expect(page.locator('[data-mention="nobody"]')).toHaveCount(0);
   await shot(page, "role-mentions");
-});
-
-test("New channel's secret member picker chooses a role's people at once, each still theirs to clear", async ({ page }) => {
-  await boot(page);
-  await openGroup(page);
-  await page.getByTestId("menu-item-create-channel").click();
-  await page.getByTestId("create-channel-visibility-secret").click();
-  const role = page.getByTestId("create-channel-member-picker-role-mods");
-  // You are left out of the picker, so @mods offers Bo alone.
-  await expect(page.getByTestId("create-channel-member-picker-roles")).toContainText("@mods · 1 person");
-  await role.click();
-  const bo = page.getByTestId("create-channel-member-picker-option-u_bo");
-  await expect(bo).toHaveAttribute("aria-checked", "true");
-  await expect(role).toHaveAttribute("aria-checked", "true");
-  await shot(page, "secret-picker-roles");
-  // Clearing Bo clears the role's tick; the role again chooses everyone.
-  await bo.click();
-  await expect(role).toHaveAttribute("aria-checked", "false");
-  await page.locator("#create-channel-name").fill("raid-plans");
-  await role.click();
-  await expect(bo).toHaveAttribute("aria-checked", "true");
-  await page.getByTestId("create-channel-submit-button").click();
-  await expect(page.getByTestId("channel-header-secret")).toBeVisible();
-  const channels = await page.evaluate(
-    () => (window as unknown as { __tauriMock: { channels: Record<string, { name: string; members?: { user_id: string }[] }[]> } }).__tauriMock.channels,
-  );
-  const made = channels[GROUP_ID].find((c) => c.name === "raid-plans");
-  expect((made?.members ?? []).map((m) => m.user_id).sort()).toEqual([ME.id, "u_bo"].sort());
 });
 
 test("screens the role pages mirror, for side-by-side review", async ({ page }) => {

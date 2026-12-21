@@ -44,6 +44,14 @@ export function roleNamesOf(tags: ReadonlyArray<GroupRole>, userId: string | und
   return out;
 }
 
+/**
+ * #2581: `@name` of each role of `roleIds` the group has, in the group's order (Admin first).
+ * Ids the list does not know (a role deleted a moment ago) are left out.
+ */
+export function roleHandles(tags: ReadonlyArray<GroupRole>, roleIds: ReadonlyArray<string>): string[] {
+  return tags.filter((tag) => roleIds.includes(tag.id)).map((tag) => `@${tag.name}`);
+}
+
 /** Every person in the roles `roleIds` picks, among `offered` (whoever the picker may offer). */
 export function membersOfRoles(
   tags: ReadonlyArray<GroupRole>,

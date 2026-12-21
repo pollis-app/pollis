@@ -34,6 +34,8 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
   // whole group sees stays an admin's, as the group menu's "New channel" was.
   const [pickedVisibility, setVisibility] = useState<"public" | "secret" | null>(null);
   const [memberIds, setMemberIds] = useState<Set<string>>(() => new Set());
+  // #2581: the roles it is given to (admins only), whose people are in it now and later.
+  const [roleIds, setRoleIds] = useState<Set<string>>(() => new Set());
 
   const currentGroup = groups.find((g) => g.id === selectedGroupId);
   // Created from a category's "+" (#2031): it lands at the bottom of that category.
@@ -80,6 +82,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
           categoryId: category?.id ?? null,
           visibility,
           memberIds: secret ? [...memberIds] : [],
+          roleIds: secret ? [...roleIds] : [],
         },
       );
       const channelData: Channel = {
@@ -222,7 +225,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
             disabled={isLoading}
             emptyLabel={t("secret.create.membersNone")}
             testId="create-channel-member-picker"
-            offerRoles
+            roles={{ selected: roleIds, onChange: setRoleIds }}
           />
         </div>
       )}

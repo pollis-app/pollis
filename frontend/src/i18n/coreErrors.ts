@@ -134,6 +134,8 @@ function coreCodeText(code: string, english: string): string | null {
       const behind = SECRET_CHANNEL_NEEDS_UPDATE.exec(english);
       return behind ? i18n.t("errors:core.secretChannelNeedsUpdate", { names: behind[1] }) : null;
     }
+    case "secret_channel_through_role":
+      return i18n.t("errors:core.secretChannelThroughRole");
     case "role_name_invalid":
       return i18n.t("errors:core.roleNameInvalid");
     case "role_name_taken":
