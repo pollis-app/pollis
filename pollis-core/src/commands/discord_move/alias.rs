@@ -6,7 +6,10 @@
 //! An alias is its owner's alone (the DS takes it only from them), so the member's own device
 //! applies it. Each claim or assignment record it makes or receives live owes one application
 //! (`discord_alias_owed`, written as the record is stored); the device applies it once it
-//! holds the author's profile (a member who just joined reads the history first), then forgets
+//! holds the author's profile. A claim's guild proof carries the claimer's
+//! profile, kept as the record is stored (`profiles::note_claimed`), so a claim is applied at
+//! once; without one (an older relay, an assignment) the profile comes from the imported
+//! messages (a member who just joined reads the history first). Then it forgets
 //! it. It is never applied again, so a change the member makes afterwards in the alias
 //! settings stands. A record that no longer stands (a withdrawn claim, a later assignment of
 //! that author to someone else), or is older than [`OWED_FOR_MS`] (read late, after a long

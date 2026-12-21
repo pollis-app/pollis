@@ -139,6 +139,10 @@ export const U_MOD = "200000000000000002";
 export const U_PLAIN = "200000000000000003";
 export const U_ADMIN_EVERYONE = "200000000000000004";
 export const U_OWNER2 = "200000000000000005";
+/** A Discord user as the mock shows them everywhere: a message's author, a member, `/users/@me`. */
+export function mockUser(id: string): { id: string; username: string; global_name: string | null; avatar: string } {
+  return { id, username: `user${id.slice(-1)}`, global_name: id === U_OWNER ? "Owner" : null, avatar: "abc" };
+}
 export const R_MOD = "300000000000000001";
 export const R_MEMBER = "300000000000000002";
 export const R_BOT = "300000000000000003";
@@ -275,7 +279,7 @@ export class MockDiscord {
       id,
       channel_id: channelId,
       type,
-      author: { id: author, username: `user${author.slice(-1)}`, global_name: author === U_OWNER ? "Owner" : null, avatar: "abc", discriminator: "0" },
+      author: { ...mockUser(author), discriminator: "0" },
       content,
       timestamp: new Date(ms).toISOString(),
       edited_timestamp: null,
@@ -380,7 +384,7 @@ export class MockDiscord {
       if (!auth?.startsWith("Bearer ") || !user) {
         return this.respond(401, { message: "401: Unauthorized" }, route);
       }
-      return this.respond(200, { id: user, username: "someone", global_name: null }, route);
+      return this.respond(200, mockUser(user), route);
     }
 
     // Everything below is a bot call.
@@ -413,7 +417,7 @@ export class MockDiscord {
         if (!roles) {
           return this.respond(404, { message: "Unknown Member", code: 10007 }, route);
         }
-        return this.respond(200, { user: { id: m[3] }, roles, joined_at: "2020-01-01T00:00:00Z", ...(g.profiles?.get(m[3]) ?? {}) }, route);
+        return this.respond(200, { user: mockUser(m[3]), roles, joined_at: "2020-01-01T00:00:00Z", ...(g.profiles?.get(m[3]) ?? {}) }, route);
       }
       return this.respond(200, {
         id: g.id,

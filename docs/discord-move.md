@@ -252,6 +252,16 @@ status (state `finished`).
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
   `redeem_group_invite_link` on such a link fails with `DiscordProofRequired`.
 - `discord_claims`, `discord_claim_withdraw`, `discord_claim_cancel`: unchanged.
+- The guild proof also carries, as `profile`, the claimer's name and picture in the server,
+  read from the same Get Guild Member call: `{ name, avatar?: { id, sha256 } }`, the name as an
+  imported author's (server nickname, else global name, else username) and the picture the
+  server picture, else their own, stored by the relay as an imported author's is (fetched from
+  Discord's CDN once, sealed as a shared object, stored through the DS as the group's ingest
+  writer, `claim_avatar` on the `Move` object; the DS's lease holds it for 30 days, long enough
+  for the claimer's device to copy it). Apps never load it from Discord. The DS ignores
+  `profile`. Every app in the stores refuses an attestation longer than 1024 characters
+  (`MAX_ATTESTATION_LEN`), so the relay leaves out the picture, then the whole profile, when a
+  claimer's roles and channels leave no room; older apps ignore the field.
 - A claim also sets the claimer's group alias to their Discord name and picture in the server,
   once (see "Alias from Discord").
 
@@ -627,8 +637,16 @@ claim or assignment; they change it afterwards in the alias settings as any alia
   account: the name (characters an alias name refuses are dropped, cut to 100), and the picture,
   opened from the shared object and uploaded as one of the member's own avatar objects (the only
   pictures an alias may name), re-encoded as any upload. Then it forgets the record.
-- A member who just joined by claiming holds no imported messages yet: the alias waits until the
-  history is read. An author with no imported messages has no profile, so nothing is set.
+- The profile comes from the claim's own guild proof (`profile`, see Claiming): every device
+  that stores the claim record keeps it as that Discord author's profile (`ingest_author`,
+  newest `profile_at` wins against the records' own, the proof's time being its signed `iat`),
+  so a claimer gets their alias right after the claim, though none of their messages were
+  imported or the history is not read yet. The proof's profile only dresses the claimer: the
+  imported authors list still counts only authors of imported messages.
+- Without a profile in the proof (a relay before it, or one that left it out to fit), a member
+  who just joined by claiming waits until the history is read, and an author with no imported
+  messages gets no alias, as before. An admin's assignment has no proof, so it always uses the
+  author's imported profile.
 - Never applied twice: a later catch-up of the same record changes nothing. A record that no
   longer stands (withdrawn, or the author assigned to someone else since), or older than 7 days
   when it is read (a device long offline), is dropped unapplied. Another device of the same

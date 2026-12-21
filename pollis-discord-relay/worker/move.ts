@@ -452,6 +452,9 @@ export class Move {
               .filter((c) => c.secret === true)
               .map((c) => ({ discord_id: c.discord_id, pollis_channel_id: c.pollis_channel_id })),
           });
+        case "claim_avatar":
+          // For a claim: the claimer's picture, stored as an author's is, for their alias.
+          return json({ ref: await this.claimAvatar(body) });
         default:
           return json({ error: "not_found", message: "Unknown operation." }, 404);
       }
@@ -1266,6 +1269,21 @@ export class Move {
     const got = await this.storeAvatar(meta, path);
     seen.avatars.set(path, got);
     return got;
+  }
+
+  /**
+   * The picture at CDN `path` for a claim's proof (the claimer's alias in Pollis): stored as an
+   * imported author's is, and held by the DS's lease until the claimer's device copies it into
+   * their own avatar. Null before the move has a writer, or when it cannot be brought.
+   */
+  private async claimAvatar(body: Record<string, unknown>): Promise<{ id: string; sha256: string } | null> {
+    const meta = await this.meta();
+    const path = typeof body.path === "string" ? body.path : "";
+    if (!meta || path === "") {
+      return null;
+    }
+    const ref = await this.storeAvatar(meta, path);
+    return ref ? { id: ref.id, sha256: ref.sha256 } : null;
   }
 
   private async storeAvatar(meta: MoveMeta, path: string): Promise<FileRef | null> {

@@ -1587,6 +1587,58 @@ async fn imported_authors_show_their_server_name_and_picture_and_claims_and_assi
     assert!(authors::imported_authors(&alice.state, group.clone()).await.unwrap().is_empty());
 }
 
+/// A claimer none of whose messages were imported still gets their alias from Discord: the
+/// claim's signed guild proof carries their server name and picture (the picture stored in
+/// Pollis by the relay), once per claim.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_claimer_with_no_imported_messages_gets_the_alias_from_the_claims_proof() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    relay.call("/__test/profile", json!({ "user": ids.moderator, "nick": "Mod of the Den", "avatar": "modpic" }));
+    let mut alice = TestClient::new().await;
+    alice.sign_up("proofalias-alice@test.local").await;
+    let group = alice.create_group("Proof alias").await;
+    let general = alice.general_channel_id(&group).await;
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    capture_posts(&relay);
+    alice.fetch_channel_messages(&general).await;
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    assert!(authors_now.iter().all(|a| a.external_id != ids.moderator), "the moderator wrote nothing that was imported");
+
+    let token = invite_token(&alice, &group).await;
+    let mut bob = TestClient::new().await;
+    bob.sign_up("proofalias-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token), DiscordClaimReturn::Page)
+        .await
+        .unwrap();
+    relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
+    let claim = discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone()).await.unwrap().expect("collected");
+    assert!(claim.joined);
+    let (name, avatar) = alias_of(&alice, &group, bob.user_id()).await;
+    assert_eq!(name.as_deref(), Some("Mod of the Den"), "set right after the claim, no history needed");
+    let key = avatar.expect("the server picture, as Bob's own avatar object");
+    assert!(key.starts_with(&format!("avatars/{}/", bob.user_id())), "{key}");
+    // Still nobody in the imported authors: the proof's profile only dresses the claimer.
+    alice.fetch_channel_messages(&general).await;
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    assert!(authors_now.iter().all(|a| a.external_id != ids.moderator));
+
+    // Once per claim: Bob's own change stands through later catch-ups.
+    pollis_core::commands::groups::set_group_alias(bob.user_id().into(), Some(group.clone()), Some("Bobby".into()), None, &bob.state)
+        .await
+        .unwrap();
+    alice.process_commits_for(&general).await;
+    bob.poll().await;
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(alias_of(&alice, &group, bob.user_id()).await.0.as_deref(), Some("Bobby"));
+}
+
 /// The members of the tag named `name`, sorted.
 fn tag_members(tags: &[pollis_core::commands::groups::GroupTag], name: &str) -> Vec<String> {
     let mut ids = tags.iter().find(|t| t.name == name).map(|t| t.member_ids.clone()).unwrap_or_default();

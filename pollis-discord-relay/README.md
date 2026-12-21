@@ -107,8 +107,11 @@ Claims (#2465, `worker/claim.ts`; no auth):
   `"pollis-discord-claim-attestation-v1\0" ‖ {"v":1,"kid","discord_user_id","n","iat"[,"guild"]}`.
   With `g` (a server moving into Pollis), `guild: {id, manage}` says the person is a member and
   whether they own it or hold Administrator or Manage Server: the proof that admits them to the
-  moved group (as an admin when `manage`). The apps and the DS hold the public keys
-  (`pollis-api/src/discord_claim.rs`, `CLAIM_KEYS`).
+  moved group (as an admin when `manage`). It also lists `channels` (#2555), `roles` (#294) and
+  `profile: {name, avatar?}`, the person's name and picture in the server for their alias (the
+  picture stored as an imported author's is). A token never passes 1024 characters, the bound
+  every app checks: the picture, then the profile, is left out to fit. The apps and the DS hold
+  the public keys (`pollis-api/src/discord_claim.rs`, `CLAIM_KEYS`).
 
 The dev relay's stand-ins for Discord (`TEST_SIGNIN`, dev only, `worker/testsignin.ts`):
 `/test-signin/add`, `/test-signin/add/confirm`, `/test-signin/claim`.
