@@ -222,7 +222,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
             disabled={isLoading}
             emptyLabel={t("secret.create.membersNone")}
             testId="create-channel-member-picker"
-            offerTags
+            offerRoles
           />
         </div>
       )}

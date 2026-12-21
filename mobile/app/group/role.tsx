@@ -12,44 +12,44 @@ import { semantic, space } from "../../theme/tokens";
 import { useNav, useRouteParams } from "../../components/pane/paneContext";
 import { useGroupAccess } from "../../hooks/useGroupAccess";
 import {
-  useCreateGroupTag,
-  useDeleteGroupTag,
-  useGroupTags,
-  useRemoveFromGroupTag,
-  useSaveGroupTag,
+  useCreateGroupRole,
+  useDeleteGroupRole,
+  useGroupRoles,
+  useRemoveFromGroupRole,
+  useSaveGroupRole,
 } from "../../hooks/queries";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { aliasAvatar } from "../../lib/groupAlias";
 import { personName } from "../../lib/personName";
 import { activeLocale } from "../../i18n";
-import { togglePick } from "../../lib/tags";
+import { togglePick } from "../../lib/roles";
 import { appStore } from "../../stores/appStore";
 import { haptic } from "../../lib/haptics";
 import { useThemeRerender } from "../../components/theme";
 
 /**
- * One tag (#294), or a new one without `tagId`. Laid out as Group settings: its name and who may
+ * One role (#294), or a new one without `roleId`. Laid out as Group settings: its name and who may
  * mention it, saved with Save; its people, each removed with two taps, and Add people (the
- * secret channel's add page); Delete, two taps. A new tag picks its first people in place, as a
- * new secret channel does. Finishing a new tag pops back to the Tags page (#2129). Admins only.
+ * secret channel's add page); Delete, two taps. A new role picks its first people in place, as a
+ * new secret channel does. Finishing a new role pops back to the Roles page (#2129). Admins only.
  */
-function GroupTagPage() {
+function GroupRolePage() {
   useThemeRerender();
   const { t } = useTranslation("mobile");
   const router = useNav();
-  const { groupId, tagId } = useRouteParams<{ groupId?: string; tagId?: string }>();
+  const { groupId, roleId } = useRouteParams<{ groupId?: string; roleId?: string }>();
   const id = groupId ?? null;
   const { group, members, iAmAdmin } = useGroupAccess(id);
-  const { data: tags, isLoading } = useGroupTags(id);
+  const { data: tags, isLoading } = useGroupRoles(id);
   const aliases = useGroupAliases(id);
-  const tag = tagId ? tags?.find((x) => x.id === tagId) : undefined;
-  const creating = !tagId;
+  const tag = roleId ? tags?.find((x) => x.id === roleId) : undefined;
+  const creating = !roleId;
   const me = appStore.currentUser?.id;
 
-  const create = useCreateGroupTag(id);
-  const save = useSaveGroupTag(id);
-  const removeMember = useRemoveFromGroupTag(id);
-  const remove = useDeleteGroupTag(id);
+  const create = useCreateGroupRole(id);
+  const save = useSaveGroupRole(id);
+  const removeMember = useRemoveFromGroupRole(id);
+  const remove = useDeleteGroupRole(id);
 
   const [name, setName] = useState("");
   const [mentionable, setMentionable] = useState(true);
@@ -66,7 +66,7 @@ function GroupTagPage() {
     }
   }, [tag, seeded]);
 
-  // The tag's people, as the Members page names them: alias, else display name, else handle.
+  // The role's people, as the Members page names them: alias, else display name, else handle.
   const people = useMemo(() => {
     const ids = new Set(tag?.member_ids ?? []);
     return members
@@ -110,7 +110,7 @@ function GroupTagPage() {
       return;
     }
     save.mutate({
-      tagId: tag.id,
+      roleId: tag.id,
       name: nameChanged ? trimmed : undefined,
       mentionable: whoChanged ? mentionable : undefined,
     });
@@ -125,7 +125,7 @@ function GroupTagPage() {
       setConfirmRemove(userId);
       return;
     }
-    removeMember.mutate({ tagId: tag.id, userId }, { onSettled: () => setConfirmRemove(null) });
+    removeMember.mutate({ roleId: tag.id, userId }, { onSettled: () => setConfirmRemove(null) });
   };
 
   const onDelete = () => {
@@ -143,25 +143,28 @@ function GroupTagPage() {
   const gone = !creating && !isLoading && !tag;
 
   return (
-    <Screen testID={creating ? "screen-new-tag" : "screen-group-tag"} aboveTabBar={router.inPane}>
+    <Screen testID={creating ? "screen-new-role" : "screen-group-role"} aboveTabBar={router.inPane}>
       <Header
         onBack={router.onBack}
-        title={creating ? t("tags.newTitle") : tag ? `@${tag.name}` : t("tags.title")}
+        title={creating ? t("roles.newTitle") : tag ? `@${tag.name}` : t("roles.title")}
         subtitle={group?.name}
       />
       <Body contentContainerStyle={{ paddingHorizontal: space.xxl }}>
         {!iAmAdmin ? (
           <View style={{ paddingTop: space.xxl }}>
-            <Hint>{t("tags.adminsOnly")}</Hint>
+            <Hint>{t("roles.adminsOnly")}</Hint>
           </View>
         ) : gone ? (
           <View style={{ paddingTop: space.xxl }}>
-            <Hint>{t("tags.gone")}</Hint>
+            <Hint>{t("roles.gone")}</Hint>
           </View>
         ) : (
           <>
             <View style={{ gap: space.xxl, paddingTop: space.xxl }}>
-              <LabeledField label={t("tags.nameLabel")} hint={t("tags.nameHint")}>
+              {tag?.builtin ? (
+                <Hint>{t("channels:roles.role.adminLead")}</Hint>
+              ) : (
+              <LabeledField label={t("roles.nameLabel")} hint={t("roles.nameHint")}>
                 <Field
                   value={name}
                   onChangeText={(v) => {
@@ -171,18 +174,19 @@ function GroupTagPage() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoFocus={creating}
-                  placeholder={t("tags.namePlaceholder")}
+                  placeholder={t("roles.namePlaceholder")}
                   icon={<Icon.at size={16} color={semantic.muted} />}
-                  testID="input-tag-name"
-                  accessibilityLabel={t("tags.nameLabel")}
+                  testID="input-role-name"
+                  accessibilityLabel={t("roles.nameLabel")}
                 />
               </LabeledField>
-              <LabeledField label={t("tags.whoLabel")}>
-                <View accessibilityRole="radiogroup" accessibilityLabel={t("tags.whoLabel")}>
+              )}
+              <LabeledField label={t("roles.whoLabel")}>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t("roles.whoLabel")}>
                   <Group>
                     <RadioRow
-                      testID="radio-tag-anyone"
-                      label={t("tags.whoAnyone")}
+                      testID="radio-role-anyone"
+                      label={t("roles.whoAnyone")}
                       selected={mentionable}
                       disabled={busy}
                       onPress={() => {
@@ -191,9 +195,9 @@ function GroupTagPage() {
                       }}
                     />
                     <RadioRow
-                      testID="radio-tag-admins"
-                      label={t("tags.whoAdmins")}
-                      sub={t("tags.whoAdminsSub")}
+                      testID="radio-role-admins"
+                      label={t("roles.whoAdmins")}
+                      sub={t("roles.whoAdminsSub")}
                       selected={!mentionable}
                       disabled={busy}
                       onPress={() => {
@@ -205,7 +209,7 @@ function GroupTagPage() {
                 </View>
               </LabeledField>
               {failed.isError ? (
-                <ErrorText testID="text-tag-save-error">
+                <ErrorText testID="text-role-save-error">
                   {(failed.error as Error).message || t(creating ? "tags.createFailed" : "tags.saveFailed")}
                 </ErrorText>
               ) : null}
@@ -213,9 +217,9 @@ function GroupTagPage() {
 
             {creating ? (
               <>
-                <SectionTitle style={{ paddingHorizontal: 0 }}>{t("tags.membersLabel")}</SectionTitle>
+                <SectionTitle style={{ paddingHorizontal: 0 }}>{t("roles.membersLabel")}</SectionTitle>
                 <View style={{ gap: space.lg }}>
-                  <Hint>{t("channels:tags.create.membersHint")}</Hint>
+                  <Hint>{t("channels:roles.create.membersHint")}</Hint>
                   <MemberPicker
                     roster={members}
                     me={me}
@@ -223,7 +227,7 @@ function GroupTagPage() {
                     selected={picked}
                     onToggle={toggle}
                     disabled={busy}
-                    emptyText={t("tags.membersNone")}
+                    emptyText={t("roles.membersNone")}
                   />
                 </View>
               </>
@@ -231,21 +235,24 @@ function GroupTagPage() {
 
             {tag ? (
               <>
-                <SectionTitle style={{ paddingHorizontal: 0 }}>{t("tags.membersLabel")}</SectionTitle>
+                <SectionTitle style={{ paddingHorizontal: 0 }}>{t("roles.membersLabel")}</SectionTitle>
                 <View style={{ gap: space.lg }}>
-                  {tag.discord_role_id ? <Hint>{t("channels:tags.tag.fromDiscordLead")}</Hint> : null}
+                  {tag.discord_role_id ? <Hint>{t("channels:roles.role.fromDiscordLead")}</Hint> : null}
                   {people.length === 0 ? (
-                    <EmptyState testID="tag-members-empty">{t("channels:tags.tag.membersEmpty")}</EmptyState>
+                    <EmptyState testID="role-members-empty">{t("channels:roles.role.membersEmpty")}</EmptyState>
                   ) : (
-                    <Group testID="list-tag-members">
+                    <Group testID="list-role-members">
                       {people.map(({ m, label }) => {
                         const isMe = m.user_id === me;
                         const armed = confirmRemove === m.user_id;
+                        // The Admin role: Remove only where the Members page offers a role change
+                        // (never you, never the owner).
+                        const removable = !tag.builtin || (!isMe && m.role !== "owner");
                         const shown = isMe ? `${label.name} ${t("channels:members.self")}` : label.name;
                         return (
                           <View key={m.user_id}>
                             <ListRow
-                              testID={`row-tag-member-${m.user_id}`}
+                              testID={`row-role-member-${m.user_id}`}
                               minHeight={64}
                               glyph={
                                 <UserAvatar
@@ -261,6 +268,7 @@ function GroupTagPage() {
                               nameIsHandle={label.isHandle}
                             />
                             {/* Under the person, as on the Members page, so the row stays one control. */}
+                            {removable ? (
                             <View
                               style={{
                                 flexDirection: "row",
@@ -274,12 +282,12 @@ function GroupTagPage() {
                               <Chip
                                 variant="danger"
                                 selected={armed}
-                                testID={`btn-remove-tag-member-${m.user_id}`}
+                                testID={`btn-remove-role-member-${m.user_id}`}
                                 disabled={removeMember.isPending && !armed}
                                 accessibilityLabel={
                                   armed
                                     ? t("group.settings.tapAgainToConfirm")
-                                    : t("channels:tags.tag.removeLabel", { name: label.name, tag: tag.name })
+                                    : t("channels:roles.role.removeLabel", { name: label.name, role: tag.name })
                                 }
                                 onPress={() => onRemove(m.user_id)}
                               >
@@ -290,52 +298,55 @@ function GroupTagPage() {
                                     : t("group.common.remove")}
                               </Chip>
                             </View>
+                            ) : null}
                           </View>
                         );
                       })}
                     </Group>
                   )}
                   {removeMember.isError ? (
-                    <ErrorText testID="text-tag-remove-error">
-                      {(removeMember.error as Error).message || t("channels:tags.tag.removeFailed")}
+                    <ErrorText testID="text-role-remove-error">
+                      {(removeMember.error as Error).message || t("channels:roles.role.removeFailed")}
                     </ErrorText>
                   ) : null}
                   <Group>
                     <ListRow
-                      testID="btn-tag-add-people"
+                      testID="btn-role-add-people"
                       glyph={<Icon.userPlus size={20} color={semantic.text} />}
-                      name={t("channels:tags.tag.addPeople")}
+                      name={t("channels:roles.role.addPeople")}
                       chevron
                       onPress={() =>
-                        id ? router.push({ pathname: "/group/tag-add", params: { groupId: id, tagId: tag.id } }) : undefined
+                        id ? router.push({ pathname: "/group/role-add", params: { groupId: id, roleId: tag.id } }) : undefined
                       }
                     />
                   </Group>
                 </View>
 
-                {/* Delete: destructive, apart, two taps. */}
+                {/* Delete: destructive, apart, two taps. Never the built-in Admin role. */}
+                {tag.builtin ? null : (
                 <View style={{ paddingTop: space.xxxl * 2, paddingBottom: space.xxl, gap: space.sm }}>
                   <Group>
                     <ListRow
-                      testID="btn-delete-tag"
+                      testID="btn-delete-role"
                       glyph={<Icon.trash size={20} color={semantic.danger} />}
                       name={
                         remove.isPending
-                          ? t("tags.deleting")
+                          ? t("roles.deleting")
                           : confirmDelete
-                            ? t("tags.deleteConfirm", { name: tag.name })
-                            : t("tags.delete")
+                            ? t("roles.deleteConfirm", { name: tag.name })
+                            : t("roles.delete")
                       }
                       nameStyle={{ color: semantic.danger }}
-                      sub={t("tags.deleteHint")}
+                      sub={t("roles.deleteHint")}
                       disabled={busy}
                       onPress={onDelete}
                     />
                   </Group>
                   {remove.isError ? (
-                    <ErrorText>{(remove.error as Error).message || t("tags.deleteFailed")}</ErrorText>
+                    <ErrorText>{(remove.error as Error).message || t("roles.deleteFailed")}</ErrorText>
                   ) : null}
                 </View>
+                )}
               </>
             ) : null}
           </>
@@ -346,18 +357,18 @@ function GroupTagPage() {
           <Button
             full
             variant="primary"
-            testID={creating ? "btn-create-tag" : "btn-save-tag"}
+            testID={creating ? "btn-create-role" : "btn-save-role"}
             loading={create.isPending || save.isPending}
             disabled={!dirty || busy}
             onPress={onSubmit}
           >
             {creating
               ? create.isPending
-                ? t("tags.creating")
-                : t("tags.create")
+                ? t("roles.creating")
+                : t("roles.create")
               : save.isPending
-                ? t("tags.saving")
-                : t("tags.save")}
+                ? t("roles.saving")
+                : t("roles.save")}
           </Button>
         </BottomAction>
       ) : null}
@@ -365,4 +376,4 @@ function GroupTagPage() {
   );
 }
 
-export default observer(GroupTagPage);
+export default observer(GroupRolePage);

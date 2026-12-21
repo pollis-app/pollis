@@ -18,7 +18,7 @@ const renderLinkified = (text: string, key: string | number) => (
 
 /** One run of text: `@mentions` that resolve become tokens (#843); the rest goes to `LinkifiedText`. */
 function renderRun(text: string, ctx: MessageRenderContext): React.ReactNode {
-  const { skin, mentionNames, selfName, selfTags, mentionLabels, botHandles, groupName } = ctx;
+  const { skin, mentionNames, selfName, selfRoles, mentionLabels, botHandles, groupName } = ctx;
   const mentions = findMentions(text).filter((m) => mentionNames.has(m.name));
   if (mentions.length === 0) {
     return <EmojiText text={text} renderText={renderLinkified} />;
@@ -35,7 +35,7 @@ function renderRun(text: string, ctx: MessageRenderContext): React.ReactNode {
         />,
       );
     }
-    const isSelf = m.name === "all" || m.name === selfName || (selfTags?.has(m.name) ?? false);
+    const isSelf = m.name === "all" || m.name === selfName || (selfRoles?.has(m.name) ?? false);
     nodes.push(
       <MentionToken
         key={`m${m.start}`}

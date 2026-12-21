@@ -289,8 +289,8 @@ export function Composer({
                 testID={`row-mention-${candidate.username}`}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  candidate.tagMembers !== undefined
-                    ? t("channels:tags.picker.option", { name: candidate.username, count: candidate.tagMembers })
+                  candidate.roleMembers !== undefined
+                    ? t("channels:roles.picker.option", { name: candidate.username, count: candidate.roleMembers })
                     : candidate.isBot
                     ? `${t("mobile:chat.mentionLabel", { name: candidate.username })} (${t("mobile:bots.badge")})`
                     : t("mobile:chat.mentionLabel", { name: candidate.username })
@@ -298,8 +298,8 @@ export function Composer({
                 onPress={() => acceptMention(candidate)}
                 style={({ pressed }) => suggestionRow(pressed, i)}
               >
-                {candidate.tagMembers !== undefined ? (
-                  // A tag (#294): the people glyph in the avatar's column, so the names line up.
+                {candidate.roleMembers !== undefined ? (
+                  // A role (#294): the people glyph in the avatar's column, so the names line up.
                   <View style={{ width: avatarPoints("sm"), alignItems: "center" }}>
                     <Icon.users size={20} color={semantic.dim} />
                   </View>
@@ -313,14 +313,14 @@ export function Composer({
                     on="raised"
                   />
                 )}
-                {candidate.tagMembers !== undefined ? (
-                  // A tag reads `@mods · 2 people`, as on desktop, so it is never taken for a person.
+                {candidate.roleMembers !== undefined ? (
+                  // A role reads `@mods · 2 people`, as on desktop, so it is never taken for a person.
                   <Text
-                    testID={`text-mention-tag-count-${candidate.username}`}
+                    testID={`text-mention-role-count-${candidate.username}`}
                     numberOfLines={1}
                     style={[ty.body, { color: semantic.text, flexShrink: 1 }]}
                   >
-                    {t("channels:tags.picker.option", { name: candidate.username, count: candidate.tagMembers })}
+                    {t("channels:roles.picker.option", { name: candidate.username, count: candidate.roleMembers })}
                   </Text>
                 ) : (
                   <Text style={[ty.body, { color: semantic.text }]}>

@@ -1,5 +1,5 @@
 /*
- * Roles become tags (#294): which of a server's roles a moved group gets a tag for, the roles a
+ * Discord roles come across as roles (#294): which of a server's roles a moved group gets a role for, the roles a
  * claim proves, what an admin assigning an author learns, and a role change on Discord while the
  * move is live (`GUILD_MEMBER_UPDATE`, with the Server Members intent only).
  *
@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { taggableRoles } from "../worker/discord.ts";
+import { importableRoles } from "../worker/discord.ts";
 import { gatewayIntents, gatewayStep, GUILD_MEMBERS_INTENT, initialState, INTENTS } from "../worker/gateway-protocol.ts";
 import { CH, configureMove, drain, G1, GROUP, linkMove, makeRelay, R_BOOSTER, R_BOT, R_MEMBER, R_MOD, ticket, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
@@ -24,10 +24,10 @@ test("only a server's own roles become tags: not @everyone, an integration's or 
       { id: R_MEMBER, name: "Members", tags: {} },
     ],
   };
-  assert.deepEqual(taggableRoles(guild, { roles: [G1, R_BOT, R_MOD, R_BOOSTER, R_MEMBER, R_MOD] }), [R_MOD, R_MEMBER]);
+  assert.deepEqual(importableRoles(guild, { roles: [G1, R_BOT, R_MOD, R_BOOSTER, R_MEMBER, R_MOD] }), [R_MOD, R_MEMBER]);
   // A role the server no longer lists, or a malformed member, holds nothing.
-  assert.deepEqual(taggableRoles(guild, { roles: ["999", 7] }), []);
-  assert.deepEqual(taggableRoles(guild, null), []);
+  assert.deepEqual(importableRoles(guild, { roles: ["999", 7] }), []);
+  assert.deepEqual(importableRoles(guild, null), []);
 });
 
 test("the preview carries each role's name, position, mentionable and managed flags for the app", async () => {

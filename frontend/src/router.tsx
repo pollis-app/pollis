@@ -45,10 +45,10 @@ import { AddBotPage } from "./pages/AddBotPage";
 import { BotPage } from "./pages/BotPage";
 import { AddBotHostPage } from "./pages/AddBotHostPage";
 import { DeleteBotPage } from "./pages/DeleteBotPage";
-import { TagsPage } from "./pages/TagsPage";
-import { NewTagPage } from "./pages/NewTagPage";
-import { TagPage } from "./pages/TagPage";
-import { AddTagMembersPage } from "./pages/AddTagMembersPage";
+import { RolesPage } from "./pages/RolesPage";
+import { NewRolePage } from "./pages/NewRolePage";
+import { RolePage } from "./pages/RolePage";
+import { AddRoleMembersPage } from "./pages/AddRoleMembersPage";
 import { BringInHistoryPage } from "./pages/BringInHistoryPage";
 import { ConnectedAccountsPage } from "./pages/ConnectedAccountsPage";
 import { DiscordClaimsPage, validateDiscordClaimsSearch } from "./pages/DiscordClaimsPage";
@@ -211,29 +211,29 @@ const deleteBotRoute = createRoute({
   component: DeleteBotPage,
 });
 
-// Group tags (#294): group settings → Tags, admins only.
+// Group roles (#294): group settings → Roles, admins only.
 const tagsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/groups/$groupId/tags",
-  component: TagsPage,
+  path: "/groups/$groupId/roles",
+  component: RolesPage,
 });
 
 const newTagRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/groups/$groupId/tags/new",
-  component: NewTagPage,
+  path: "/groups/$groupId/roles/new",
+  component: NewRolePage,
 });
 
 const tagRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/groups/$groupId/tags/$tagId",
-  component: TagPage,
+  path: "/groups/$groupId/roles/$roleId",
+  component: RolePage,
 });
 
-const addTagMembersRoute = createRoute({
+const addRoleMembersRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/groups/$groupId/tags/$tagId/add",
-  component: AddTagMembersPage,
+  path: "/groups/$groupId/roles/$roleId/add",
+  component: AddRoleMembersPage,
 });
 
 // Moving a group (#1180): group settings → Bring in history, admins only. Discord runs here;
@@ -541,7 +541,7 @@ const routeTree = rootRoute.addChildren([
   tagsRoute,
   newTagRoute,
   tagRoute,
-  addTagMembersRoute,
+  addRoleMembersRoute,
   bringInHistoryRoute,
   discordClaimsRoute,
   inviteMemberRoute,

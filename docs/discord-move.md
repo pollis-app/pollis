@@ -110,7 +110,7 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 
 Creates the `create` channels (in a category named after the Discord category, when it has one),
 creates the group's Discord invite link, brings the server's custom emoji into the group (see
-"Custom emoji") and its roles in as tags (see "Roles become tags"), sends the channel and emoji
+"Custom emoji") and its roles in as the group's roles (see "Discord roles come across as roles"), sends the channel and emoji
 maps to the relay and starts the copy. Returns the
 status (state `copying`). A channel left out of `mapping` is skipped.
 
@@ -225,7 +225,9 @@ status (state `finished`).
     existing invite-link redemption, gated on the proof) and they join the MLS tree as a link
     redeemer does.
   - Discord owners and holders of Administrator or Manage Server become Pollis admins
-    (`admin: true`), whether they just joined or were already members.
+    (`admin: true`), whether they just joined or were already members, so they are in the
+    group's built-in Admin role (`.codesight/wiki/roles.md`). A Discord role's name never
+    decides it.
   - The guild proof also lists, as `channels`, the Pollis ids of the move's private Discord
     channels this person could view there (#2555), worked out by the relay as Discord does
     (owner, Administrator, `@everyone`, role overwrites together, then the member's own). The DS
@@ -243,10 +245,10 @@ status (state `finished`).
     through the ring's history) derive it. The relay keeps that key for the whole move, so a
     member removed from the channel can open what is imported after the removal.
   - The guild proof also lists, as `roles`, the Discord roles this person holds there (#294):
-    role ids, `@everyone` and managed roles left out. The DS puts them in the group's tags made
-    from those roles, on the invite redemption and on `/v1/ingest/claim-role` (which the app now
+    role ids, `@everyone` and managed roles left out. The DS puts them in the group's roles made
+    from those, on the invite redemption and on `/v1/ingest/claim-role` (which the app now
     calls for every member whose claim has a guild proof), and remembers which Discord account
-    they claimed, so later role changes follow (see "Roles become tags").
+    they claimed, so later role changes follow (see "Discord roles come across as roles").
 - `preview_group_invite_link({ token })` now returns
   `{ group_name, discord: { group_id, server_name } | null }`. A non-null `discord` means the link
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
@@ -286,9 +288,9 @@ precedence over an assignment. Pass `userId: null` to clear the assignment. The 
 own device then sets their group alias from Discord, once (see "Alias from Discord").
 
 While the bot is in the server (states `review` to `live`), the admin's device also asks the relay
-for the author's roles (`/v1/moves/member-roles`) and adds `userId` to the tags made from them
-(#294). Best-effort: the assignment stands if that fails, and clearing an assignment takes no one
-out of a tag (an admin does that on the tag).
+for the author's roles (`/v1/moves/member-roles`) and adds `userId` to the group's roles made from
+them (#294). Best-effort: the assignment stands if that fails, and clearing an assignment takes no
+one out of a role (an admin does that on the role's page).
 
 ### Messages
 
@@ -653,39 +655,45 @@ claim or assignment; they change it afterwards in the alias settings as any alia
   member that receives the record live sets the same alias.
 - An older app sets no alias; the member keeps theirs.
 
-### Roles become tags (#294)
+### Discord roles come across as roles (#294)
 
-The server's roles become the group's tags (`.codesight/wiki/tags.md`). A tag grants nothing:
-Discord's permissions are not mapped onto Pollis's.
+The server's roles become the group's own roles (`.codesight/wiki/roles.md`). They grant nothing:
+Discord's permissions are not mapped onto Pollis's. Who is a Pollis admin, and so in the group's
+built-in Admin role, comes from the claim's `manage` (owner, Administrator or Manage Server), never
+from a Discord role's name.
 
 - At configure the admin's device reads the roles from the preview (`GET /guilds/{id}` →
-  `roles`, as the relay passes them on) and makes one tag per role worth one: not `@everyone`
-  (its id is the server's), not one an integration manages (`managed`, or any `tags`: a bot's own
-  role, the booster role, a linked role), and not a name with nothing usable (an emoji-only role).
-  Highest role first, at most 250. The name is the role's under the channel-slug rule (`Raid
-  Team` → `@raid-team`; one the group already uses gets `-2`, `-3`, …), `mentionable` is
-  Discord's "Allow anyone to @mention this role" (off: only the group's admins' mentions of it
-  notify), and `discord_role_id` is the role (one tag per role and group). A configure tried again
-  makes no second tag for a role. Best-effort: a tag the DS refuses is left out; the move never
-  fails over one. Roles nobody holds are kept too: telling would mean listing every member,
-  which needs the Server Members intent (an admin deletes an empty tag like any other).
-- Nobody is in a tag until they move: each claim's signed proof lists the roles its holder has
-  (see Claiming), and the DS adds them, with `added_by` `discord`. An admin's assignment of an
-  author adds the member to the author's roles' tags (see `assign_imported_author`).
+  `roles`, as the relay passes them on) and makes one role per Discord role worth one: not
+  `@everyone` (its id is the server's), not one an integration manages (`managed`, or any `tags`:
+  a bot's own role, the booster role, a linked role), and not a name with nothing usable (an
+  emoji-only role). Highest role first, at most 250. The name is the Discord role's under the
+  channel-slug rule (`Raid Team` → `@raid-team`; one the group already uses gets `-2`, `-3`, …). A
+  reserved name gets `-discord` (`Admin` → `@admin-discord`, `here` → `@here-discord`): it comes
+  across as a role of its own, not merged into the built-in Admin role, because holding a role
+  called Admin on Discord is not being an admin there. `mentionable` is Discord's "Allow anyone to
+  @mention this role" (off: only the group's admins' mentions of it notify), and `discord_role_id`
+  is the Discord role (one role per Discord role and group). A configure tried again makes no
+  second role for a Discord role. Best-effort: a role the DS refuses is left out; the move never
+  fails over one. Discord roles nobody holds are kept too: telling would mean listing every
+  member, which needs the Server Members intent (an admin deletes an empty role like any other).
+- Nobody is in a role until they move: each claim's signed proof lists the Discord roles its holder
+  has (see Claiming), and the DS adds them, with `added_by` `discord`. An admin's assignment of an
+  author adds the member to the roles made from the author's Discord roles (see
+  `assign_imported_author`).
 - While the move is copying or live, a role change on Discord (`GUILD_MEMBER_UPDATE`) reaches the
-  tags of the member who claimed that account: the relay posts `/v1/relay/member-roles {
+  roles of the member who claimed that account: the relay posts `/v1/relay/member-roles {
   group_id, discord_user_id, roles }` with the writer secret; the DS finds the member it
-  remembered at their claim (`discord_move_member`), puts them in the tags of `roles` and takes
-  them out of the other Discord-seeded tags where Discord put them. A row an admin added stays.
-  An account nobody claimed changes nothing, and the relay is told nothing either way. After
+  remembered at their claim (`discord_move_member`), puts them in the roles made from `roles` and
+  takes them out of the other Discord-made roles where Discord put them. A row an admin added
+  stays. An account nobody claimed changes nothing, and the relay is told nothing either way. After
   Finish or Undo the DS forgets who claimed what, and nothing follows any more.
   **This needs the Server Members intent**, which Discord treats as privileged: the relay asks
   for it only with `DISCORD_MEMBER_INTENT=1`, which neither config sets. It must first be
   switched on for the application in Discord's developer portal (and, for a bot in 100 servers
   or more, approved by Discord); asking for it otherwise closes the Gateway (4014) and stops all
-  live forwarding. Until then a role change on Discord does not reach the tags, and members
-  claim once with the roles they hold then.
-- Undo leaves the tags in the group (they are the group's now, as the channels and emoji are).
+  live forwarding. Until then a role change on Discord does not reach the roles, and members
+  claim once with the Discord roles they hold then.
+- Undo leaves the roles in the group (they are the group's now, as the channels and emoji are).
 
 ### Relay ↔ DS
 
@@ -750,7 +758,7 @@ secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no beare
 `/v1/relay/attachments/register`, `/v1/relay/finish`, `/v1/relay/member-roles` (#294). The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
 `/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/read/ingest-reactions`, `/v1/ingest/claim-role`, and
-`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`, and `discord_role_id` on `/v1/tags/create` (#294).
+`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`, and `discord_role_id` on `/v1/roles/create` (#294).
 
 ## Testing on a device (dev only)
 
@@ -803,13 +811,13 @@ harmless; an older DS with this relay fails every move. Pins (migration `000074_
 the same order: an older DS refuses a `pin` record, which stalls a move until the DS is deployed.
 Reactions (migration `000076_ingest_reaction`) too: an older DS refuses a `reactions` record. The
 apps that read them can ship in any order after the DS (an older one ignores them).
-Tags (migration `000075_group_tags`) follow
+Roles (migrations `000075_group_tags` and `000077_admin_role`) follow
 it too: the DS before the relay, whose claims then list roles (an older DS ignores them, so
-claims fill no tags until it is deployed) and whose role changes it accepts (an older DS answers
+claims fill no roles until it is deployed) and whose role changes it accepts (an older DS answers
 `/v1/relay/member-roles` 404, which the relay ignores). An app from this change with an older
-relay seeds the tags but fills none from assignments (the relay answers `/v1/moves/member-roles`
+relay makes the roles but fills none from assignments (the relay answers `/v1/moves/member-roles`
 404; the assignment itself stands). `DISCORD_MEMBER_INTENT` stays unset until the intent is on in
-Discord's developer portal (see "Roles become tags"). The relay goes out before (or with) the
+Discord's developer portal (see "Discord roles come across as roles"). The relay goes out before (or with) the
 apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
 but its text keeps Discord's raw `<:name:id>`. Imported authors' profiles need no DS change (the
 picture rides as an ordinary file reference) and no order: an older app ignores the new fields,

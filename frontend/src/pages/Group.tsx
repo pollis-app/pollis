@@ -178,14 +178,14 @@ export const GroupPage: React.FC = observer(() => {
         testId: "menu-item-rename-group",
         activateOn: "press" as const,
       },
-      // Tags (#294): admins name groups of members, for mentions and secret channels.
+      // Roles (#294): the built-in Admin role, and groups of members admins name, for mentions and secret channels.
       {
-        id: "tags",
-        label: t("group.tags"),
+        id: "roles",
+        label: t("group.roles"),
         icon: <Tag size={14} />,
-        action: () => navigate({ to: "/groups/$groupId/tags", params: { groupId } }),
+        action: () => navigate({ to: "/groups/$groupId/roles", params: { groupId } }),
         type: "system" as const,
-        testId: "menu-item-tags",
+        testId: "menu-item-roles",
         activateOn: "press" as const,
       },
       // Bots (#1182): admins create and manage them.

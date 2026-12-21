@@ -178,10 +178,15 @@ pub enum UserError {
     /// as [`Error::UserDetail`] with [`secret_channel_needs_update_english`], which the apps
     /// read the names back out of.
     SecretChannelNeedsUpdate,
-    /// #294: a tag name has no letter or digit to keep, or is one of the reserved names.
-    TagNameInvalid,
-    /// #294: another tag of the group already has that name.
-    TagNameTaken,
+    /// #294: a role name has no letter or digit to keep.
+    RoleNameInvalid,
+    /// #294: another role of the group already has that name.
+    RoleNameTaken,
+    /// #294: the name is reserved: `admin` (the built-in Admin role, and `admins`), or `all`,
+    /// `everyone` and `here`, which already mean everyone.
+    RoleNameReserved,
+    /// #294: the built-in Admin role keeps its name and cannot be deleted.
+    RoleBuiltIn,
     /// The group no longer exists.
     GroupGone,
     /// A group-alias update that changes nothing.
@@ -290,8 +295,10 @@ impl UserError {
             UserError::ChannelGone => "channel_gone",
             UserError::ChannelNameTaken => "channel_name_taken",
             UserError::SecretChannelNeedsUpdate => "secret_channel_needs_update",
-            UserError::TagNameInvalid => "tag_name_invalid",
-            UserError::TagNameTaken => "tag_name_taken",
+            UserError::RoleNameInvalid => "role_name_invalid",
+            UserError::RoleNameTaken => "role_name_taken",
+            UserError::RoleNameReserved => "role_name_reserved",
+            UserError::RoleBuiltIn => "role_built_in",
             UserError::GroupGone => "group_gone",
             UserError::NothingToChange => "nothing_to_change",
             UserError::MessageNotSentYet => "message_not_sent_yet",
@@ -378,8 +385,12 @@ impl UserError {
             UserError::ChannelGone => "channel not found",
             UserError::ChannelNameTaken => "There's already a channel with that name.",
             UserError::SecretChannelNeedsUpdate => "Someone needs to update Pollis first.",
-            UserError::TagNameInvalid => "A tag name needs a letter or a number.",
-            UserError::TagNameTaken => "There's already a tag with that name.",
+            UserError::RoleNameInvalid => "A role name needs a letter or a number.",
+            UserError::RoleNameTaken => "There's already a role with that name.",
+            UserError::RoleNameReserved => {
+                "That name is taken by Pollis: Admin is built in, and @all, @everyone and @here mean everyone."
+            }
+            UserError::RoleBuiltIn => "The Admin role is built in: it keeps its name and can't be deleted.",
             UserError::GroupGone => "group not found",
             UserError::NothingToChange => "nothing to change",
             UserError::MessageNotSentYet => "message has not been sent yet",
@@ -444,7 +455,7 @@ pub fn secret_channel_needs_update_english(names: &str) -> String {
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 70] = [
+    const ALL: [UserError; 72] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -480,8 +491,10 @@ mod user_error_tests {
         UserError::ChannelGone,
         UserError::ChannelNameTaken,
         UserError::SecretChannelNeedsUpdate,
-        UserError::TagNameInvalid,
-        UserError::TagNameTaken,
+        UserError::RoleNameInvalid,
+        UserError::RoleNameTaken,
+        UserError::RoleNameReserved,
+        UserError::RoleBuiltIn,
         UserError::GroupGone,
         UserError::NothingToChange,
         UserError::MessageNotSentYet,

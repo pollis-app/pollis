@@ -10,8 +10,8 @@ import type { MentionCandidate } from "../lib/mentions";
 import { useGroupAliases } from "./queries/useGroupAliases";
 import { aliasAvatar } from "../lib/groupAlias";
 import { isBotUser } from "../lib/bots";
-import { useGroupTags } from "./queries/useGroupTags";
-import { tagMentionCandidates } from "../lib/tags";
+import { useGroupRoles } from "./queries/useGroupRoles";
+import { roleMentionCandidates } from "../lib/roles";
 import { isGroupAdmin } from "../lib/identityFields";
 
 export function useMentionCandidates(
@@ -32,8 +32,8 @@ export function useMentionCandidates(
     kind === "channel" &&
     isSecretChannel(groups?.find((g) => g.id === groupId)?.channels.find((c) => c.id === conversationId));
   const { data: secretMembers } = useSecretChannelMembers(secret ? conversationId : null);
-  // A channel's `@tag`s (#294), after its people; an admin-only one only for admins.
-  const { data: tags } = useGroupTags(kind === "channel" ? groupId : null);
+  // A channel's `@role`s (#294), after its people; an admin-only one only for admins.
+  const { data: tags } = useGroupRoles(kind === "channel" ? groupId : null);
 
   return useMemo(() => {
     if (kind === "channel") {
@@ -50,7 +50,7 @@ export function useMentionCandidates(
           aliasAvatarUrl: aliasAvatar(aliases, m.user_id, null),
           isBot: isBotUser(m),
         }));
-      return [...people, ...tagMentionCandidates(tags ?? [], iAmAdmin)];
+      return [...people, ...roleMentionCandidates(tags ?? [], iAmAdmin)];
     }
     if (kind === "dm" && conversationId) {
       const dm = dms.find((c) => c.id === conversationId);

@@ -10,7 +10,7 @@ import { attachmentMeta, type EditAttachment, isoToMs } from "./discord.ts";
 /** GUILDS, GUILD_MESSAGES, GUILD_MESSAGE_REACTIONS (#1180: reaction counts), MESSAGE_CONTENT. */
 export const INTENTS = (1 << 0) | (1 << 9) | (1 << 10) | (1 << 15);
 
-/** Server Members (privileged): `GUILD_MEMBER_UPDATE`, so a role change reaches a moved group's tags (#294). */
+/** Server Members (privileged): `GUILD_MEMBER_UPDATE`, so a role change reaches a moved group's roles (#294). */
 export const GUILD_MEMBERS_INTENT = 1 << 1;
 
 /** The intents to identify with: Server Members only when the relay is configured for it. */
@@ -308,7 +308,7 @@ function dispatch(state: GatewayState, t: string | null, d: unknown, actions: Ga
       break;
     }
     case "GUILD_MEMBER_UPDATE": {
-      // Only with the Server Members intent. A bot's roles never make a tag member.
+      // Only with the Server Members intent. A bot's roles never put it in a Pollis role.
       const guild = str(data.guild_id);
       const user = (data.user ?? null) as Record<string, unknown> | null;
       const id = user ? str(user.id) : null;

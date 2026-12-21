@@ -4,19 +4,19 @@ import { Icon } from "../icons";
 import { semantic } from "../../theme/tokens";
 import { useNav } from "../pane/paneContext";
 
-/** The row into a group's Tags page (#294), on Group settings (admins): the one place tags are managed. */
-export function TagsRow({ groupId }: { groupId: string | null }) {
+/** The row into a group's Roles page (#294), on Group settings (admins): the one place roles are managed. */
+export function RolesRow({ groupId }: { groupId: string | null }) {
   const { t } = useTranslation("mobile");
   const router = useNav();
   return (
     <Group>
       <ListRow
-        testID="row-group-tags"
+        testID="row-group-roles"
         glyph={<Icon.users size={20} color={semantic.dim} />}
-        name={t("tags.title")}
-        sub={t("tags.settingsRowSub")}
+        name={t("roles.title")}
+        sub={t("roles.settingsRowSub")}
         chevron
-        onPress={() => (groupId ? router.push({ pathname: "/group/tags", params: { groupId } }) : undefined)}
+        onPress={() => (groupId ? router.push({ pathname: "/group/roles", params: { groupId } }) : undefined)}
       />
     </Group>
   );

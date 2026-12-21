@@ -434,6 +434,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "ingest_reaction",
         include_str!("../migrations/000076_ingest_reaction.sql"),
     ),
+    (
+        77,
+        "admin_role",
+        include_str!("../migrations/000077_admin_role.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.

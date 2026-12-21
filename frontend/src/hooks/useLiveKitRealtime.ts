@@ -23,7 +23,7 @@ import { botQueryKeys } from './queries/useBots';
 import { botAppQueryKeys } from './queries/useBotApps';
 import { blocksQueryKeys } from './queries/useBlocks';
 import { aliasQueryKeys, channelAliasName } from './queries/useGroupAliases';
-import { tagQueryKeys } from './queries/useGroupTags';
+import { roleQueryKeys } from './queries/useGroupRoles';
 import { notify, setNotifyPrefs, setMutedChannels, loadDeviceCallRingtone } from '../utils/notify';
 import { logIgnored } from '../utils/log';
 import { runMessageWake, type WakeFresh } from '../utils/messageWake';
@@ -131,8 +131,8 @@ type RealtimeEvent =
     group_id: string;
   }
   | {
-    // #294: a group's tags or their members changed; DS-only.
-    type: 'tags_changed';
+    // #294: a group's roles or their members changed; DS-only.
+    type: 'roles_changed';
     group_id: string;
   }
   | {
@@ -656,8 +656,8 @@ export function useLiveKitRealtime() {
         return;
       }
 
-      if (event.type === 'tags_changed') {
-        queryClientRef.current.invalidateQueries({ queryKey: tagQueryKeys.group(event.group_id) });
+      if (event.type === 'roles_changed') {
+        queryClientRef.current.invalidateQueries({ queryKey: roleQueryKeys.group(event.group_id) });
         return;
       }
 

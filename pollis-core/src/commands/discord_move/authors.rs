@@ -170,12 +170,12 @@ pub async fn assign_imported_author(
     let conversation_id = discord_claim::first_channel(state, &group_id, &me).await?;
     let record = WireRecord::Assign { v: 1, source: source.clone(), external_id: external_id.clone(), user_id: user_id.clone() };
     discord_claim::post(state, &group_id, &conversation_id, &me, &record).await?;
-    // The member joins the tags of the author's Discord roles (#294), while the bot can still
+    // The member joins the roles of the author's Discord roles (#294), while the bot can still
     // read them. Best-effort: the assignment stands either way.
     if let (Some(member), "discord") = (user_id.as_deref(), source.as_str()) {
         match author_roles(state, &group_id, &me, &external_id).await {
             Ok(roles) if !roles.is_empty() => {
-                crate::commands::groups::add_to_role_tags(state, &group_id, &me, member, &roles).await;
+                crate::commands::groups::add_to_discord_seeded_roles(state, &group_id, &me, member, &roles).await;
             }
             Ok(_) => {}
             Err(e) => crate::diag!("[discord_move] assign: the author's roles: {e}"),

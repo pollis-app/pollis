@@ -1640,7 +1640,7 @@ async fn a_claimer_with_no_imported_messages_gets_the_alias_from_the_claims_proo
 }
 
 /// The members of the tag named `name`, sorted.
-fn tag_members(tags: &[pollis_core::commands::groups::GroupTag], name: &str) -> Vec<String> {
+fn tag_members(tags: &[pollis_core::commands::groups::GroupRole], name: &str) -> Vec<String> {
     let mut ids = tags.iter().find(|t| t.name == name).map(|t| t.member_ids.clone()).unwrap_or_default();
     ids.sort();
     ids
@@ -1652,7 +1652,7 @@ fn tag_members(tags: &[pollis_core::commands::groups::GroupTag], name: &str) -> 
 /// change on Discord while the move is live follows for a claimed member.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
-async fn a_servers_roles_become_tags_that_claims_assignments_and_role_changes_fill() {
+async fn a_servers_roles_come_across_as_roles_that_claims_assignments_and_role_changes_fill() {
     wipe().await;
     set_shared_attachments(true);
     let relay = Relay::start().await;
@@ -1679,17 +1679,19 @@ async fn a_servers_roles_become_tags_that_claims_assignments_and_role_changes_fi
     capture_posts(&relay);
     let token = invite_token(&alice, &group).await;
 
-    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
     let mut seeded: Vec<(String, bool, Option<String>)> =
-        tags.iter().map(|t| (t.name.clone(), t.mentionable, t.discord_role_id.clone())).collect();
+        tags.iter().filter(|t| !t.builtin).map(|t| (t.name.clone(), t.mentionable, t.discord_role_id.clone())).collect();
     seeded.sort();
     assert_eq!(
         seeded,
         vec![("members".into(), false, Some(r_member.clone())), ("mods".into(), true, Some(r_mod.clone()))],
-        "one tag per role of the server's own, as mentionable as on Discord"
+        "one role per role of the server's own, as mentionable as on Discord"
     );
-    assert!(tags.iter().all(|t| t.member_ids.is_empty()), "nobody is in a tag before they claim");
-    assert_eq!(pollis_core::commands::groups::list_group_tags(&dave.state, group.clone()).await.unwrap().len(), 2, "every member reads them");
+    assert_eq!(tags[0].id, pollis_core::commands::groups::ADMIN_ROLE_ID, "the built-in Admin role first");
+    assert_eq!(tags[0].member_ids, vec![alice.user_id().to_string()]);
+    assert!(tags.iter().filter(|t| !t.builtin).all(|t| t.member_ids.is_empty()), "nobody is in a role before they claim");
+    assert_eq!(pollis_core::commands::groups::list_group_roles(&dave.state, group.clone()).await.unwrap().len(), 3, "every member reads them");
 
     // Bob joins as the moderator (Mods and the booster role on Discord): in @mods only.
     let mut bob = TestClient::new().await;
@@ -1709,13 +1711,17 @@ async fn a_servers_roles_become_tags_that_claims_assignments_and_role_changes_fi
     relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
     discord_claim::discord_claim_pickup(&carol.state, start.nonce.clone()).await.unwrap().expect("collected");
 
-    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
     assert_eq!(tag_members(&tags, "mods"), vec![bob.user_id().to_string()]);
     assert_eq!(tag_members(&tags, "members"), vec![carol.user_id().to_string()]);
+    // Bob manages the server on Discord, so he is an admin here: in the built-in Admin role.
+    let mut admins = vec![alice.user_id().to_string(), bob.user_id().to_string()];
+    admins.sort();
+    assert_eq!(tag_members(&tags, "admin"), admins);
 
     // On Discord Carol becomes a mod and stops being a member: her tags follow, live.
     relay.call("/__test/member_roles", json!({ "user": ids.member, "roles": [r_mod] }));
-    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
     let mut mods = vec![bob.user_id().to_string(), carol.user_id().to_string()];
     mods.sort();
     assert_eq!(tag_members(&tags, "mods"), mods);
@@ -1728,7 +1734,7 @@ async fn a_servers_roles_become_tags_that_claims_assignments_and_role_changes_fi
     authors::assign_imported_author(&alice.state, group.clone(), "discord".into(), ids.owner.clone(), Some(dave.user_id().into()))
         .await
         .expect("assign");
-    let tags = pollis_core::commands::groups::list_group_tags(&alice.state, group.clone()).await.unwrap();
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
     assert_eq!(tag_members(&tags, "members"), vec![dave.user_id().to_string()]);
 
     // `@mods` now reaches Bob and Carol, from anyone (Discord lets anyone mention Mods).

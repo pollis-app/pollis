@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { RadioList } from "../ui/RadioList";
 
-interface TagMentionChoiceProps {
+interface RoleMentionChoiceProps {
   value: boolean;
   onChange: (mentionable: boolean) => void;
   disabled?: boolean;
@@ -12,24 +12,24 @@ interface TagMentionChoiceProps {
 }
 
 /**
- * Who may mention a tag (#294), as New tag and a tag's page ask it: a pick-one radio list, the
+ * Who may mention a role (#294), as New role and a role's page ask it: a pick-one radio list, the
  * labelled `RadioList` New channel uses for who can see a channel.
  */
-export const TagMentionChoice: React.FC<TagMentionChoiceProps> = ({ value, onChange, disabled = false, testId, showLabel = true }) => {
+export const RoleMentionChoice: React.FC<RoleMentionChoiceProps> = ({ value, onChange, disabled = false, testId, showLabel = true }) => {
   const { t } = useTranslation("channels");
   return (
     <div className="flex flex-col gap-2">
       {showLabel && (
-        <p className="text-secondary font-sans font-medium text-fg">{t("tags.mention.label")}</p>
+        <p className="text-secondary font-sans font-medium text-fg">{t("roles.mention.label")}</p>
       )}
       <RadioList
-        aria-label={t("tags.mention.label")}
+        aria-label={t("roles.mention.label")}
         data-testid={testId}
         value={value ? "anyone" : "admins"}
         onChange={(v) => onChange(v === "anyone")}
         options={[
-          { value: "anyone", label: t("tags.mention.anyone"), detail: t("tags.mention.anyoneDetail"), disabled },
-          { value: "admins", label: t("tags.mention.admins"), detail: t("tags.mention.adminsDetail"), disabled },
+          { value: "anyone", label: t("roles.mention.anyone"), detail: t("roles.mention.anyoneDetail"), disabled },
+          { value: "admins", label: t("roles.mention.admins"), detail: t("roles.mention.adminsDetail"), disabled },
         ]}
       />
     </div>

@@ -2,40 +2,40 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# GROUP TAGS (#294) with someone else in the group — part 3, driven by
+# GROUP ROLES (#294) with someone else in the group — part 3, driven by
 # scripts/maestro-secret-channels.sh after part 2 (this account is an admin,
 # on Group settings). Make @crew with the peer in it; the composer offers the
-# peer and the tag side by side; New channel → Secret offers the tag above the
+# peer and the role side by side; New channel → Secret offers the role above the
 # people, and a tap on it picks its people; a secret channel's Add people offers
 # it too, and adding it adds the peer.
 
 - scrollUntilVisible:
     element:
-      id: "row-group-tags"
+      id: "row-group-roles"
     direction: DOWN
     centerElement: true
 - tapOn:
-    id: "row-group-tags"
+    id: "row-group-roles"
 - tapOn:
-    id: "btn-new-tag"
+    id: "btn-new-role"
 - tapOn:
-    id: "input-tag-name"
+    id: "input-role-name"
 - inputText: "crew"
 - tapOn: "Who can mention it"
 - tapOn: "@${MAESTRO_PEER_HANDLE}"
-- takeScreenshot: tags-two-01-new-with-peer
+- takeScreenshot: roles-two-01-new-with-peer
 - tapOn:
-    id: "btn-create-tag"
+    id: "btn-create-role"
 - extendedWaitUntil:
     visible:
-      id: "row-tag-crew"
+      id: "row-role-crew"
     timeout: 20000
 - tapOn:
     id: "btn-back"
 - tapOn:
     id: "btn-back"
 
-# The composer: a person and a tag, each as it reads.
+# The composer: a person and a role, each as it reads.
 - tapOn: "General"
 - extendedWaitUntil:
     visible:
@@ -50,7 +50,7 @@ tags:
     timeout: 15000
 - assertVisible:
     id: "row-mention-${MAESTRO_PEER_HANDLE}"
-- takeScreenshot: tags-two-02-mention-picker
+- takeScreenshot: roles-two-02-mention-picker
 - tapOn:
     id: "row-mention-crew"
 - inputText: "ready?"
@@ -60,11 +60,11 @@ tags:
     visible: ".*@crew ready\\?.*"
     timeout: 30000
 - runFlow: ../../subflows/hide-chat-keyboard.yaml
-- takeScreenshot: tags-two-03-mention-message
+- takeScreenshot: roles-two-03-mention-message
 - tapOn:
     id: "btn-back"
 
-# New channel → Secret: the tag above the people; a tap picks its people, another un-picks them.
+# New channel → Secret: the role above the people; a tap picks its people, another un-picks them.
 - tapOn:
     id: "btn-create-channel"
 - extendedWaitUntil:
@@ -78,14 +78,14 @@ tags:
     id: "radio-channel-secret"
 - scrollUntilVisible:
     element:
-      id: "row-pick-tag-crew"
+      id: "row-pick-role-crew"
     timeout: 20000
-- takeScreenshot: tags-two-04-secret-picker
+- takeScreenshot: roles-two-04-secret-picker
 - tapOn:
-    id: "row-pick-tag-crew"
-- takeScreenshot: tags-two-05-secret-picker-picked
+    id: "row-pick-role-crew"
+- takeScreenshot: roles-two-05-secret-picker-picked
 - tapOn:
-    id: "row-pick-tag-crew"
+    id: "row-pick-role-crew"
 - tapOn:
     id: "btn-create-channel-submit"
 - extendedWaitUntil:
@@ -93,21 +93,21 @@ tags:
       id: "screen-chat"
     timeout: 60000
 
-# Its Add people: the tag again; adding it adds the peer.
+# Its Add people: the role again; adding it adds the peer.
 - tapOn:
     id: "btn-members"
 - tapOn:
     id: "btn-secret-add-people"
 - extendedWaitUntil:
     visible:
-      id: "row-pick-tag-crew"
+      id: "row-pick-role-crew"
     timeout: 20000
-- takeScreenshot: tags-two-06-secret-add
+- takeScreenshot: roles-two-06-secret-add
 - tapOn:
-    id: "row-pick-tag-crew"
+    id: "row-pick-role-crew"
 - tapOn:
     id: "btn-secret-add-submit"
 - extendedWaitUntil:
     visible: "@${MAESTRO_PEER_HANDLE}"
     timeout: 30000
-- takeScreenshot: tags-two-07-secret-members
+- takeScreenshot: roles-two-07-secret-members

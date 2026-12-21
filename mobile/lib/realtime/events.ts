@@ -85,8 +85,8 @@ export type RealtimeEvent =
       group_id: string;
     }
   | {
-      // DS-only (#294): the tags of `group_id` or their members changed; re-read them.
-      type: "tags_changed";
+      // DS-only (#294): the roles of `group_id` or their members changed; re-read them.
+      type: "roles_changed";
       group_id: string;
     }
   | {
@@ -144,7 +144,7 @@ const KNOWN_TYPES = new Set<RealtimeEvent["type"]>([
   "channel_mutes_changed",
   "group_aliases_changed",
   "bots_changed",
-  "tags_changed",
+  "roles_changed",
   "discord_move_status",
   "read_cursors_changed",
   "verifications_changed",
@@ -200,7 +200,7 @@ export function decodeRealtimeEvent(
   if (type === "history_transfer") {
     return decodeHistoryTransfer(parsed as Record<string, unknown>);
   }
-  if (type === "tags_changed") {
+  if (type === "roles_changed") {
     const groupId = (parsed as { group_id?: unknown }).group_id;
     return typeof groupId === "string" && groupId.length > 0 ? { type, group_id: groupId } : null;
   }
@@ -221,7 +221,7 @@ export function isTrustedOrigin(event: RealtimeEvent, fromParticipant: boolean):
     event.type === "channel_mutes_changed" ||
     event.type === "group_aliases_changed" ||
     event.type === "bots_changed" ||
-    event.type === "tags_changed" ||
+    event.type === "roles_changed" ||
     event.type === "discord_move_status" ||
     event.type === "read_cursors_changed" ||
     event.type === "verifications_changed" ||

@@ -36,7 +36,7 @@
 
 import { base64url } from "./crypto.ts";
 import { discord } from "./discord-api.ts";
-import { canManageGuild, canViewChannel, isSnowflake, serverProfile, taggableRoles } from "./discord.ts";
+import { canManageGuild, canViewChannel, importableRoles, isSnowflake, serverProfile } from "./discord.ts";
 import { avatarPath, serverName } from "./authors.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { checkState, signState } from "./ticket.ts";
@@ -334,8 +334,8 @@ export async function guildProof(env: Env, guildId: string, userId: string, me: 
   const g = guild.body as { id: string; owner_id?: string; roles?: { id: string; permissions?: string; managed?: boolean; tags?: unknown }[] };
   const m = member.body as { roles?: string[] };
   const proof: GuildProof = { id: guildId, manage: canManageGuild(g, m, userId) };
-  // #294: the roles they hold there, which put them in the group's tags made from those roles.
-  const roles = taggableRoles(g, m);
+  // #294: the roles they hold there, which put them in the group's roles made from those.
+  const roles = importableRoles(g, m);
   if (roles.length > 0) {
     proof.roles = roles;
   }

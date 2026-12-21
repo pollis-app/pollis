@@ -50,19 +50,19 @@ export function canManageGuild(
   return (perms & ADMINISTRATOR) !== 0n || (perms & MANAGE_GUILD) !== 0n;
 }
 
-/** A role as the guild lists it, with what decides whether it becomes a Pollis tag (#294). */
-interface TaggableRoleLike {
+/** A role as the guild lists it, with what decides whether it becomes a Pollis role (#294). */
+interface ImportableRoleLike {
   id: string;
   managed?: boolean;
   tags?: unknown;
 }
 
 /**
- * The roles of `member` that a moved group has tags for (#294): not `@everyone` (its id is the
+ * The roles of `member` that a moved group has roles for (#294): not `@everyone` (its id is the
  * server's), not one an integration manages (a bot's own role, the booster role, a linked
  * role), and only roles the server still lists. Ids only, in the member's order.
  */
-export function taggableRoles(guild: { id: string; roles?: TaggableRoleLike[] }, member: { roles?: unknown } | null): string[] {
+export function importableRoles(guild: { id: string; roles?: ImportableRoleLike[] }, member: { roles?: unknown } | null): string[] {
   const listed = new Map((guild.roles ?? []).map((r) => [r.id, r]));
   const held = Array.isArray(member?.roles) ? member.roles : [];
   const out: string[] = [];

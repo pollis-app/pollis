@@ -9,10 +9,10 @@ import { Icon } from "../icons";
 import { fonts, semantic, space, type as ty, typeSize } from "../../theme/tokens";
 import { personName } from "../../lib/personName";
 import { PICKER_SEARCH_FROM, pickableMembers } from "../../lib/secretChannels";
-import { tagPick, type GroupTag } from "../../lib/tags";
+import { rolePick, type GroupRole } from "../../lib/roles";
 import type { GroupMember } from "../../hooks/queries";
 
-/** One checkbox row of the picker: a person, or a tag that picks its people (#294). */
+/** One checkbox row of the picker: a person, or a role that picks its people (#294). */
 function PickRow({
   testID,
   glyph,
@@ -72,9 +72,9 @@ function PickRow({
 }
 
 /**
- * Pick people of a group for a secret channel (#2555) or a tag (#294): every member who is not
+ * Pick people of a group for a secret channel (#2555) or a role (#294): every member who is not
  * you (unless `includeMe`), not a bot and not already in it, each a checkbox row; a search field
- * once the list is long. `tags` (an admin's) come first: a tag's row picks all of its people the
+ * once the list is long. `roles` (an admin's) come first: a role's row picks all of its people the
  * picker offers, and un-picks them once they are all picked. `surface` is the box the rows sit on
  * (a sheet's `high`, a page's `raised`).
  */
@@ -86,7 +86,7 @@ export function MemberPicker({
   selected,
   onToggle,
   tags,
-  onPickTag,
+  onPickRole,
   disabled = false,
   surface = "raised",
   emptyText,
@@ -97,8 +97,8 @@ export function MemberPicker({
   exclude?: ReadonlySet<string>;
   selected: ReadonlySet<string>;
   onToggle: (userId: string) => void;
-  tags?: readonly GroupTag[];
-  onPickTag?: (userIds: string[], on: boolean) => void;
+  tags?: readonly GroupRole[];
+  onPickRole?: (userIds: string[], on: boolean) => void;
   disabled?: boolean;
   surface?: "raised" | "high";
   emptyText: string;
@@ -109,13 +109,13 @@ export function MemberPicker({
   const everyone = useMemo(() => pickableMembers(roster, { me: viewer, exclude }), [roster, viewer, exclude]);
   const shown = useMemo(() => pickableMembers(roster, { me: viewer, exclude, query }), [roster, viewer, exclude, query]);
   const pickableIds = useMemo(() => everyone.map((m) => m.user_id), [everyone]);
-  // A tag none of whose people can be picked here offers nothing.
-  const tagRows = useMemo(
+  // A role none of whose people can be picked here offers nothing.
+  const roleRows = useMemo(
     () =>
-      (onPickTag ? (tags ?? []) : [])
-        .map((tag) => ({ tag, pick: tagPick(tag, pickableIds, selected) }))
+      (onPickRole ? (tags ?? []) : [])
+        .map((tag) => ({ tag, pick: rolePick(tag, pickableIds, selected) }))
         .filter((row) => row.pick.ids.length > 0),
-    [tags, onPickTag, pickableIds, selected],
+    [tags, onPickRole, pickableIds, selected],
   );
 
   if (everyone.length === 0) {
@@ -123,31 +123,31 @@ export function MemberPicker({
   }
   return (
     <View style={{ gap: space.md }}>
-      {tagRows.length > 0 ? (
+      {roleRows.length > 0 ? (
         <Text style={ty.section} accessibilityRole="header">
-          {t("channels:tags.picker.heading")}
+          {t("channels:roles.picker.heading")}
         </Text>
       ) : null}
-      {tagRows.length > 0 ? (
-        <Group surface={surface} testID="list-tag-picker">
-          {tagRows.map(({ tag, pick }) => (
+      {roleRows.length > 0 ? (
+        <Group surface={surface} testID="list-role-picker">
+          {roleRows.map(({ tag, pick }) => (
             <PickRow
               key={tag.id}
-              testID={`row-pick-tag-${tag.name}`}
+              testID={`row-pick-role-${tag.name}`}
               glyph={<Icon.users size={20} color={semantic.dim} />}
               label={`@${tag.name}`}
-              sub={t("channels:tags.people", { count: pick.ids.length })}
+              sub={t("channels:roles.people", { count: pick.ids.length })}
               checked={pick.all}
               disabled={disabled}
-              onPress={() => onPickTag?.(pick.ids, !pick.all)}
+              onPress={() => onPickRole?.(pick.ids, !pick.all)}
             />
           ))}
         </Group>
       ) : null}
-      {/* With tags above, the people are named too, as desktop's picker does. */}
-      {tagRows.length > 0 ? (
+      {/* With roles above, the people are named too, as desktop's picker does. */}
+      {roleRows.length > 0 ? (
         <Text style={[ty.section, { paddingTop: space.sm }]} accessibilityRole="header">
-          {t("channels:tags.picker.peopleHeading")}
+          {t("channels:roles.picker.peopleHeading")}
         </Text>
       ) : null}
       {everyone.length > PICKER_SEARCH_FROM ? (

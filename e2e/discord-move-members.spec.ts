@@ -346,15 +346,15 @@ const SEEDED_TAGS = [
 test("the server's roles are the group's tags, and a claim puts the member in the tags of their roles", async ({ page }) => {
   await page.addInitScript((data) => {
     (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = data;
-  }, { ...preloadFor("modern"), groupTags: SEEDED_TAGS });
+  }, { ...preloadFor("modern"), groupRoles: SEEDED_TAGS });
   await page.goto("/");
   await expect(page.getByTestId("app-ready")).toBeAttached();
 
   await page.getByTestId("menu-item-groups").click();
   await page.getByTestId(`group-option-${WORK}`).click();
-  await page.getByTestId("menu-item-tags").click();
-  await expect(page.getByTestId("tag-summary-moderators")).toHaveText("1 person · Only admins can mention · From Discord");
-  await expect(page.getByTestId("tag-summary-raid-team")).toHaveText("0 people · From Discord");
+  await page.getByTestId("menu-item-roles").click();
+  await expect(page.getByTestId("role-summary-moderators")).toHaveText("1 person · Only admins can mention · From Discord");
+  await expect(page.getByTestId("role-summary-raid-team")).toHaveText("0 people · From Discord");
   await page.screenshot({ path: `${SHOTS}/modern-tags.png`, fullPage: true, animations: "disabled" });
 
   // Mia claims her Discord account, which holds the Raid Team role.
@@ -366,20 +366,20 @@ test("the server's roles are the group's tags, and a claim puts the member in th
   await expect(page.getByTestId("move-prompt-done")).toBeVisible();
 
   await page.getByTestId(`sidebar-row-group-${WORK}`).click();
-  await page.getByTestId("menu-item-tags").click();
-  await expect(page.getByTestId("tag-summary-raid-team")).toHaveText("1 person · From Discord");
-  await page.getByTestId("tag-row-raid-team").click();
-  await expect(page.getByTestId("tag-members-section")).toContainText("Made from a Discord role.");
-  await expect(page.getByTestId(`tag-member-${ME.id}`)).toContainText("Mia");
-  await expect(page.getByTestId("tag-mention-anyone")).toHaveAttribute("aria-checked", "true");
-  await page.screenshot({ path: `${SHOTS}/modern-tag-from-discord.png`, fullPage: true, animations: "disabled" });
+  await page.getByTestId("menu-item-roles").click();
+  await expect(page.getByTestId("role-summary-raid-team")).toHaveText("1 person · From Discord");
+  await page.getByTestId("role-row-raid-team").click();
+  await expect(page.getByTestId("role-members-section")).toContainText("Made from a Discord role.");
+  await expect(page.getByTestId(`role-member-${ME.id}`)).toContainText("Mia");
+  await expect(page.getByTestId("role-mention-anyone")).toHaveAttribute("aria-checked", "true");
+  await page.screenshot({ path: `${SHOTS}/modern-role-from-discord.png`, fullPage: true, animations: "disabled" });
 
   // And the moderators' tag, mentionable by admins only as on Discord, lists Cara.
   await page.getByTestId(`sidebar-row-group-${WORK}`).click();
-  await page.getByTestId("menu-item-tags").click();
-  await page.getByTestId("tag-row-moderators").click();
-  await expect(page.getByTestId(`tag-member-${CARA}`)).toContainText("Cara");
-  await expect(page.getByTestId("tag-mention-admins")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("menu-item-roles").click();
+  await page.getByTestId("role-row-moderators").click();
+  await expect(page.getByTestId(`role-member-${CARA}`)).toContainText("Cara");
+  await expect(page.getByTestId("role-mention-admins")).toHaveAttribute("aria-checked", "true");
 });
 
 test("Not now hides the prompt for good on this device", async ({ page }) => {

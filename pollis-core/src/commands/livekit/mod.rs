@@ -367,13 +367,13 @@ pub(super) fn dispatch_data(
                 });
             }
         }
-        Some("tags_changed") => {
+        Some("roles_changed") => {
             // DS-originated only (#294), like `bots_changed`.
             if !source.is_server() {
                 return None;
             }
             if let Some(group_id) = data.get("group_id").and_then(|v| v.as_str()) {
-                let _ = channel.send(RealtimeEvent::TagsChanged {
+                let _ = channel.send(RealtimeEvent::RolesChanged {
                     group_id: group_id.to_owned(),
                 });
             }
@@ -930,12 +930,12 @@ mod tests {
         assert!(run(payload, Some(&someone)).is_empty());
     }
 
-    /// #294: the tags nudge is forwarded from the DS with its group; dropped from a participant.
+    /// #294: the roles nudge is forwarded from the DS with its group; dropped from a participant.
     #[test]
-    fn tags_changed_is_honoured_only_from_the_ds() {
-        let payload = serde_json::json!({ "type": "tags_changed", "group_id": "g1" });
+    fn roles_changed_is_honoured_only_from_the_ds() {
+        let payload = serde_json::json!({ "type": "roles_changed", "group_id": "g1" });
         let events = run(payload.clone(), None);
-        assert!(matches!(&events[..], [RealtimeEvent::TagsChanged { group_id }] if group_id == "g1"));
+        assert!(matches!(&events[..], [RealtimeEvent::RolesChanged { group_id }] if group_id == "g1"));
         let someone = PacketSender {
             user_id: "alice".into(),
             username: None,

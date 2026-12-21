@@ -3,8 +3,8 @@ import { useGroupMembers, useUserGroupsWithChannels } from "../../hooks/queries/
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { useMentionCandidates } from "../../hooks/queries/useMentionCandidates";
-import { useGroupTags } from "../../hooks/queries/useGroupTags";
-import { tagNamesOf } from "../../utils/tags";
+import { useGroupRoles } from "../../hooks/queries/useGroupRoles";
+import { roleNamesOf } from "../../utils/roles";
 import { useSkin } from "../../hooks/queries/usePreferences";
 import { appStore } from "../../stores/appStore";
 import { botHandleSet, botIdSet } from "../../utils/bots";
@@ -42,9 +42,9 @@ export function useMessageRenderContext(
   const { data: discordClaims } = useDiscordClaims(groupIdForNames);
 
   const mentionCandidates = useMentionCandidates();
-  // Group tags (#294): every current tag's `@name` draws as a mention, the viewer's own as theirs.
-  const { data: tags } = useGroupTags(groupIdForNames);
-  const selfTags = useMemo(() => tagNamesOf(tags ?? [], currentUser?.id), [tags, currentUser?.id]);
+  // Group roles (#294): every current role's `@name` draws as a mention, the viewer's own as theirs.
+  const { data: tags } = useGroupRoles(groupIdForNames);
+  const selfRoles = useMemo(() => roleNamesOf(tags ?? [], currentUser?.id), [tags, currentUser?.id]);
   const selfName = currentUser?.username?.toLowerCase();
   const mentionNames = useMemo(() => {
     const set = new Set<string>(["all"]);
@@ -73,7 +73,7 @@ export function useMessageRenderContext(
       currentUserId: currentUser?.id,
       mentionNames,
       selfName,
-      selfTags,
+      selfRoles,
       viewerJoinedAtMs,
       linkPreviews,
       aliases,
@@ -90,7 +90,7 @@ export function useMessageRenderContext(
       currentUser?.id,
       mentionNames,
       selfName,
-      selfTags,
+      selfRoles,
       viewerJoinedAtMs,
       linkPreviews,
       aliases,

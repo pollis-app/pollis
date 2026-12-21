@@ -1,5 +1,5 @@
-// Add people to a tag (#294), as a secret channel's Add people (#2555): the picker lists the
-// group's people not in the tag yet, you included; Add pops back to the tag page. Admins only.
+// Add people to a role (#294), as a secret channel's Add people (#2555): the picker lists the
+// group's people not in the role yet, you included; Add pops back to the role page. Admins only.
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,23 +9,23 @@ import { Screen, Header, Body, Button, BottomAction } from "../../components/ui"
 import { Hint, ErrorText } from "../../components/groups/FormBits";
 import { MemberPicker } from "../../components/groups/MemberPicker";
 import { space } from "../../theme/tokens";
-import { useAddToGroupTag, useGroupTags } from "../../hooks/queries";
+import { useAddToGroupRole, useGroupRoles } from "../../hooks/queries";
 import { useGroupAccess } from "../../hooks/useGroupAccess";
-import { togglePick } from "../../lib/tags";
+import { togglePick } from "../../lib/roles";
 import { appStore } from "../../stores/appStore";
 import { useThemeRerender } from "../../components/theme";
 
-function AddTagMembers() {
+function AddRoleMembers() {
   useThemeRerender();
   const { t } = useTranslation("mobile");
   const router = useNav();
-  const { groupId, tagId } = useRouteParams<{ groupId?: string; tagId?: string }>();
+  const { groupId, roleId } = useRouteParams<{ groupId?: string; roleId?: string }>();
   const id = groupId ?? null;
   const { members, iAmAdmin } = useGroupAccess(id);
-  const { data: tags, isLoading } = useGroupTags(iAmAdmin ? id : null);
-  const tag = tagId ? tags?.find((x) => x.id === tagId) : undefined;
+  const { data: tags, isLoading } = useGroupRoles(iAmAdmin ? id : null);
+  const tag = roleId ? tags?.find((x) => x.id === roleId) : undefined;
   const inIt = useMemo(() => new Set(tag?.member_ids ?? []), [tag?.member_ids]);
-  const add = useAddToGroupTag(id);
+  const add = useAddToGroupRole(id);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 
   const toggle = (userId: string) => {
@@ -39,24 +39,24 @@ function AddTagMembers() {
     if (!tag || picked.size === 0 || add.isPending) {
       return;
     }
-    add.mutate({ tagId: tag.id, userIds: [...picked] }, { onSuccess: () => router.back() });
+    add.mutate({ roleId: tag.id, userIds: [...picked] }, { onSuccess: () => router.back() });
   };
 
   return (
-    <Screen testID="screen-tag-add-members" aboveTabBar={router.inPane}>
+    <Screen testID="screen-role-add-members" aboveTabBar={router.inPane}>
       <Header
         onBack={router.onBack}
-        title={t("channels:tags.tag.addPeople")}
+        title={t("channels:roles.role.addPeople")}
         subtitle={tag ? `@${tag.name}` : undefined}
       />
       <Body contentContainerStyle={{ padding: space.xxl, gap: space.lg }}>
         {!iAmAdmin ? (
-          <Hint>{t("tags.adminsOnly")}</Hint>
+          <Hint>{t("roles.adminsOnly")}</Hint>
         ) : !tag ? (
-          isLoading ? null : <Hint>{t("tags.gone")}</Hint>
+          isLoading ? null : <Hint>{t("roles.gone")}</Hint>
         ) : (
           <>
-            <Hint>{t("channels:tags.add.lead", { name: tag.name })}</Hint>
+            <Hint>{t("channels:roles.add.lead", { name: tag.name })}</Hint>
             <MemberPicker
               roster={members}
               me={appStore.currentUser?.id}
@@ -65,11 +65,11 @@ function AddTagMembers() {
               selected={picked}
               onToggle={toggle}
               disabled={add.isPending}
-              emptyText={t("channels:tags.add.nobody")}
+              emptyText={t("channels:roles.add.nobody")}
             />
             {add.isError ? (
-              <ErrorText testID="text-tag-add-error">
-                {(add.error as Error).message || t("channels:tags.add.failed")}
+              <ErrorText testID="text-role-add-error">
+                {(add.error as Error).message || t("channels:roles.add.failed")}
               </ErrorText>
             ) : null}
           </>
@@ -79,13 +79,13 @@ function AddTagMembers() {
         <BottomAction>
           <Button
             full
-            testID="btn-tag-add-submit"
+            testID="btn-role-add-submit"
             variant="primary"
             loading={add.isPending}
             disabled={picked.size === 0 || add.isPending}
             onPress={onAdd}
           >
-            {add.isPending ? t("channels:tags.add.adding") : t("channels:tags.add.submit")}
+            {add.isPending ? t("channels:roles.add.adding") : t("channels:roles.add.submit")}
           </Button>
         </BottomAction>
       ) : null}
@@ -93,4 +93,4 @@ function AddTagMembers() {
   );
 }
 
-export default observer(AddTagMembers);
+export default observer(AddRoleMembers);

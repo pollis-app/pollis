@@ -106,8 +106,8 @@ export interface SecretChannelMember {
   added_at: string;
 }
 
-/** #294: a group tag, as `list_group_tags` answers (Rust `GroupTag`). */
-export interface GroupTag {
+/** #294: a group role, as `list_group_roles` answers (Rust `GroupRole`). */
+export interface GroupRole {
   id: string;
   group_id: string;
   /** What follows `@`: `a-z`, `0-9`, `_` and `-`. */
@@ -118,6 +118,8 @@ export interface GroupTag {
   discord_role_id: string | null;
   /** Its members, current members of the group, oldest first. */
   member_ids: string[];
+  /** The built-in Admin role (id `admin`): its members are the group's admins; no rename, no delete. */
+  builtin: boolean;
 }
 
 /** A group's channel category (#2031): group-wide, admin-managed. */
@@ -430,7 +432,7 @@ interface ReleaseArtifact {
   payload_sha256: string; // lowercase hex
   artifact_sha256: string; // lowercase hex
   provenance_uri: string;
-  // "unknown" for tags before #939 (append-only); treat as absent.
+  // "unknown" for roles before #939 (append-only); treat as absent.
   toolchain: Toolchain;
   included: boolean; // inclusion proof verified against the latest binaries STH
 }

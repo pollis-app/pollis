@@ -943,7 +943,7 @@ async fn finish(
             && !row.from_elsewhere
             && !crate::commands::messages::direct_mentions(&parsed, &[(user_id.to_string(), my_name.clone())])
                 .is_empty();
-        // A `@tag` this user is in pierces a mute as `@username` does (#294); the group's tags
+        // A `@role` this user is in pierces a mute as `@username` does (#294); the group's roles
         // are read only for an unread message of a muted channel that names someone else.
         if !mention
             && !is_dm
@@ -1210,7 +1210,7 @@ async fn alias_names(
 
 /// The channels this user muted, asked only when a channel message is in the answer. A failed
 /// read counts as nothing muted: the DS already skipped muted recipients when it sent the push.
-/// Whether `tokens` name a tag of `conversation_id`'s group that `user_id` is in and that
+/// Whether `tokens` name a role of `conversation_id`'s group that `user_id` is in and that
 /// `sender_id` may mention (#294). Within the deadline; anything failing is no.
 async fn tag_mentions_me(
     state: &Arc<AppState>,
@@ -1223,10 +1223,10 @@ async fn tag_mentions_me(
     let read = async {
         let group = crate::commands::ds_reads::group(state, conversation_id, user_id, false).await?;
         let sender_is_admin = group.members.iter().any(|m| m.user_id == sender_id && m.role == "admin");
-        let tags = crate::commands::groups::tags_of(state, user_id, &group.group_id).await?;
+        let tags = crate::commands::groups::roles_of(state, user_id, &group.group_id).await?;
         let me = [(user_id.to_string(), String::new())];
         Ok::<bool, crate::error::Error>(
-            !crate::commands::groups::tag_mention_audience(tokens, &tags, sender_is_admin, &me).is_empty(),
+            !crate::commands::groups::role_mention_audience(tokens, &tags, sender_is_admin, &me).is_empty(),
         )
     };
     matches!(tokio::time::timeout_at(deadline.into(), read).await, Ok(Ok(true)))

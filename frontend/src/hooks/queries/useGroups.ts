@@ -7,6 +7,7 @@ import { appStore } from "../../stores/appStore";
 import { useObserver } from "mobx-react-lite";
 import type { Group, Channel, GroupMember } from "../../types";
 import { deriveSlug } from "../../utils/urlRouting";
+import { roleQueryKeys } from "./useGroupRoles";
 import {
   applyAcceptedInvite,
   rollbackAcceptedInvite,
@@ -624,6 +625,8 @@ export function useSetMemberRole() {
     },
     onSuccess: (groupId) => {
       queryClient.invalidateQueries({ queryKey: groupQueryKeys.members(groupId) });
+      // The admins are the built-in Admin role's members (#294).
+      queryClient.invalidateQueries({ queryKey: roleQueryKeys.group(groupId) });
     },
   });
 }

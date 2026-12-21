@@ -4,7 +4,7 @@ import { useParams } from "@tanstack/react-router";
 import { observer } from "mobx-react-lite";
 import { useFinishFlow } from "../hooks/useFinishFlow";
 import { useBotGroup } from "../hooks/queries/useBots";
-import { useCreateGroupTag } from "../hooks/queries/useGroupTags";
+import { useCreateGroupRole } from "../hooks/queries/useGroupRoles";
 import { PageShell } from "../components/Layout/PageShell";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormActions } from "../components/ui/FormActions";
@@ -12,29 +12,29 @@ import { Button } from "../components/ui/Button";
 import { TextInput } from "../components/ui/TextInput";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SecretMemberPicker } from "../components/Channels/SecretMemberPicker";
-import { TagMentionChoice } from "../components/Tags/TagMentionChoice";
+import { RoleMentionChoice } from "../components/Roles/RoleMentionChoice";
 import { errorMessage } from "../utils/errorMessage";
 
 const NOBODY: ReadonlySet<string> = new Set();
 
-/** Group settings → Tags → New tag (#294): a name, who may mention it, and its first people. */
-export const NewTagPage: React.FC = observer(() => {
+/** Group settings → Roles → New role (#294): a name, who may mention it, and its first people. */
+export const NewRolePage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
   const { finish } = useFinishFlow();
-  const { groupId } = useParams({ from: "/groups/$groupId/tags/new" });
+  const { groupId } = useParams({ from: "/groups/$groupId/roles/new" });
   const { group, isAdmin } = useBotGroup(groupId);
-  const create = useCreateGroupTag();
+  const create = useCreateGroupRole();
   const [name, setName] = useState("");
   const [mentionable, setMentionable] = useState(true);
   const [members, setMembers] = useState<Set<string>>(() => new Set());
   const [nameError, setNameError] = useState<string | null>(null);
   const exclude = useMemo(() => NOBODY, []);
-  const back = () => finish({ to: "/groups/$groupId/tags", params: { groupId } });
+  const back = () => finish({ to: "/groups/$groupId/roles", params: { groupId } });
 
   if (!group || !isAdmin) {
     return (
-      <PageShell title={t("tags.new")}>
-        <EmptyState testId="tag-new-admin-only">{t("tags.adminOnly")}</EmptyState>
+      <PageShell title={t("roles.new")}>
+        <EmptyState testId="role-new-admin-only">{t("roles.adminOnly")}</EmptyState>
       </PageShell>
     );
   }
@@ -51,61 +51,61 @@ export const NewTagPage: React.FC = observer(() => {
     setNameError(null);
     try {
       const tag = await create.mutateAsync({ groupId, name: name.trim(), mentionable, memberIds: [...members] });
-      finish({ to: "/groups/$groupId/tags/$tagId", params: { groupId, tagId: tag.id } });
+      finish({ to: "/groups/$groupId/roles/$roleId", params: { groupId, roleId: tag.id } });
     } catch {
       // Shown through `create.isError`.
     }
   };
 
   return (
-    <PageShell title={t("tags.create.pageTitle", { group: group.name })} scrollable>
-      <PageColumn as="form" paneTestId="tag-new-page" data-testid="tag-new-form" onSubmit={submit}>
+    <PageShell title={t("roles.create.pageTitle", { group: group.name })} scrollable>
+      <PageColumn as="form" paneTestId="role-new-page" data-testid="role-new-form" onSubmit={submit}>
         <TextInput
-          label={t("tags.name.label")}
+          label={t("roles.name.label")}
           value={name}
           onChange={setName}
-          placeholder={t("tags.name.placeholder")}
-          description={t("tags.name.hint")}
+          placeholder={t("roles.name.placeholder")}
+          description={t("roles.name.hint")}
           error={nameError ?? undefined}
           disabled={create.isPending}
-          id="tag-new-name"
-          data-testid="tag-new-name"
+          id="role-new-name"
+          data-testid="role-new-name"
           required
           autoFocus
         />
-        <TagMentionChoice
+        <RoleMentionChoice
           value={mentionable}
           onChange={setMentionable}
           disabled={create.isPending}
-          testId="tag-new-mention"
+          testId="role-new-mention"
         />
-        <div className="flex flex-col gap-2" data-testid="tag-new-members">
-          <p className="text-secondary font-sans font-medium text-fg">{t("tags.create.membersLabel")}</p>
-          <p className="text-secondary text-dim">{t("tags.create.membersHint")}</p>
+        <div className="flex flex-col gap-2" data-testid="role-new-members">
+          <p className="text-secondary font-sans font-medium text-fg">{t("roles.create.membersLabel")}</p>
+          <p className="text-secondary text-dim">{t("roles.create.membersHint")}</p>
           <SecretMemberPicker
             groupId={groupId}
             exclude={exclude}
             selected={members}
             onChange={setMembers}
             disabled={create.isPending}
-            emptyLabel={t("tags.create.membersNone")}
-            testId="tag-new-picker"
+            emptyLabel={t("roles.create.membersNone")}
+            testId="role-new-picker"
           />
         </div>
         {create.isError && (
-          <p role="alert" className="text-secondary text-danger" data-testid="tag-new-error">
-            {errorMessage(create.error, t("tags.create.failed"))}
+          <p role="alert" className="text-secondary text-danger" data-testid="role-new-error">
+            {errorMessage(create.error, t("roles.create.failed"))}
           </p>
         )}
-        <FormActions cancel={{ onClick: back, disabled: create.isPending, testId: "tag-new-cancel" }}>
+        <FormActions cancel={{ onClick: back, disabled: create.isPending, testId: "role-new-cancel" }}>
           <Button
             type="submit"
-            data-testid="tag-new-submit"
+            data-testid="role-new-submit"
             disabled={create.isPending}
             isLoading={create.isPending}
-            loadingText={t("tags.create.submitting")}
+            loadingText={t("roles.create.submitting")}
           >
-            {t("tags.create.submit")}
+            {t("roles.create.submit")}
           </Button>
         </FormActions>
       </PageColumn>
