@@ -509,7 +509,10 @@
     "picker": {
       "search": "Buscar personas",
       "noMatch": "Nadie coincide.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "nameWithHandle": "{{name}} (@{{handle}})",
+      "rolesLead": "Todos los que tienen un rol que elijas están en el canal, y quien reciba ese rol más adelante se une.",
+      "throughRole": "{{name}} · por un rol",
+      "throughRoleSub": "Dentro por un rol"
     },
     "create": {
       "visibilityLabel": "Quién puede verlo",
@@ -530,7 +533,18 @@
       "heading": "Quién está dentro",
       "lead": "Solo estas personas pueden ver o leer este canal.",
       "loadFailed": "No se pudo cargar quién está dentro.",
-      "addPeople": "Añadir personas"
+      "addPeople": "Añadir personas",
+      "addPeopleOrRoles": "Añadir personas o roles",
+      "throughRole": "por {{roles}}"
+    },
+    "roles": {
+      "heading": "Roles",
+      "lead": "Todos los que tienen uno de estos roles están en este canal. Quien recibe el rol se une. Quien lo pierde sale, salvo que lo hayan añadido por separado.",
+      "empty": "Este canal no está dado a ningún rol. Con «Añadir personas o roles» puedes dárselo a uno.",
+      "remove": "Quitar",
+      "removeLabel": "Quitar @{{role}} de este canal",
+      "removing": "Quitando…",
+      "removeFailed": "No se pudo quitar el rol."
     },
     "leave": {
       "heading": "Salir",
@@ -540,7 +554,8 @@
       "confirm": "Salir del canal",
       "confirmLast": "Salir y eliminar",
       "leaving": "Saliendo…",
-      "failed": "No se pudo salir del canal."
+      "failed": "No se pudo salir del canal.",
+      "throughRole": "Estás en este canal por {{roles}}. Un admin puede sacarte del rol."
     },
     "add": {
       "pageTitle": "Añadir personas — {{channel}}",

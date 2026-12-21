@@ -127,9 +127,7 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
               data-testid={`${testId}-role-${tag.name}`}
             />
           ))}
-          {offered.length > 0 && (
-            <p className="pt-2 text-secondary font-sans font-medium text-fg">{t("roles.picker.peopleHeading")}</p>
-          )}
+          <p className="pt-2 text-secondary font-sans font-medium text-fg">{t("roles.picker.peopleHeading")}</p>
         </div>
       )}
       {offered.length >= SEARCH_FROM && (
@@ -141,6 +139,12 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
           disabled={disabled}
           data-testid={`${testId}-search`}
         />
+      )}
+      {/* Roles offered but no one left to pick by name: say so where the people would be. */}
+      {offered.length === 0 && (
+        <p data-testid={`${testId}-empty`} className="text-secondary text-muted">
+          {emptyLabel}
+        </p>
       )}
       {offered.length > 0 && shown.length === 0 && (
         <p data-testid={`${testId}-no-match`} className="text-secondary text-muted">

@@ -5,9 +5,10 @@ tags:
 # GROUP ROLES (#294) with someone else in the group — part 3, driven by
 # scripts/maestro-secret-channels.sh after part 2 (this account is an admin,
 # on Group settings). Make @crew with the peer in it; the composer offers the
-# peer and the role side by side; New channel → Secret offers the role above the
-# people, and a tap on it picks its people; a secret channel's Add people offers
-# it too, and adding it adds the peer.
+# peer and the role side by side. #2581: New channel → Secret gives the channel to
+# @crew (the peer shows as chosen through it); its member page says the peer is
+# there through @crew and lists the role; taking the role off takes the peer
+# out; Add people or roles gives it back, and the peer returns.
 
 - scrollUntilVisible:
     element:
@@ -64,7 +65,8 @@ tags:
 - tapOn:
     id: "btn-back"
 
-# New channel → Secret: the role above the people; a tap picks its people, another un-picks them.
+# #2581 New channel → Secret: the role above the people gives the channel to @crew; the peer,
+# who has it, shows as chosen through the role.
 - tapOn:
     id: "btn-create-channel"
 - extendedWaitUntil:
@@ -80,12 +82,14 @@ tags:
     element:
       id: "row-pick-role-crew"
     timeout: 20000
+- assertVisible: ".*Everyone with a role you pick is in the channel.*"
 - takeScreenshot: roles-two-04-secret-picker
 - tapOn:
     id: "row-pick-role-crew"
+- scrollUntilVisible:
+    element: "In through a role"
+    timeout: 10000
 - takeScreenshot: roles-two-05-secret-picker-picked
-- tapOn:
-    id: "row-pick-role-crew"
 - tapOn:
     id: "btn-create-channel-submit"
 - extendedWaitUntil:
@@ -93,21 +97,50 @@ tags:
       id: "screen-chat"
     timeout: 60000
 
-# Its Add people: the role again; adding it adds the peer.
+# Its member page: the peer is there through @crew, and the channel lists its role.
 - tapOn:
     id: "btn-members"
+- extendedWaitUntil:
+    visible: ".*through @crew.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "row-secret-role-crew"
+    timeout: 20000
+- assertVisible: ".*Everyone with one of these roles is in this channel.*"
+- takeScreenshot: roles-two-06-secret-members-roles
+
+# Taking the role off (two taps) takes the peer out: they were in only through it.
+- tapOn:
+    id: "btn-remove-secret-role-crew"
+- tapOn:
+    id: "btn-remove-secret-role-crew"
+- extendedWaitUntil:
+    visible:
+      id: "secret-roles-empty"
+    timeout: 30000
+- assertNotVisible: ".*through @crew.*"
+- takeScreenshot: roles-two-07-secret-members-no-roles
+
+# Add people or roles gives it to @crew again; the peer is back, through the role.
+- scrollUntilVisible:
+    element:
+      id: "btn-secret-add-people"
+    direction: UP
+    timeout: 10000
+- assertVisible: "Add people or roles"
 - tapOn:
     id: "btn-secret-add-people"
 - extendedWaitUntil:
     visible:
       id: "row-pick-role-crew"
     timeout: 20000
-- takeScreenshot: roles-two-06-secret-add
+- takeScreenshot: roles-two-08-secret-add
 - tapOn:
     id: "row-pick-role-crew"
 - tapOn:
     id: "btn-secret-add-submit"
 - extendedWaitUntil:
-    visible: "@${MAESTRO_PEER_HANDLE}"
+    visible: ".*through @crew.*"
     timeout: 30000
-- takeScreenshot: roles-two-07-secret-members
+- takeScreenshot: roles-two-09-secret-members

@@ -199,6 +199,8 @@ export function useCreateChannel(groupId: string | null) {
       // #2555: fixed at creation; a secret channel starts with its creator and `memberIds`.
       visibility?: "public" | "secret";
       memberIds?: string[];
+      // #2581: the roles it is given to (an admin's), whose people are in it now and later.
+      roleIds?: string[];
     }) => {
       if (!currentUser || !groupId) {
         throw new Error("No active group");
@@ -213,6 +215,7 @@ export function useCreateChannel(groupId: string | null) {
         categoryId: vars.categoryId ?? null,
         visibility: secret ? "secret" : "public",
         memberIds: secret ? vars.memberIds ?? [] : [],
+        roleIds: secret ? vars.roleIds ?? [] : [],
       });
     },
     onSuccess: () => {

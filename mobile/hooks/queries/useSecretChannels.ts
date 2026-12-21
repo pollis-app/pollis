@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
-import type { SecretChannelMember } from "../../types";
+import type { SecretChannelMember, SecretChannelMembers } from "../../types";
 import { groupQueryKeys } from "./useUserGroups";
 
 export const secretChannelQueryKeys = {
@@ -14,22 +14,60 @@ export const secretChannelQueryKeys = {
   members: (channelId: string | null) => ["secret-channel-members", channelId] as const,
 };
 
-/** Who is in a secret channel. Members only: anyone else is refused by the DS. */
-export function useSecretChannelMembers(channelId: string | null) {
+const NOBODY: SecretChannelMembers = { members: [], role_ids: [] };
+
+/** Who is in a secret channel and the roles it is given to (#2581). Members only. */
+function useSecretChannelAccess<T>(channelId: string | null, select: (d: SecretChannelMembers) => T) {
   const currentUser = useObserver(() => appStore.currentUser);
   return useQuery({
     queryKey: secretChannelQueryKeys.members(channelId),
-    queryFn: async (): Promise<SecretChannelMember[]> => {
+    queryFn: async (): Promise<SecretChannelMembers> => {
       if (!channelId || !currentUser) {
-        return [];
+        return NOBODY;
       }
-      return await invoke<SecretChannelMember[]>("list_secret_channel_members", {
+      return await invoke<SecretChannelMembers>("list_secret_channel_members", {
         channelId,
         requesterId: currentUser.id,
       });
     },
+    select,
     enabled: !!channelId && !!currentUser,
     staleTime: 1000 * 30,
+  });
+}
+
+const pickMembers = (d: SecretChannelMembers): SecretChannelMember[] => d.members;
+const pickRoles = (d: SecretChannelMembers): string[] => d.role_ids;
+
+/** Who is in a secret channel. Members only: anyone else is refused by the DS. */
+export function useSecretChannelMembers(channelId: string | null) {
+  return useSecretChannelAccess(channelId, pickMembers);
+}
+
+/** #2581: the roles a secret channel is given to (`admin` or ids of the group's roles). */
+export function useSecretChannelRoles(channelId: string | null) {
+  return useSecretChannelAccess(channelId, pickRoles);
+}
+
+/**
+ * #2581: give a secret channel to exactly these roles (an admin who is in it). Everyone holding
+ * one is in the channel; someone who loses every one of them leaves, unless added directly.
+ */
+export function useSetSecretChannelRoles(channelId: string | null) {
+  const queryClient = useQueryClient();
+  const currentUser = useObserver(() => appStore.currentUser);
+  return useMutation({
+    // Tactile feedback (#1286): lib/queryClient.ts plays it.
+    meta: { haptic: { success: "success" } },
+    mutationFn: async (roleIds: string[]) => {
+      if (!currentUser || !channelId) {
+        throw new Error("No active channel");
+      }
+      await invoke("set_secret_channel_roles", { channelId, roleIds, requesterId: currentUser.id });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: secretChannelQueryKeys.members(channelId) });
+    },
   });
 }
 

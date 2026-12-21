@@ -68,7 +68,8 @@
     "serverIdentityChanged": "دا هغه سرور نه دی چې تاسو ورسره یوځای شوي وئ، نو Pollis ورسره نښلېدل ودرول. له خپل مدیر وپوښتئ.",
     "joinLinkInvalid": "دا د Pollis د یوځای کېدو لینک نه دی. وې ګورئ، یا نوی لینک وغواړئ.",
     "joinLinkServerMismatch": "په دې پته کې سرور هغه نه دی چې د یوځای کېدو لینک ورته جوړ شوی و. له خپل مدیر نه نوی لینک وغواړئ.",
-    "secretChannelNeedsUpdate": "{{names}} باید لومړی Pollis تازه کړي."
+    "secretChannelNeedsUpdate": "{{names}} باید لومړی Pollis تازه کړي.",
+    "secretChannelThroughRole": "تاسو د یو رول له لارې په دې چینل کې یاست. یو اډمین کولی شي تاسو له هغه رول څخه وباسي."
   },
   "server": {
     "invalidCode": "دا کوډ سم نه دی. وګورئ یې او بیا هڅه وکړئ.",

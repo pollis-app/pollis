@@ -31,6 +31,8 @@ export type RealtimeEvent =
   | {
       type: "membership_changed";
       conversation_id?: string | null;
+      // A group's room names the group: one of its secret channels may have taken us in (#2581).
+      group_id?: string | null;
       kind?: "invite" | "approval" | null;
     }
   | {

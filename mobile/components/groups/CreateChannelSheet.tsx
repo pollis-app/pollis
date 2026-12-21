@@ -11,7 +11,7 @@ import { ErrorText, Hint } from "./FormBits";
 import { MemberPicker } from "./MemberPicker";
 import { semantic, type as ty, space } from "../../theme/tokens";
 import { useCreateChannel, useGroupMembers, useGroupRoles } from "../../hooks/queries";
-import { applyRolePick, togglePick } from "../../lib/roles";
+import { togglePick } from "../../lib/roles";
 import { appStore } from "../../stores/appStore";
 import type { Channel, ChannelCategory } from "../../types";
 
@@ -41,6 +41,8 @@ export function CreateChannelSheet({
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<Visibility>(isAdmin ? "public" : "secret");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // #2581: the roles it is given to (admins only).
+  const [roleIds, setRoleIds] = useState<ReadonlySet<string>>(new Set());
   const createChannel = useCreateChannel(groupId);
   const { data: roster = [] } = useGroupMembers(groupId);
   const { data: tags = [] } = useGroupRoles(isAdmin ? groupId : null);
@@ -71,10 +73,10 @@ export function CreateChannelSheet({
     setPicked((prev) => togglePick(prev, userId));
   };
 
-  // An admin may pick a role (#294): all of its people at once.
-  const pickRole = (userIds: string[], on: boolean) => {
+  // An admin may give it to roles (#2581): their people are in it now and whenever given one later.
+  const toggleRole = (roleId: string) => {
     clearError();
-    setPicked((prev) => applyRolePick(prev, userIds, on));
+    setRoleIds((prev) => togglePick(prev, roleId));
   };
 
   const onSubmit = () => {
@@ -87,6 +89,7 @@ export function CreateChannelSheet({
         categoryId: category?.id ?? null,
         visibility,
         memberIds: secret ? [...picked] : [],
+        roleIds: secret ? [...roleIds] : [],
       },
       {
         onSuccess: (channel) => {
@@ -169,8 +172,7 @@ export function CreateChannelSheet({
               me={me}
               selected={picked}
               onToggle={toggle}
-              tags={isAdmin ? tags : undefined}
-              onPickRole={pickRole}
+              roles={isAdmin ? { tags, selected: roleIds, onToggle: toggleRole } : undefined}
               disabled={busy}
               surface="high"
               emptyText={t("channels:secret.create.membersNone")}

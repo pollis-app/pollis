@@ -57,6 +57,17 @@ export interface SecretChannelMember {
   avatar_url?: string | null;
   added_by: string;
   added_at: string;
+  /** #2581: added directly; `false` when they are in it only through the channel's roles. */
+  direct: boolean;
+  /** #2581: the channel's roles they hold, which keep them in it. */
+  role_ids: string[];
+}
+
+/** #2581: a secret channel's members and the roles it is given to (Rust `SecretChannelMembers`). */
+export interface SecretChannelMembers {
+  members: SecretChannelMember[];
+  /** `admin` (the built-in Admin role) or ids of the group's roles. */
+  role_ids: string[];
 }
 
 /** A group's channel category (#2031): group-wide, admin-managed. */

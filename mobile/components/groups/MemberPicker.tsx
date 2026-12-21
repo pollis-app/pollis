@@ -9,10 +9,10 @@ import { Icon } from "../icons";
 import { fonts, semantic, space, type as ty, typeSize } from "../../theme/tokens";
 import { personName } from "../../lib/personName";
 import { PICKER_SEARCH_FROM, pickableMembers } from "../../lib/secretChannels";
-import { rolePick, type GroupRole } from "../../lib/roles";
+import { peopleOfRoles, type GroupRole } from "../../lib/roles";
 import type { GroupMember } from "../../hooks/queries";
 
-/** One checkbox row of the picker: a person, or a role that picks its people (#294). */
+/** One checkbox row of the picker: a person, or a role the channel is given to (#2581). */
 function PickRow({
   testID,
   glyph,
@@ -72,11 +72,24 @@ function PickRow({
 }
 
 /**
+ * #2581: the roles a secret channel is given to, picked above the people (an admin's). Everyone
+ * holding one is in the channel, now and whenever they are given it later.
+ */
+export interface RolesPick {
+  tags: readonly GroupRole[];
+  selected: ReadonlySet<string>;
+  onToggle: (roleId: string) => void;
+  /** Roles the channel already has: not offered again. */
+  exclude?: ReadonlySet<string>;
+}
+
+/**
  * Pick people of a group for a secret channel (#2555) or a role (#294): every member who is not
  * you (unless `includeMe`), not a bot and not already in it, each a checkbox row; a search field
- * once the list is long. `roles` (an admin's) come first: a role's row picks all of its people the
- * picker offers, and un-picks them once they are all picked. `surface` is the box the rows sit on
- * (a sheet's `high`, a page's `raised`).
+ * once the list is long. `roles` (an admin's, for a secret channel) come first: each row gives the
+ * channel to that role, and the people a picked role brings in show as chosen, theirs to change
+ * only through the role (#2581). `surface` is the box the rows sit on (a sheet's `high`, a page's
+ * `raised`).
  */
 export function MemberPicker({
   roster,
@@ -85,8 +98,7 @@ export function MemberPicker({
   exclude,
   selected,
   onToggle,
-  tags,
-  onPickRole,
+  roles,
   disabled = false,
   surface = "raised",
   emptyText,
@@ -97,8 +109,7 @@ export function MemberPicker({
   exclude?: ReadonlySet<string>;
   selected: ReadonlySet<string>;
   onToggle: (userId: string) => void;
-  tags?: readonly GroupRole[];
-  onPickRole?: (userIds: string[], on: boolean) => void;
+  roles?: RolesPick;
   disabled?: boolean;
   surface?: "raised" | "high";
   emptyText: string;
@@ -108,17 +119,17 @@ export function MemberPicker({
   const viewer = includeMe ? null : me;
   const everyone = useMemo(() => pickableMembers(roster, { me: viewer, exclude }), [roster, viewer, exclude]);
   const shown = useMemo(() => pickableMembers(roster, { me: viewer, exclude, query }), [roster, viewer, exclude, query]);
-  const pickableIds = useMemo(() => everyone.map((m) => m.user_id), [everyone]);
-  // A role none of whose people can be picked here offers nothing.
+  // Every role the channel is not given yet, an empty one included: whoever gets it later joins.
   const roleRows = useMemo(
-    () =>
-      (onPickRole ? (tags ?? []) : [])
-        .map((tag) => ({ tag, pick: rolePick(tag, pickableIds, selected) }))
-        .filter((row) => row.pick.ids.length > 0),
-    [tags, onPickRole, pickableIds, selected],
+    () => (roles ? roles.tags.filter((tag) => !roles.exclude?.has(tag.id)) : []),
+    [roles],
+  );
+  const throughRoles = useMemo(
+    () => (roles ? peopleOfRoles(roles.tags, roles.selected) : new Set<string>()),
+    [roles],
   );
 
-  if (everyone.length === 0) {
+  if (everyone.length === 0 && roleRows.length === 0) {
     return <EmptyState testID="picker-no-members">{emptyText}</EmptyState>;
   }
   return (
@@ -129,17 +140,20 @@ export function MemberPicker({
         </Text>
       ) : null}
       {roleRows.length > 0 ? (
+        <Text style={ty.secondary}>{t("channels:secret.picker.rolesLead")}</Text>
+      ) : null}
+      {roleRows.length > 0 && roles ? (
         <Group surface={surface} testID="list-role-picker">
-          {roleRows.map(({ tag, pick }) => (
+          {roleRows.map((tag) => (
             <PickRow
               key={tag.id}
               testID={`row-pick-role-${tag.name}`}
               glyph={<Icon.users size={20} color={semantic.dim} />}
               label={`@${tag.name}`}
-              sub={t("channels:roles.people", { count: pick.ids.length })}
-              checked={pick.all}
+              sub={t("channels:roles.people", { count: tag.member_ids.length })}
+              checked={roles.selected.has(tag.id)}
               disabled={disabled}
-              onPress={() => onPickRole?.(pick.ids, !pick.all)}
+              onPress={() => roles.onToggle(tag.id)}
             />
           ))}
         </Group>
@@ -162,12 +176,16 @@ export function MemberPicker({
           icon={<Icon.search size={16} color={semantic.muted} />}
         />
       ) : null}
-      {shown.length === 0 ? (
+      {everyone.length === 0 ? (
+        <EmptyState testID="picker-no-members">{emptyText}</EmptyState>
+      ) : shown.length === 0 ? (
         <Text style={[ty.secondary, { paddingHorizontal: space.sm }]}>{t("secretChannel.picker.noMatch")}</Text>
       ) : (
         <Group surface={surface} testID="list-member-picker">
           {shown.map((m) => {
             const label = personName({ username: m.username, preferred_name: m.display_name }, m.user_id.slice(0, 8));
+            // Brought in by a picked role: chosen, and theirs to change only through the role.
+            const viaRole = throughRoles.has(m.user_id);
             return (
               <PickRow
                 key={m.user_id}
@@ -177,8 +195,9 @@ export function MemberPicker({
                 }
                 label={m.user_id === me ? `${label.name} ${t("channels:members.self")}` : label.name}
                 ellipsizeMiddle={label.isHandle}
-                checked={selected.has(m.user_id)}
-                disabled={disabled}
+                sub={viaRole ? t("channels:secret.picker.throughRoleSub") : undefined}
+                checked={viaRole || selected.has(m.user_id)}
+                disabled={disabled || viaRole}
                 onPress={() => onToggle(m.user_id)}
               />
             );

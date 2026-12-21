@@ -43,17 +43,24 @@ export function myRoleNames(tags: readonly GroupRole[], me: string | null | unde
 }
 
 /**
- * Picking a role in a member picker: its members the picker offers (`pickable`), and whether all of
- * them are picked already (the role's row then reads checked and a tap un-picks them).
+ * #2581: everyone a secret channel's picked roles bring in (`roleIds`), as desktop's
+ * `membersOfRoles`: the people a member picker shows as chosen through a role.
  */
-export function rolePick(
-  tag: GroupRole,
-  pickable: readonly string[],
-  selected: ReadonlySet<string>,
-): { ids: string[]; all: boolean } {
-  const offered = new Set(pickable);
-  const ids = tag.member_ids.filter((id) => offered.has(id));
-  return { ids, all: ids.length > 0 && ids.every((id) => selected.has(id)) };
+export function peopleOfRoles(tags: readonly GroupRole[], roleIds: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  for (const tag of tags) {
+    if (roleIds.has(tag.id)) {
+      for (const id of tag.member_ids) {
+        out.add(id);
+      }
+    }
+  }
+  return out;
+}
+
+/** #2581: `@name` of each role of `roleIds` the group has, in the group's order (Admin first). */
+export function roleHandles(tags: readonly GroupRole[], roleIds: readonly string[]): string[] {
+  return tags.filter((tag) => roleIds.includes(tag.id)).map((tag) => `@${tag.name}`);
 }
 
 /** `selected` with `id` flipped: in when it was out, out when it was in (a member picker's tap). */
@@ -67,15 +74,3 @@ export function togglePick(selected: ReadonlySet<string>, id: string): Set<strin
   return next;
 }
 
-/** `selected` with a role's `ids` all picked (`on`) or all un-picked. */
-export function applyRolePick(selected: ReadonlySet<string>, ids: readonly string[], on: boolean): Set<string> {
-  const next = new Set(selected);
-  for (const id of ids) {
-    if (on) {
-      next.add(id);
-    } else {
-      next.delete(id);
-    }
-  }
-  return next;
-}

@@ -28,7 +28,10 @@ import {
   usePeerVerificationMap,
   useUserGroupsWithChannels,
   useSecretChannelMembers,
+  useSecretChannelRoles,
+  useSetSecretChannelRoles,
   useLeaveSecretChannel,
+  useGroupRoles,
   type ConversationKind,
 } from "../../hooks/queries";
 import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
@@ -41,6 +44,8 @@ import { Icon } from "../../components/icons";
 import { Hint, ErrorText } from "../../components/groups/FormBits";
 import { haptic } from "../../lib/haptics";
 import { isSecretChannel, leavingDeletes } from "../../lib/secretChannels";
+import { roleHandles } from "../../lib/roles";
+import { Chip } from "../../components/ui";
 
 // Each tile decrypts its own bytes, so the grid is capped.
 const MEDIA_LIMIT = 30;
@@ -81,6 +86,24 @@ function ConversationInfo() {
   const leave = useLeaveSecretChannel(secret ? conversationId : null, groupId ?? null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const lastOne = leavingDeletes(secretMembers.data ?? [], currentUser?.id);
+  // #2581: the roles it is given to, and who is in it through one.
+  const { data: linked = [] } = useSecretChannelRoles(secret ? conversationId : null);
+  const { data: tags = [] } = useGroupRoles(secret ? groupId : null);
+  const setRoles = useSetSecretChannelRoles(secret ? conversationId : null);
+  const [confirmRoleRemove, setConfirmRoleRemove] = useState<string | null>(null);
+  const isAdmin = groups.find((g) => g.id === groupId)?.current_user_role === "admin";
+  const linkedRoles = tags.filter((tag) => linked.includes(tag.id));
+  const myRoles = (secretMembers.data ?? []).find((m) => m.user_id === currentUser?.id)?.role_ids ?? [];
+  const through = (ids: string[]) => joinList(...roleHandles(tags, ids));
+  // Two taps, as a role page's Remove: the first arms it.
+  const onRemoveRole = (roleId: string) => {
+    if (confirmRoleRemove !== roleId) {
+      haptic("confirmArm");
+      setConfirmRoleRemove(roleId);
+      return;
+    }
+    setRoles.mutate(linked.filter((r) => r !== roleId), { onSettled: () => setConfirmRoleRemove(null) });
+  };
 
   const onLeave = () => {
     if (!confirmLeave) {
@@ -106,6 +129,7 @@ function ConversationInfo() {
           handle: m.username ?? m.user_id.slice(0, 8),
           avatarKey: m.avatar_url ?? null,
           role: null as string | null,
+          roleIds: m.role_ids,
         }));
     }
     if (kind === "channel") {
@@ -114,6 +138,7 @@ function ConversationInfo() {
         handle: m.username ?? m.user_id.slice(0, 8),
         avatarKey: m.avatar_url,
         role: m.role,
+        roleIds: [] as string[],
       }));
     }
     const members = dmChannel.data?.members ?? [];
@@ -126,6 +151,7 @@ function ConversationInfo() {
         handle: m.username ?? m.user_id.slice(0, 8),
         avatarKey: m.avatar_url ?? null,
         role: null as string | null,
+        roleIds: [] as string[],
       }));
   }, [kind, secret, secretMembers.data, groupMembers, dmChannel.data]);
 
@@ -190,7 +216,9 @@ function ConversationInfo() {
                   ? t("conversationInfo.roleOwner")
                   : m.role === "admin"
                     ? t("conversationInfo.roleAdmin")
-                    : undefined;
+                    : m.roleIds.length > 0
+                      ? t("channels:secret.members.throughRole", { roles: through(m.roleIds) })
+                      : undefined;
               // Key changed / verified (#2481), as desktop's member lists; never on yourself.
               const verification = isMe ? undefined : verificationByPeer.get(m.userId);
               return (
@@ -250,7 +278,7 @@ function ConversationInfo() {
               <ListRow
                 testID="btn-secret-add-people"
                 glyph={<Icon.userPlus size={20} color={semantic.text} />}
-                name={t("secretChannel.members.add")}
+                name={isAdmin ? t("channels:secret.members.addPeopleOrRoles") : t("secretChannel.members.add")}
                 chevron
                 onPress={() =>
                   conversationId
@@ -263,6 +291,70 @@ function ConversationInfo() {
               />
             </Group>
           </View>
+        ) : null}
+
+        {/* #2581: the roles it is given to; an admin takes one off with two taps. */}
+        {secret && (isAdmin || linkedRoles.length > 0) ? (
+          <>
+            <SectionTitle>{t("channels:secret.roles.heading")}</SectionTitle>
+            <View style={{ marginHorizontal: 16, gap: space.md }}>
+              <Hint>{t("channels:secret.roles.lead")}</Hint>
+              {linkedRoles.length === 0 ? (
+                <EmptyState testID="secret-roles-empty">{t("channels:secret.roles.empty")}</EmptyState>
+              ) : (
+                <Group testID="list-secret-roles">
+                  {linkedRoles.map((tag) => {
+                    const armed = confirmRoleRemove === tag.id;
+                    return (
+                      <View key={tag.id}>
+                        <ListRow
+                          testID={`row-secret-role-${tag.name}`}
+                          glyph={<Icon.users size={20} color={semantic.dim} />}
+                          name={`@${tag.name}`}
+                          sub={t("channels:roles.people", { count: tag.member_ids.length })}
+                        />
+                        {isAdmin ? (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              gap: space.sm,
+                              paddingStart: 58,
+                              paddingEnd: space.xl,
+                              paddingBottom: space.sm,
+                            }}
+                          >
+                            <Chip
+                              variant="danger"
+                              selected={armed}
+                              testID={`btn-remove-secret-role-${tag.name}`}
+                              disabled={setRoles.isPending && !armed}
+                              accessibilityLabel={
+                                armed
+                                  ? t("group.settings.tapAgainToConfirm")
+                                  : t("channels:secret.roles.removeLabel", { role: tag.name })
+                              }
+                              onPress={() => onRemoveRole(tag.id)}
+                            >
+                              {setRoles.isPending && armed
+                                ? "…"
+                                : armed
+                                  ? t("group.common.confirm")
+                                  : t("group.common.remove")}
+                            </Chip>
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </Group>
+              )}
+              {setRoles.isError ? (
+                <ErrorText testID="text-secret-role-remove-error">
+                  {(setRoles.error as Error).message || t("channels:secret.roles.removeFailed")}
+                </ErrorText>
+              ) : null}
+            </View>
+          </>
         ) : null}
 
         {kind === "dm" ? (
@@ -304,8 +396,17 @@ function ConversationInfo() {
           <ExportArchive conversationId={conversationId} />
         </View>
 
+        {/* #2581: someone a role keeps in it leaves only by losing the role; say so instead. */}
+        {secret && myRoles.length > 0 ? (
+          <View testID="text-leave-through-role" style={{ marginHorizontal: 16, paddingTop: space.xxxl }}>
+            <Hint>
+              {t("channels:secret.leave.throughRole", { roles: through(myRoles) })}
+            </Hint>
+          </View>
+        ) : null}
+
         {/* Leaving: destructive, apart, two taps; the last member out deletes it (#2555). */}
-        {secret ? (
+        {secret && myRoles.length === 0 ? (
           <View style={{ marginHorizontal: 16, paddingTop: space.xxxl, gap: space.sm }}>
             <Group>
               <ListRow

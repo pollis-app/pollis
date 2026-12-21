@@ -518,7 +518,8 @@
       "noMatch": "No one matches.",
       "nameWithHandle": "{{name}} (@{{handle}})",
       "rolesLead": "Everyone with a role you pick is in the channel, and anyone given that role later joins it.",
-      "throughRole": "{{name}} · through a role"
+      "throughRole": "{{name}} · through a role",
+      "throughRoleSub": "In through a role"
     },
     "create": {
       "visibilityLabel": "Who can see it",

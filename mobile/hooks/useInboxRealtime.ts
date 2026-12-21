@@ -172,6 +172,13 @@ export function useInboxRealtime() {
           });
           // Someone joined or left a secret channel (#2555): its member page re-reads.
           void qc.invalidateQueries({ queryKey: secretChannelQueryKeys.all });
+          // #2581: a role may have brought us into one of the group's secret channels; join its
+          // MLS group from this device now rather than waiting for the next sender.
+          if (event.group_id && userId) {
+            void invoke("join_new_secret_channels", { groupId: event.group_id, userId })
+              .catch((e: unknown) => console.warn("[realtime] join_new_secret_channels failed:", e))
+              .then(() => qc.invalidateQueries({ queryKey: groupQueryKeys.all }));
+          }
           break;
         case "all_mention":
         case "user_mention": {

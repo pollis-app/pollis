@@ -68,7 +68,8 @@
     "serverIdentityChanged": "Este não é o servidor em que você entrou, por isso o Pollis parou de se conectar a ele. Fale com seu administrador.",
     "joinLinkInvalid": "Isso não é um link de entrada do Pollis. Verifique-o ou peça um novo.",
     "joinLinkServerMismatch": "O servidor nesse endereço não é aquele para o qual o link de entrada foi criado. Peça um novo link ao seu administrador.",
-    "secretChannelNeedsUpdate": "{{names}} precisa atualizar o Pollis primeiro."
+    "secretChannelNeedsUpdate": "{{names}} precisa atualizar o Pollis primeiro.",
+    "secretChannelThroughRole": "Você está neste canal por um cargo. Um administrador pode tirar você do cargo."
   },
   "server": {
     "invalidCode": "Esse código não está correto. Verifique-o e tente novamente.",

@@ -497,7 +497,10 @@
     "picker": {
       "search": "사람 검색",
       "noMatch": "일치하는 사람이 없습니다.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "nameWithHandle": "{{name}} (@{{handle}})",
+      "rolesLead": "고른 역할이 있는 모든 사람이 채널에 들어 있고, 나중에 그 역할을 받는 사람도 들어옵니다.",
+      "throughRole": "{{name}} · 역할로 참여",
+      "throughRoleSub": "역할로 참여"
     },
     "create": {
       "visibilityLabel": "볼 수 있는 사람",
@@ -518,7 +521,18 @@
       "heading": "들어 있는 사람",
       "lead": "이 사람들만 이 채널을 보고 읽을 수 있습니다.",
       "loadFailed": "들어 있는 사람을 불러오지 못했습니다.",
-      "addPeople": "사람 추가"
+      "addPeople": "사람 추가",
+      "addPeopleOrRoles": "사람 또는 역할 추가",
+      "throughRole": "{{roles}}을(를) 통해"
+    },
+    "roles": {
+      "heading": "역할",
+      "lead": "이 역할 중 하나가 있는 모든 사람이 이 채널에 들어 있습니다. 역할을 받으면 들어오고, 잃으면 나갑니다. 단, 따로 추가된 사람은 남습니다.",
+      "empty": "이 채널은 어떤 역할에도 주어지지 않았습니다. '사람 또는 역할 추가'에서 역할에 줄 수 있습니다.",
+      "remove": "제거",
+      "removeLabel": "이 채널에서 @{{role}} 제거",
+      "removing": "제거하는 중…",
+      "removeFailed": "역할을 제거하지 못했습니다."
     },
     "leave": {
       "heading": "나가기",
@@ -528,7 +542,8 @@
       "confirm": "채널 나가기",
       "confirmLast": "나가고 삭제",
       "leaving": "나가는 중…",
-      "failed": "채널에서 나가지 못했습니다."
+      "failed": "채널에서 나가지 못했습니다.",
+      "throughRole": "{{roles}}을(를) 통해 이 채널에 들어 있습니다. 관리자가 역할에서 나를 뺄 수 있습니다."
     },
     "add": {
       "pageTitle": "사람 추가 — {{channel}}",

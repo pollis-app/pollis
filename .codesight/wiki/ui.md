@@ -1523,8 +1523,8 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 ### `components/Channels` (2)
 
-- **PersonRow** — props: person, isSelf, testId, action — `frontend/src/components/Channels/PersonRow.tsx`. One person in a settings page's list of people (a secret channel's, a tag's, #294): avatar, name, handle beside a display name, "(you)", an optional row action.
-- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, testId, offerRoles — `frontend/src/components/Channels/SecretMemberPicker.tsx`
+- **PersonRow** — props: person, isSelf, testId, action, note — `frontend/src/components/Channels/PersonRow.tsx`. One person in a settings page's list of people (a secret channel's, a tag's, #294): avatar, name, handle beside a display name, "(you)", an optional row action.
+- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, testId, roles — `frontend/src/components/Channels/SecretMemberPicker.tsx`
 
 ### `components/Diagnostics` (2)
 
