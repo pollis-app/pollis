@@ -36,7 +36,6 @@
       "stepDevicePaired": "기기 페어링됨",
       "stepInitializeIdentity": "신원 초기화",
       "stepKeysLoaded": "키 불러옴",
-      "stepResolvePeers": "상대방 정보 조회",
       "title": "설정 중",
       "working": "처리 중…"
     },

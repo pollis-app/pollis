@@ -36,7 +36,6 @@
       "stepDevicePaired": "Device paired",
       "stepInitializeIdentity": "Initialize identity",
       "stepKeysLoaded": "Keys loaded",
-      "stepResolvePeers": "Resolve peers",
       "title": "Setting up",
       "working": "Working…"
     },

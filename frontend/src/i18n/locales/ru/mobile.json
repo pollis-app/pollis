@@ -36,7 +36,6 @@
       "stepDevicePaired": "Устройство подключено",
       "stepInitializeIdentity": "Инициализация идентификации",
       "stepKeysLoaded": "Ключи загружены",
-      "stepResolvePeers": "Определение собеседников",
       "title": "Настройка",
       "working": "Выполняется…"
     },

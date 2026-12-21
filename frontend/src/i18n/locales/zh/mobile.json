@@ -36,7 +36,6 @@
       "stepDevicePaired": "设备已配对",
       "stepInitializeIdentity": "初始化身份",
       "stepKeysLoaded": "密钥已加载",
-      "stepResolvePeers": "解析联系人",
       "title": "正在设置",
       "working": "处理中…"
     },
