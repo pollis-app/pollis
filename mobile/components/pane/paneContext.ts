@@ -29,6 +29,7 @@ const PANE_PATHS = [
   "/group/bots",
   "/group/tags",
   "/group/tag",
+  "/group/tag-add",
   "/group/bot",
   "/group/add-bot",
   "/group/history",

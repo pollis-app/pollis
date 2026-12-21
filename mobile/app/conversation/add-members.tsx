@@ -15,7 +15,7 @@ import {
   useGroupTags,
   useSecretChannelMembers,
 } from "../../hooks/queries";
-import { applyTagPick } from "../../lib/tags";
+import { applyTagPick, togglePick } from "../../lib/tags";
 import { isGroupAdmin } from "../../lib/identityFields";
 import { appStore } from "../../stores/appStore";
 import { useThemeRerender } from "../../components/theme";
@@ -49,15 +49,7 @@ function AddSecretChannelMembers() {
     if (add.isError) {
       add.reset();
     }
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(userId)) {
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
-      return next;
-    });
+    setPicked((prev) => togglePick(prev, userId));
   };
 
   const onAdd = () => {

@@ -318,6 +318,7 @@ export default function RootLayout() {
               <Stack.Screen name="group/bots" />
               <Stack.Screen name="group/tags" />
               <Stack.Screen name="group/tag" />
+              <Stack.Screen name="group/tag-add" />
               <Stack.Screen name="group/bot" />
               <Stack.Screen name="group/add-bot" />
               <Stack.Screen name="group/history" />

@@ -664,6 +664,28 @@ Playwright: `e2e/group-tags.spec.ts` (also the review screenshots beside Bots, M
 emoji and a secret channel's pages, `e2e/artifacts/group-tags/`), and the roles-as-tags scenario in
 `e2e/discord-move-members.spec.ts`.
 
+### Group tags on mobile (#294)
+
+The same commands and copy (`mobile/hooks/queries/useGroupTags.ts`, `mobile/lib/tags.ts`), each
+screen built from the page it mirrors:
+
+- **Tags** (`app/group/tags.tsx`, Group settings → Tags): the Bots page's shape, a `Hint`, a
+  `Group` of `ListRow`s (`@name`, "N people · From Discord"), `EmptyState`, New tag in
+  `BottomAction`.
+- **New tag** and **a tag's page** (`app/group/tag.tsx`): Group settings' shape. The name
+  (`LabeledField` + `Field`) and who may mention it (`RadioRow` list) are saved with the
+  `BottomAction` (Create tag / Save). A new tag picks its first people in place (`MemberPicker`,
+  you included, "(you)" after your name), as New channel → Secret does. A tag's page lists its
+  people as the Members page does (`ListRow` + `UserAvatar`, a red two-tap Remove `Chip` under the
+  row) with Add people (`app/group/tag-add.tsx`, the secret channel's Add people: `MemberPicker`
+  minus who is in, Add), then a two-tap Delete row.
+- **Pickers**: `MemberPicker` offers an admin's tags above the people, under "Tags" and "People";
+  the composer's mention list shows a tag as `@name · N people`, the people glyph in the avatar's
+  column (`avatarPoints`).
+
+Maestro: `group-tags` (single device), and part 3 of `scripts/maestro-secret-channels.sh`
+(the tag with someone else in the group: both pickers and the composer).
+
 ### Secret channels on mobile (#2555)
 
 The core and its rules: `mls.md` → "Secret channels". Pure rules in `mobile/lib/secretChannels.ts`

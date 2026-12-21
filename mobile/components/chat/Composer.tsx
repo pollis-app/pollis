@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../icons";
 import { Field, PressInPressable } from "../ui";
 import { BotBadge } from "../BotBadge";
-import { UserAvatar } from "../UserAvatar";
+import { UserAvatar, avatarPoints } from "../UserAvatar";
 import { fonts, layout, semantic, type as ty, r, typeSize } from "../../theme/tokens";
 import {
   applyMention,
@@ -289,7 +289,9 @@ export function Composer({
                 testID={`row-mention-${candidate.username}`}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  candidate.isBot
+                  candidate.tagMembers !== undefined
+                    ? t("channels:tags.picker.option", { name: candidate.username, count: candidate.tagMembers })
+                    : candidate.isBot
                     ? `${t("mobile:chat.mentionLabel", { name: candidate.username })} (${t("mobile:bots.badge")})`
                     : t("mobile:chat.mentionLabel", { name: candidate.username })
                 }
@@ -298,7 +300,7 @@ export function Composer({
               >
                 {candidate.tagMembers !== undefined ? (
                   // A tag (#294): the people glyph in the avatar's column, so the names line up.
-                  <View style={{ width: 30, alignItems: "center" }}>
+                  <View style={{ width: avatarPoints("sm"), alignItems: "center" }}>
                     <Icon.users size={20} color={semantic.dim} />
                   </View>
                 ) : (

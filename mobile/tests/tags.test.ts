@@ -1,5 +1,5 @@
 // Group tags (#294): what the composer offers, which mentions are the viewer's, how a tag picks
-// people in a member picker, what a tag page's save sends, and the realtime nudge.
+// people in a member picker, a picker's tap, and the realtime nudge.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   TAG_CANDIDATE_PREFIX,
   applyTagPick,
-  memberChanges,
+  togglePick,
   myTagNames,
   tagMentionCandidates,
   tagPick,
@@ -64,9 +64,9 @@ test("picking a tag picks its people the picker offers, and un-picks them once a
   assert.deepEqual(tagPick(TAGS[2], ["u_ann"], new Set()), { ids: [], all: false });
 });
 
-test("a tag page's save sends only who joins and who leaves", () => {
-  assert.deepEqual(memberChanges(["u_ann", "u_bo"], new Set(["u_bo", "u_cy"])), { add: ["u_cy"], remove: ["u_ann"] });
-  assert.deepEqual(memberChanges(["u_ann"], new Set(["u_ann"])), { add: [], remove: [] });
+test("a picker's tap flips one person, leaving the rest", () => {
+  assert.deepEqual([...togglePick(new Set(["u_ann"]), "u_bo")].sort(), ["u_ann", "u_bo"]);
+  assert.deepEqual([...togglePick(new Set(["u_ann", "u_bo"]), "u_ann")], ["u_bo"]);
 });
 
 test("the DS's tags nudge decodes with its group, only from the DS, and the inbox re-reads", () => {

@@ -3,9 +3,15 @@ tags:
   - parity
 ---
 # GROUP TAGS (#294). The admin creates a group, opens Settings → Tags, sees the
-# empty list, makes @night-shift ("Night Shift" is normalized), with only admins
-# allowed to mention it, renames it, switches it to anyone, and deletes it with
-# two taps. The tag page's people picker includes the admin. Pages, no modal.
+# empty list, makes @night-shift ("Night Shift" is normalized) with only admins
+# allowed to mention it and themself in it, and opens it: laid out as Group
+# settings (name, who can mention it, Save), its people with a two-tap Remove,
+# and Add people, the secret channel's add page. Then a rename that lets anyone
+# mention it, the composer's picker offering it, the mention drawn in the
+# message (theirs: they are in it), and a two-tap delete. Pages, no modal. The
+# Bots and Members pages are shot beside them, the screens these mirror. Tags
+# in the secret channel picker, with someone else in the group, run under
+# scripts/maestro-secret-channels.sh.
 
 - runFlow: ../subflows/home.yaml
 - tapOn:
@@ -23,7 +29,18 @@ tags:
     env:
       GROUP: "E2E Tags Group"
 
-# Group settings → Tags (admins).
+# The pages tags mirror: Members, and Group settings → Bots.
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-members"
+    timeout: 15000
+- takeScreenshot: group-tags-00-members
+- tapOn:
+    id: "btn-back"
 - tapOn:
     id: "btn-group-menu"
 - tapOn:
@@ -36,8 +53,26 @@ tags:
     timeout: 3000
 - scrollUntilVisible:
     element:
+      id: "row-group-bots"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: group-tags-00-settings-rows
+- tapOn:
+    id: "row-group-bots"
+- extendedWaitUntil:
+    visible:
+      id: "bots-empty"
+    timeout: 30000
+- takeScreenshot: group-tags-00-bots
+- tapOn:
+    id: "btn-back"
+
+# Group settings → Tags (admins).
+- scrollUntilVisible:
+    element:
       id: "row-group-tags"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "row-group-tags"
 - extendedWaitUntil:
@@ -50,7 +85,7 @@ tags:
     timeout: 30000
 - takeScreenshot: group-tags-01-empty
 
-# New tag: name, who can mention it (a radio list), people.
+# New tag: name, who can mention it (a radio list), its first people (you too).
 - tapOn:
     id: "btn-new-tag"
 - extendedWaitUntil:
@@ -60,9 +95,13 @@ tags:
 - tapOn:
     id: "input-tag-name"
 - inputText: "Night Shift"
-- hideKeyboard
+# Close the keyboard on static text: iOS's `hideKeyboard` cannot dismiss this field's.
+- tapOn: "Who can mention it"
 - tapOn:
     id: "radio-tag-admins"
+- tapOn:
+    id: "row-pick-member-.*"
+- assertVisible: ".*\\(you\\)"
 - takeScreenshot: group-tags-02-new
 - tapOn:
     id: "btn-create-tag"
@@ -70,44 +109,141 @@ tags:
     visible:
       id: "row-tag-night-shift"
     timeout: 20000
+- assertVisible: ".*1 person.*"
 - takeScreenshot: group-tags-03-list
 
-# Rename it and let anyone mention it.
+# The tag's page: its people, each with Remove; Remove asks twice.
 - tapOn:
     id: "row-tag-night-shift"
 - extendedWaitUntil:
     visible:
-      id: "screen-group-tag"
+      id: "list-tag-members"
     timeout: 10000
+- takeScreenshot: group-tags-04-tag
+- tapOn:
+    id: "btn-remove-tag-member-.*"
+# Armed: still red, its spoken label asking for the second tap.
+- assertVisible:
+    id: "btn-remove-tag-member-.*"
+    text: "Tap again to confirm|Confirm"
+- takeScreenshot: group-tags-05-remove-armed
+- tapOn:
+    id: "btn-remove-tag-member-.*"
+- extendedWaitUntil:
+    visible:
+      id: "tag-members-empty"
+    timeout: 20000
+
+# Add people: the picker offers whoever is not in it yet, you included.
+- tapOn:
+    id: "btn-tag-add-people"
+- extendedWaitUntil:
+    visible:
+      id: "screen-tag-add-members"
+    timeout: 10000
+- tapOn:
+    id: "row-pick-member-.*"
+- takeScreenshot: group-tags-06-add-people
+- tapOn:
+    id: "btn-tag-add-submit"
+- extendedWaitUntil:
+    visible:
+      id: "list-tag-members"
+    timeout: 20000
+
+# Rename it and let anyone mention it: Save, and the page stays.
 - tapOn:
     id: "input-tag-name"
 - eraseText: 20
 - inputText: "night-crew"
-- hideKeyboard
+- tapOn: "Who can mention it"
 - tapOn:
     id: "radio-tag-anyone"
-- takeScreenshot: group-tags-04-edit
 - tapOn:
     id: "btn-save-tag"
 - extendedWaitUntil:
-    visible:
-      id: "row-tag-night-crew"
+    visible: "@night-crew"
     timeout: 20000
+- takeScreenshot: group-tags-07-saved
 
-# Delete: two taps.
-- tapOn:
-    id: "row-tag-night-crew"
-- extendedWaitUntil:
-    visible:
-      id: "screen-group-tag"
-    timeout: 10000
+# Delete: two taps, apart at the bottom.
 - scrollUntilVisible:
     element:
       id: "btn-delete-tag"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "btn-delete-tag"
-- assertVisible: "Tap again to delete @night-crew"
+- assertVisible: ".*Tap again to delete @night-crew.*"
+- takeScreenshot: group-tags-08-delete-armed
+
+# Back out before deleting: the tag is still needed in the channel.
+- tapOn:
+    id: "btn-back"
+- extendedWaitUntil:
+    visible:
+      id: "row-tag-night-crew"
+    timeout: 20000
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+
+# The composer offers the tag after @, read as a tag, and the mention draws in the message.
+- tapOn: "General"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- tapOn:
+    id: "input-composer"
+- inputText: "@night"
+- extendedWaitUntil:
+    visible:
+      id: "row-mention-night-crew"
+    timeout: 15000
+- assertVisible:
+    id: "text-mention-tag-count-night-crew"
+    text: "@night-crew · 1 person"
+- takeScreenshot: group-tags-09-mention-picker
+- tapOn:
+    id: "row-mention-night-crew"
+- inputText: "shift starts at 9"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: ".*@night-crew shift starts at 9.*"
+    timeout: 30000
+- runFlow: ../subflows/hide-chat-keyboard.yaml
+- takeScreenshot: group-tags-10-mention-message
+
+# Delete it from its page: two taps, back on the empty list.
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-tags"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-tags"
+- tapOn:
+    id: "row-tag-night-crew"
+- scrollUntilVisible:
+    element:
+      id: "btn-delete-tag"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "btn-delete-tag"
 - tapOn:
     id: "btn-delete-tag"
 - extendedWaitUntil:

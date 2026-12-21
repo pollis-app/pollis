@@ -124,6 +124,11 @@ export function MemberPicker({
   return (
     <View style={{ gap: space.md }}>
       {tagRows.length > 0 ? (
+        <Text style={ty.section} accessibilityRole="header">
+          {t("channels:tags.picker.heading")}
+        </Text>
+      ) : null}
+      {tagRows.length > 0 ? (
         <Group surface={surface} testID="list-tag-picker">
           {tagRows.map(({ tag, pick }) => (
             <PickRow
@@ -131,13 +136,19 @@ export function MemberPicker({
               testID={`row-pick-tag-${tag.name}`}
               glyph={<Icon.users size={20} color={semantic.dim} />}
               label={`@${tag.name}`}
-              sub={t("group.detail.memberCount", { count: pick.ids.length })}
+              sub={t("channels:tags.people", { count: pick.ids.length })}
               checked={pick.all}
               disabled={disabled}
               onPress={() => onPickTag?.(pick.ids, !pick.all)}
             />
           ))}
         </Group>
+      ) : null}
+      {/* With tags above, the people are named too, as desktop's picker does. */}
+      {tagRows.length > 0 ? (
+        <Text style={[ty.section, { paddingTop: space.sm }]} accessibilityRole="header">
+          {t("channels:tags.picker.peopleHeading")}
+        </Text>
       ) : null}
       {everyone.length > PICKER_SEARCH_FROM ? (
         <Field
@@ -164,7 +175,7 @@ export function MemberPicker({
                 glyph={
                   <UserAvatar userId={m.user_id} avatarKey={m.avatar_url} label={m.username || m.user_id} size="sm" on={surface} />
                 }
-                label={label.name}
+                label={m.user_id === me ? `${label.name} ${t("channels:members.self")}` : label.name}
                 ellipsizeMiddle={label.isHandle}
                 checked={selected.has(m.user_id)}
                 disabled={disabled}

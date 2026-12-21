@@ -51,28 +51,49 @@ export function useCreateGroupTag(groupId: string | null) {
   });
 }
 
-/** Save a tag's page (admins): its name and who may mention it, then who joins and who leaves. */
+/** Save a tag's name and who may mention it (admins): the tag page's Save. */
 export function useSaveGroupTag(groupId: string | null) {
   const invalidate = useInvalidateTags(groupId);
   return useMutation({
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "success" } },
-    mutationFn: async (v: {
-      tagId: string;
-      name?: string;
-      mentionable?: boolean;
-      add: string[];
-      remove: string[];
-    }) => {
+    mutationFn: async (v: { tagId: string; name?: string; mentionable?: boolean }) => {
       if (!groupId) {
         throw new Error("No active group");
       }
-      if (v.name !== undefined || v.mentionable !== undefined) {
-        await invoke("update_group_tag", { groupId, tagId: v.tagId, name: v.name, mentionable: v.mentionable });
+      await invoke("update_group_tag", { groupId, tagId: v.tagId, name: v.name, mentionable: v.mentionable });
+    },
+    onSettled: invalidate,
+  });
+}
+
+/** Add people to a tag (admins): the tag page's Add people. */
+export function useAddToGroupTag(groupId: string | null) {
+  const invalidate = useInvalidateTags(groupId);
+  return useMutation({
+    // Tactile feedback (#1286): lib/queryClient.ts plays it.
+    meta: { haptic: { success: "success" } },
+    mutationFn: async (v: { tagId: string; userIds: string[] }) => {
+      if (!groupId) {
+        throw new Error("No active group");
       }
-      if (v.add.length > 0 || v.remove.length > 0) {
-        await invoke("set_group_tag_members", { groupId, tagId: v.tagId, add: v.add, remove: v.remove });
+      await invoke("set_group_tag_members", { groupId, tagId: v.tagId, add: v.userIds, remove: [] });
+    },
+    onSettled: invalidate,
+  });
+}
+
+/** Take one person out of a tag (admins); they stay in the group. */
+export function useRemoveFromGroupTag(groupId: string | null) {
+  const invalidate = useInvalidateTags(groupId);
+  return useMutation({
+    // Tactile feedback (#1286): lib/queryClient.ts plays it.
+    meta: { haptic: { success: "destructive" } },
+    mutationFn: async (v: { tagId: string; userId: string }) => {
+      if (!groupId) {
+        throw new Error("No active group");
       }
+      await invoke("set_group_tag_members", { groupId, tagId: v.tagId, add: [], remove: [v.userId] });
     },
     onSettled: invalidate,
   });

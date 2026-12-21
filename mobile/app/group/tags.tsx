@@ -35,7 +35,7 @@ function GroupTags() {
         ) : (
           <Group testID="list-tags">
             {tags.map((tag) => {
-              const count = t("group.detail.memberCount", { count: tag.member_ids.length });
+              const count = t("channels:tags.people", { count: tag.member_ids.length });
               return (
                 <ListRow
                   key={tag.id}

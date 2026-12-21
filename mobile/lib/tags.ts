@@ -51,7 +51,6 @@ export function tagPick(
   return { ids, all: ids.length > 0 && ids.every((id) => selected.has(id)) };
 }
 
-/** `selected` with a tag's `ids` all picked (`on`) or all un-picked. */
 /** `selected` with `id` flipped: in when it was out, out when it was in (a member picker's tap). */
 export function togglePick(selected: ReadonlySet<string>, id: string): Set<string> {
   const next = new Set(selected);
@@ -63,6 +62,7 @@ export function togglePick(selected: ReadonlySet<string>, id: string): Set<strin
   return next;
 }
 
+/** `selected` with a tag's `ids` all picked (`on`) or all un-picked. */
 export function applyTagPick(selected: ReadonlySet<string>, ids: readonly string[], on: boolean): Set<string> {
   const next = new Set(selected);
   for (const id of ids) {
@@ -73,16 +73,4 @@ export function applyTagPick(selected: ReadonlySet<string>, ids: readonly string
     }
   }
   return next;
-}
-
-/** What a save of the tag page sends: who joins and who leaves, from the tag's members and the picks. */
-export function memberChanges(
-  current: readonly string[],
-  picked: ReadonlySet<string>,
-): { add: string[]; remove: string[] } {
-  const had = new Set(current);
-  return {
-    add: [...picked].filter((id) => !had.has(id)),
-    remove: current.filter((id) => !picked.has(id)),
-  };
 }

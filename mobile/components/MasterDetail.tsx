@@ -26,6 +26,7 @@ import GroupBots from "../app/group/bots";
 import BotPage from "../app/group/bot";
 import GroupTags from "../app/group/tags";
 import GroupTagPage from "../app/group/tag";
+import AddTagMembers from "../app/group/tag-add";
 import AddBot from "../app/group/add-bot";
 import DiscordClaims from "../app/group/discord-claims";
 import BringInHistory from "../app/group/history";
@@ -52,6 +53,7 @@ const PANE_SCREENS: Record<PanePath, ComponentType> = {
   "/group/bot": BotPage,
   "/group/tags": GroupTags,
   "/group/tag": GroupTagPage,
+  "/group/tag-add": AddTagMembers,
   "/group/add-bot": AddBot,
   "/group/discord-claims": DiscordClaims,
   "/group/history": BringInHistory,

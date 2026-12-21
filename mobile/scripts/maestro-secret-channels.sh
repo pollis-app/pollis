@@ -11,7 +11,9 @@
 # secret channel, adds the peer from its member page and leaves it (the peer
 # keeps it, so it is not deleted, and this account no longer sees it). Part 2
 # (2-admin-count-delete.yaml), once the device is an admin, finds it in Group
-# settings as "1 secret channel you're not in" and deletes it. The peer is
+# settings as "1 secret channel you're not in" and deletes it. Part 3
+# (3-admin-tags.yaml, #294) makes a tag with the peer in it and checks the
+# composer's picker and both secret channel pickers offer it. The peer is
 # stopped at the end (it would wait for the pending invite's revoke, which is
 # the membership flow's step).
 #
@@ -105,5 +107,8 @@ await_peer PEER_PROMOTED 300
 
 echo "==> 2/2 the admin sees the count and deletes the channel it is not in"
 maestro --device "$DEVICE" test ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/2-admin-count-delete.yaml"
+
+echo "==> 3/3 the admin's tags (#294) with the peer: the mention picker, the secret channel pickers"
+maestro --device "$DEVICE" test ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/3-admin-tags.yaml"
 
 echo "==> secret-channels passed"
