@@ -24,6 +24,19 @@ interface OriginReaction {
   count: number;
 }
 
+/**
+ * A moved group's author picture (#1180): their picture in the Discord server, which the move
+ * stored in Pollis as a shared file. Opened as a shared attachment is, never from Discord.
+ */
+export interface OriginAvatar {
+  object_key: string;
+  /** The shared object's id (`v2-…`). */
+  content_hash: string;
+  /** The picture's SHA-256, checked after it is opened. */
+  sha256: string;
+  content_type: string;
+}
+
 /** Where a forwarded message came from; snake_case, as the core sends it. */
 export interface MessageOrigin {
   source: OriginSource;
@@ -50,6 +63,8 @@ export interface MessageOrigin {
   claimed_user_id?: string | null;
   /** A moved group's history: false when the author never joined Pollis ("not on Pollis"). Absent: unknown. */
   on_pollis?: boolean | null;
+  /** A moved group's history: the author's picture in the Discord server. Absent: none. */
+  author_avatar?: OriginAvatar | null;
 }
 
 /** The fields the rules here read; both clients' message types have them. */
@@ -72,6 +87,29 @@ const SOURCES: ReadonlySet<string> = new Set(Object.keys(SOURCE_NAMES));
 
 /** The most reaction counts shown; the core sends no more. */
 const MAX_REACTIONS = 12;
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** A wire `author_avatar` this build can open, or null. */
+function avatarFromWire(raw: unknown): OriginAvatar | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const a = raw as Record<string, unknown>;
+  if (
+    typeof a.object_key !== "string" ||
+    a.object_key === "" ||
+    typeof a.content_hash !== "string" ||
+    !/^v2-[0-9a-f]{64}$/.test(a.content_hash) ||
+    typeof a.sha256 !== "string" ||
+    !HEX64.test(a.sha256) ||
+    typeof a.content_type !== "string" ||
+    !a.content_type.startsWith("image/")
+  ) {
+    return null;
+  }
+  return { object_key: a.object_key, content_hash: a.content_hash, sha256: a.sha256, content_type: a.content_type };
+}
 
 function reactionsFromWire(raw: unknown): OriginReaction[] {
   if (!Array.isArray(raw)) {
@@ -153,6 +191,7 @@ export function originFromWire(raw: unknown): MessageOrigin | null {
     reactions: reactionsFromWire(o.reactions),
     claimed_user_id: typeof o.claimed_user_id === "string" && o.claimed_user_id !== "" ? o.claimed_user_id : null,
     on_pollis: typeof o.on_pollis === "boolean" ? o.on_pollis : null,
+    author_avatar: avatarFromWire(o.author_avatar),
   };
 }
 

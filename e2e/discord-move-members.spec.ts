@@ -16,6 +16,8 @@
 // - Reactions: a message's Discord reactions show as counts, one pill per emoji with the Pollis
 //   ones; reacting with the same emoji adds to its pill, and "View reactions" counts the Discord
 //   ones without naming anyone.
+// - Authors' pictures: an unclaimed author is drawn with their picture in the Discord server, which
+//   the move stored in Pollis and the app opens like a shared file; without one, their letter.
 
 import { test, expect, type Page } from "./lib/zero-loss";
 
@@ -33,6 +35,16 @@ const DRAGON_HASH = "d".repeat(64);
 const MOVED_EMOJI = [
   { group_id: "g_work", group_name: "Work", shortcode: "dragon_2", content_hash: DRAGON_HASH, content_type: "image/webp", animated: false, size_bytes: 900, created_by: "u_me" },
 ];
+
+// Ann's picture in the Discord server, as the core gives it (a shared object), and the file the
+// media server serves for it (an 8 × 8 PNG).
+const ANN_AVATAR = {
+  object_key: `media/v2-${"a".repeat(64)}.enc`,
+  content_hash: `v2-${"a".repeat(64)}`,
+  sha256: "b".repeat(64),
+  content_type: "image/png",
+};
+const PNG_8 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EaCBFTEMLQkAaplQAc/OcKAAAAAASUVORK5CYII=";
 
 const SKINS = ["modern", "terminal"] as const;
 type Skin = (typeof SKINS)[number];
@@ -95,7 +107,7 @@ const AUTHORS = [
   { source: "discord", external_id: "2003", display_name: "Deleted User", message_count: 2, claimed_by: null, assigned_by_admin: false, deleted: true },
 ];
 
-function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvite?: boolean; mine?: boolean } = {}) {
+function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvite?: boolean; mine?: boolean; avatar?: boolean } = {}) {
   const role = opts.role ?? "admin";
   return {
     session: ME,
@@ -110,13 +122,14 @@ function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvit
     },
     messages: {
       [GENERAL]: [
-        imported(GENERAL, "m_ann", 0, "first post on the old server", origin("2001", "Ann", 0)),
+        imported(GENERAL, "m_ann", 0, "first post on the old server", origin("2001", "Ann", 0, opts.avatar ? { author_avatar: ANN_AVATAR } : {})),
         imported(GENERAL, "m_bo", 1, "bo was here", origin("2002", "Bo", 1, { claimed_user_id: CARA, on_pollis: true })),
         imported(GENERAL, "m_mine", 2, "mine from back then", origin("2004", "mia_on_discord", 2, opts.mine ? { claimed_user_id: ME.id, on_pollis: true } : {})),
         imported(GENERAL, "m_emoji", 3, `here be <:dragon_2:${DRAGON_HASH}> and :nitro:`, origin("2001", "Ann", 3)),
       ],
     },
     customEmoji: MOVED_EMOJI,
+    mediaUrls: opts.avatar ? { [ANN_AVATAR.object_key]: PNG_8 } : {},
     discordMoves: { [WORK]: finishedStatus("Rust club") },
     importedAuthors: {
       [WORK]: [
@@ -306,6 +319,19 @@ for (const skin of SKINS) {
     });
   });
 }
+
+test("an unclaimed author is drawn with their Discord server picture, stored in Pollis", async ({ page }) => {
+  await boot(page, "modern", { avatar: true });
+  await openChannel(page);
+  const picture = page.getByTestId("message-m_ann").getByTestId("message-source-avatar").locator("img");
+  await expect(picture).toHaveAttribute("src", PNG_8);
+  await expect.poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  // No picture came across for this author: their letter.
+  const mine = page.getByTestId("message-m_mine").getByTestId("message-source-avatar");
+  await expect(mine).toHaveText("M");
+  await expect(mine.locator("img")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/modern-author-picture.png` });
+});
 
 test("Not now hides the prompt for good on this device", async ({ page }) => {
   await boot(page, "modern", { role: "member" });

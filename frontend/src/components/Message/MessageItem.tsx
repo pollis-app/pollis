@@ -11,6 +11,7 @@ import { MessageUnfurls } from "./MessageUnfurls";
 import { getUsernameColor, getUsernameChipColor } from "../../utils/usernameColor";
 import { AttachmentDisplay } from "./AttachmentDisplay";
 import { MessageAvatar } from "./MessageAvatar";
+import { ImportedAuthorAvatar } from "./ImportedAuthorAvatar";
 import { MessageActions } from "./MessageActions";
 import { MessageReactions } from "./MessageReactions";
 import { OriginReactions } from "./OriginReactions";
@@ -25,7 +26,6 @@ import { sentBeforeJoin } from "../../utils/replyQuote";
 import { aliasAvatar, aliasName } from "../../utils/groupAlias";
 import { BotBadge } from "../ui/BotBadge";
 import { NameTag } from "../ui/NameTag";
-import { Avatar } from "../ui/Avatar";
 import {
   displayAuthorKey,
   displayTime,
@@ -336,8 +336,9 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
                 size={36}
               />
             ) : origin ? (
-              // No Pollis account stands behind it: a neutral letter tile, never the bot's picture.
-              <Avatar letter={displayName} alt={displayName} size={36} testId="message-source-avatar" />
+              // No Pollis account stands behind it: their picture in the Discord server when the
+              // move brought one (#1180), else a neutral letter tile, never the bot's picture.
+              <ImportedAuthorAvatar avatar={origin.author_avatar ?? null} name={displayName} size={36} />
             ) : (
               <MessageAvatar
                 userId={message.sender_id}
