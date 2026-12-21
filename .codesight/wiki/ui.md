@@ -650,8 +650,7 @@ existing pattern; nothing new is styled.
   `…/tags/$tagId/add`, the picker minus who is in), who may mention it (saved on change,
   optimistically), its name (Save name once it changed) and Delete tag, a `ConfirmBlock` in place.
   A Discord-made tag says so under its people.
-- **Members page**: admins see a "Tags" section after Invited, the same heading and list; a row opens
-  the tag.
+- **Members page**: lists no tags; the group menu's Tags page is the one place tags are managed.
 - **Mentions**: in a channel the picker (`useMentionCandidates`) offers the tags this user may
   mention (all for an admin, the mentionable ones for anyone else) after the people, each with the
   letter tile `@` and "N people"; a person's handle wins a name clash. A message's `@name` that names

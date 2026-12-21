@@ -311,18 +311,20 @@ export function Composer({
                     on="raised"
                   />
                 )}
-                <Text style={[ty.body, { color: semantic.text }]}>
-                  @{candidate.username}
-                </Text>
                 {candidate.tagMembers !== undefined ? (
+                  // A tag reads `@mods · 2 people`, as on desktop, so it is never taken for a person.
                   <Text
                     testID={`text-mention-tag-count-${candidate.username}`}
                     numberOfLines={1}
-                    style={[ty.body, { color: semantic.muted, flexShrink: 1 }]}
+                    style={[ty.body, { color: semantic.text, flexShrink: 1 }]}
                   >
-                    {t("mobile:group.detail.memberCount", { count: candidate.tagMembers })}
+                    {t("channels:tags.picker.option", { name: candidate.username, count: candidate.tagMembers })}
                   </Text>
-                ) : null}
+                ) : (
+                  <Text style={[ty.body, { color: semantic.text }]}>
+                    @{candidate.username}
+                  </Text>
+                )}
                 {candidate.displayName ? (
                   <Text
                     testID={`text-mention-alias-${candidate.username}`}

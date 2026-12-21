@@ -147,25 +147,25 @@ test("a name that is taken or has nothing to keep is refused under the field", a
   await expect(page.getByTestId("tag-new-error")).toHaveText("A tag name needs a letter or a number.");
 });
 
-test("the tags list and the Members page show each tag's people and who may mention it", async ({ page }) => {
+test("the tags list shows each tag's people and who may mention it; the Members page lists no tags", async ({ page }) => {
   await boot(page);
   await openGroup(page);
   await page.getByTestId("menu-item-tags").click();
   await expect(page.getByTestId("tag-summary-mods")).toHaveText("2 people");
   await expect(page.getByTestId("tag-summary-staff")).toHaveText("1 person · Only admins can mention");
   await shot(page, "tags-list");
-
-  await openGroup(page);
-  await page.getByTestId("menu-item-members").click();
-  const section = page.getByTestId("member-tags-section");
-  await expect(section).toContainText("@mods");
-  await shot(page, "members-with-tags");
-  await page.getByTestId("member-tag-row-staff").click();
+  await page.getByTestId("tag-row-staff").click();
   await expect(page.getByTestId("tag-page")).toBeVisible();
   await expect(page.getByTestId("tag-mention-admins")).toHaveAttribute("aria-checked", "true");
+
+  // Tags are managed in one place, the group menu's Tags page.
+  await openGroup(page);
+  await page.getByTestId("menu-item-members").click();
+  await expect(page.getByTestId("members-list")).toBeVisible();
+  await expect(page.getByTestId("member-tags-section")).toHaveCount(0);
 });
 
-test("a member has no Tags row and no tags on the Members page", async ({ page }) => {
+test("a member has no Tags row", async ({ page }) => {
   await boot(page, { role: "member" });
   await openGroup(page);
   await expect(page.getByTestId("menu-item-tags")).toHaveCount(0);
@@ -188,7 +188,7 @@ test("the mention picker offers a tag with its people; only admins get one only 
   await composer(page).click();
   await composer(page).pressSequentially("hey @mo");
   await expect(page.getByTestId("mention-option-mods")).toBeVisible();
-  await expect(page.getByTestId("mention-option-tag-mods")).toHaveText("2 people");
+  await expect(page.getByTestId("mention-option-tag-mods")).toHaveText("@mods · 2 people");
   await shot(page, "mention-picker");
   await composer(page).press("Enter");
   await expect(composer(page)).toHaveAttribute("data-value", "hey @mods ");

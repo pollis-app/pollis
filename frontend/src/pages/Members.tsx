@@ -24,8 +24,6 @@ import { BotBadge } from "../components/ui/BotBadge";
 import { AppMark } from "../components/Bots/AppMark";
 import { useGroupApps } from "../hooks/queries/useBotApps";
 import { ImportedAuthorsSection } from "../components/Move/ImportedAuthorsSection";
-import { useGroupTags } from "../hooks/queries/useGroupTags";
-import { tagSummary } from "../utils/tags";
 
 interface MembersProps {
   groupId: string;
@@ -185,50 +183,12 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
         }}
       />
       <InvitedSection groupId={groupId} isAdmin={isAdmin} />
-      {/* The group's tags (#294), for its admins. */}
-      {isAdmin && <TagsSection groupId={groupId} />}
       {/* People whose messages a move brought in from Discord (#1180). */}
       <ImportedAuthorsSection groupId={groupId} isAdmin={isAdmin} />
     </>
   );
 });
 
-
-/** The group's tags (#294), as the Invited section lists invites; a row opens the tag. Hidden when empty. */
-const TagsSection: React.FC<{ groupId: string }> = ({ groupId }) => {
-  const { t } = useTranslation("channels");
-  const navigate = useNavigate();
-  const { data: tags = [] } = useGroupTags(groupId);
-
-  if (tags.length === 0) {
-    return null;
-  }
-
-  const open = (tagId: string) => navigate({ to: "/groups/$groupId/tags/$tagId", params: { groupId, tagId } });
-
-  return (
-    <section data-testid="member-tags-section" className="flex-none flex flex-col pt-4">
-      <h2 className="px-4 pb-2 text-secondary font-mono font-medium text-dim">{t("group.tags")}</h2>
-      <NavigableList
-        items={tags}
-        autoFocus={false}
-        cursorOnlyWhenFocused
-        testId="member-tags-list"
-        getKey={(tag) => tag.id}
-        rowTestId={(tag) => `member-tag-row-${tag.name}`}
-        activateRowOn="press"
-        onClickRow={(tag) => open(tag.id)}
-        onEnterRow={(tag) => open(tag.id)}
-        renderRow={(tag) => (
-          <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-            <bdi className="truncate text-fg">@{tag.name}</bdi>
-            <span className="truncate text-muted">{tagSummary(tag, t)}</span>
-          </span>
-        )}
-      />
-    </section>
-  );
-};
 
 /** Pending invites (#1506); inviter and admins may revoke. Hidden when empty. */
 const InvitedSection: React.FC<{ groupId: string; isAdmin: boolean }> = observer(

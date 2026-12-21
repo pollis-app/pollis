@@ -29,7 +29,6 @@ import { activeLocale } from "../../i18n";
 import { parseServerTimestamp } from "../../lib/newMember";
 import { appStore } from "../../stores/appStore";
 import { ImportedAuthorsSection } from "../../components/move/ImportedAuthorsSection";
-import { TagsRow } from "../../components/groups/TagsRow";
 import { observer } from "mobx-react-lite";
 import { haptic } from "../../lib/haptics";
 import { useThemeRerender } from "../../components/theme";
@@ -297,8 +296,6 @@ function Members() {
             })}
           </Group>
         ) : null}
-        {/* Tags (#294): named groups of these people, an admin's to manage. */}
-        {iAmAdmin ? <TagsRow groupId={id} /> : null}
         {/* Discord authors no member holds yet, and an admin's assign action (#1180). */}
         {id ? (
           <ImportedAuthorsSection
