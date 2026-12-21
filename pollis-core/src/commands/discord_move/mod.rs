@@ -18,6 +18,7 @@ pub mod dev_seed;
 pub mod ingest;
 pub mod keys;
 pub mod pins;
+pub mod reactions;
 pub mod seal;
 
 use std::collections::{BTreeMap, HashMap};

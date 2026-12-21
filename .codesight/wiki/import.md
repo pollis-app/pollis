@@ -31,7 +31,11 @@ through the group's Discord-gated invite and make server managers admins. Discor
 Pollis pins: the relay writes each pin or unpin as a sealed `pin` record the DS keeps apart
 (`ingest_pin`), and an admin's device (a secret channel's members, for its pins) applies it once
 through `/v1/pins/*` with `ingest_pin_id` (`discord_move/pins.rs`; `docs/discord-move.md` →
-"Pins").
+"Pins"). Discord reactions come across as counts: the relay writes a sealed `reactions` snapshot
+per message (backfill, and live after `MESSAGE_REACTION_*`), the DS keeps the newest per message on
+a stream of its own (`ingest_reaction`), every member's device reads it into `imported_reaction`
+(`discord_move/reactions.rs`), and `get_reactions_for_messages` adds the counts to the Pollis
+reactions, one pill per emoji (`Reaction.imported`; `docs/discord-move.md` → "Reactions").
 
 - **Mobile** (`mobile/`, same commands over the bridge): Group settings → Bring in history
   (`app/group/history.tsx`) shows only Discord's section, while `move_sources` lists it live: Slack,

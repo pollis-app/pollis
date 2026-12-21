@@ -163,6 +163,40 @@ export interface RelayMessage {
   sticker_names: string[];
   /** Pinned in its Discord channel: the move pins it in Pollis too. */
   pinned: boolean;
+  /** Its reactions, as counts per emoji (Discord's `reactions`); never who reacted. */
+  reactions: RelayReaction[];
+}
+
+/** One emoji's reactions on a Discord message: a custom emoji has its `id`. */
+export interface RelayReaction {
+  id: string | null;
+  name: string;
+  count: number;
+}
+
+/** At most this many emoji are kept per message (Discord allows 20). */
+export const MAX_REACTIONS = 64;
+
+/** Discord's `reactions` as counts per emoji: total `count` (super reactions included). */
+export function reactionsOf(raw: unknown): RelayReaction[] {
+  const list = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+  const out: RelayReaction[] = [];
+  for (const r of list) {
+    if (typeof r !== "object" || r === null) {
+      continue;
+    }
+    const emoji = (r.emoji ?? {}) as Record<string, unknown>;
+    const count = typeof r.count === "number" && Number.isFinite(r.count) ? Math.floor(r.count) : 0;
+    const name = typeof emoji.name === "string" ? emoji.name.slice(0, 64) : "";
+    if (count <= 0 || (!name && !isSnowflake(emoji.id))) {
+      continue;
+    }
+    out.push({ id: isSnowflake(emoji.id) ? emoji.id : null, name, count: Math.min(count, 1_000_000) });
+    if (out.length >= MAX_REACTIONS) {
+      break;
+    }
+  }
+  return out;
 }
 
 /**
@@ -264,5 +298,6 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
     reply_to: type === 19 && ref && typeof ref.message_id === "string" ? ref.message_id : null,
     sticker_names: stickers.map((s) => String(s.name ?? "")),
     pinned: raw.pinned === true,
+    reactions: reactionsOf(raw.reactions),
   };
 }

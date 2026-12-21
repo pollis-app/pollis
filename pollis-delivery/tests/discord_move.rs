@@ -1129,3 +1129,105 @@ async fn a_secret_channels_pins_are_applied_by_its_members_and_undo_takes_the_im
     let left: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
     assert_eq!(left, 0);
 }
+
+fn reactions_record(id: &str, target: &str, at: i64) -> serde_json::Value {
+    let mut r = record(id, "reactions", Some(target), 1);
+    r["sent_at_ms"] = at.into();
+    r
+}
+
+/// The catch-up head's reaction seq for `user`, and the reaction snapshots they read past `after`.
+async fn reaction_stream(w: &World, user: &str, after: i64) -> (i64, IngestReactionsResponse) {
+    let conn = w.db.conn().await.unwrap();
+    let head = pollis_delivery::ingest::ingest_head_for(&conn, G1, Some(user)).await.unwrap();
+    let (s, b) = post(w, "/v1/read/ingest-reactions", None, serde_json::json!({"group_id": G1, "after_seq": after, "user_id": user})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let got: IngestReactionsResponse = serde_json::from_value(b).unwrap();
+    assert!(got.records.iter().all(|r| r.kind == IngestKind::Reactions && r.sig.is_some() && r.target_id.is_some()));
+    (head.map(|h| h.reactions).unwrap_or(0), got)
+}
+
+fn ids_of(r: &IngestReactionsResponse) -> Vec<&str> {
+    r.records.iter().map(|x| x.id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn discord_reactions_are_a_stream_of_their_own_the_newest_snapshot_per_message() {
+    let w = world().await;
+    copying(&w).await;
+    post_records(&w, vec![record("m1", "message", None, 1), reactions_record("r1", "m1", 10), record("m2", "message", None, 1)]).await;
+    // Never in the record stream an older app reads, nor counted in its head.
+    let got = records(&w, MEMBER).await;
+    assert_eq!(got.records.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["m1", "m2"]);
+    assert_eq!(got.head, 2);
+    // Every member reads them, not only admins.
+    let (head, got) = reaction_stream(&w, MEMBER, 0).await;
+    assert_eq!((head, ids_of(&got), got.next_seq), (1, vec!["r1"], 1));
+    let (_, got) = reaction_stream(&w, MEMBER, 1).await;
+    assert!(got.records.is_empty());
+    assert_eq!(got.next_seq, 1);
+
+    // A newer snapshot replaces the older one and moves past every cursor; an older one is set aside.
+    post_records(&w, vec![reactions_record("r2", "m2", 20)]).await;
+    post_records(&w, vec![reactions_record("r1b", "m1", 30)]).await;
+    let b = post_records(&w, vec![reactions_record("r1-old", "m1", 15)]).await;
+    assert_eq!(b["superseded"], serde_json::json!(["r1-old"]));
+    let (head, got) = reaction_stream(&w, MEMBER, 1).await;
+    assert_eq!((head, ids_of(&got), got.next_seq), (3, vec!["r2", "r1b"], 3));
+    let (_, all) = reaction_stream(&w, MEMBER, 0).await;
+    assert_eq!(ids_of(&all), vec!["r2", "r1b"], "one snapshot per message");
+
+    // A message deleted on Discord takes its reactions, and takes no later snapshot.
+    post_records(&w, vec![record("d1", "delete", Some("m1"), 1)]).await;
+    let (_, all) = reaction_stream(&w, MEMBER, 0).await;
+    assert_eq!(ids_of(&all), vec!["r2"]);
+    let b = post_records(&w, vec![reactions_record("r1c", "m1", 40)]).await;
+    assert_eq!(b["stored"], 0);
+    // A snapshot carries no file.
+    let mut with_file = reactions_record("r5", "m2", 60);
+    with_file["attachments"] = serde_json::json!(["v2-0000000000000000000000000000000000000000000000000000000000000000"]);
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [with_file]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // A non-member reads none.
+    let (s, _) = post(&w, "/v1/read/ingest-reactions", None, serde_json::json!({"group_id": G1, "after_seq": 0, "user_id": JOINER})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    // Undo takes them all.
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::OK);
+    let conn = w.db.conn().await.unwrap();
+    let mut rows = conn.query("SELECT COUNT(*) FROM ingest_reaction", ()).await.unwrap();
+    let left: i64 = rows.next().await.unwrap().unwrap().get(0).unwrap();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn a_secret_channels_reactions_reach_its_members_only_and_others_pass_over_them() {
+    let w = world().await;
+    copying(&w).await;
+    secret_channel(&w, "sec-1", G1, true).await;
+    let conn = w.db.conn().await.unwrap();
+    conn.execute("DELETE FROM secret_channel_member WHERE channel_id = 'sec-1'", ()).await.unwrap();
+    conn.execute(
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('sec-1', 'member-1', 'member-1')",
+        (),
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE discord_move_secret_channel SET ingest_key_id = 3, ingest_key_sha256 = ?1 WHERE channel_id = 'sec-1'",
+        libsql::params![ksha(4)],
+    )
+    .await
+    .unwrap();
+    let mut secret = reactions_record("rs", "ms", 20);
+    secret["conversation_id"] = "sec-1".into();
+    secret["key_id"] = 3.into();
+    secret["key_sha256"] = ksha(4).into();
+    post_records(&w, vec![record("m1", "message", None, 1), reactions_record("r1", "m1", 10)]).await;
+    post_records(&w, vec![secret]).await;
+    let (head, got) = reaction_stream(&w, MEMBER, 0).await;
+    assert_eq!((head, ids_of(&got)), (2, vec!["r1", "rs"]));
+    // The admin outside it is told only of what it may read, and its cursor passes over the rest.
+    let (head, got) = reaction_stream(&w, ADMIN, 0).await;
+    assert_eq!((head, ids_of(&got), got.next_seq), (1, vec!["r1"], 1));
+}

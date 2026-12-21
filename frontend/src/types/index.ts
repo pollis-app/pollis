@@ -185,7 +185,10 @@ export interface PresignedUploadResponse {
 export interface Reaction {
   emoji: string;
   user_ids: string[];
+  // The Pollis reactors plus `imported`.
   count: number;
+  // Reactions a message moved from Discord has there (#1180): counts, never people. Absent from older cores.
+  imported?: number;
 }
 
 // Mirrors `pollis_core::commands::emoji::CustomEmoji` (#848). `content_hash` is the identity and resolves without membership.

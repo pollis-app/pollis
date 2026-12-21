@@ -465,7 +465,7 @@ interface MockStore {
   voiceGate: MockVoiceGate;
   // Receipts (#857), keyed by conversation id; DM-only, so a channel id must render nothing.
   receipts: Record<string, MockReceipt[]>;
-  reactions: Record<string, { emoji: string; user_ids: string[]; count: number }[]>;
+  reactions: Record<string, { emoji: string; user_ids: string[]; count: number; imported?: number }[]>;
   // Held decoded; see `readPreferences`.
   preferences: Record<string, unknown>;
   clipboard: string;
@@ -2157,7 +2157,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       if (existing) {
         if (!existing.user_ids.includes(userId)) {
           existing.user_ids.push(userId);
-          existing.count = existing.user_ids.length;
+          existing.count = existing.user_ids.length + (existing.imported ?? 0);
         }
       } else {
         list.push({ emoji, user_ids: [userId], count: 1 });
@@ -2170,7 +2170,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const existing = list.find((r) => r.emoji === emoji);
       if (existing) {
         existing.user_ids = existing.user_ids.filter((id) => id !== userId);
-        existing.count = existing.user_ids.length;
+        existing.count = existing.user_ids.length + (existing.imported ?? 0);
       }
       store.reactions[messageId] = list.filter((r) => r.count > 0);
       return null;

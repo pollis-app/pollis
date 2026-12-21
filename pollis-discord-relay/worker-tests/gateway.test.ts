@@ -27,14 +27,14 @@ function run(state: GatewayState, ...inputs: Parameters<typeof gatewayStep>[1][]
 
 const hello = { type: "frame", frame: { op: 10, d: { heartbeat_interval: 40000 } } } as const;
 
-test("HELLO -> IDENTIFY with GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT and a jittered first heartbeat", () => {
+test("HELLO -> IDENTIFY with GUILDS | GUILD_MESSAGES | GUILD_MESSAGE_REACTIONS | MESSAGE_CONTENT and a jittered first heartbeat", () => {
   const { state, actions } = run(initialState(), { type: "connect", resume: false }, hello);
-  assert.equal(INTENTS, 1 | 512 | 32768);
+  assert.equal(INTENTS, 1 | 512 | 1024 | 32768);
   assert.deepEqual(actions, [
     { type: "heartbeat_in", ms: 20000 },
     {
       type: "send",
-      payload: { op: 2, d: { token: "tok", intents: 33281, properties: { os: "linux", browser: "pollis-discord-relay", device: "pollis-discord-relay" } } },
+      payload: { op: 2, d: { token: "tok", intents: 34305, properties: { os: "linux", browser: "pollis-discord-relay", device: "pollis-discord-relay" } } },
     },
   ]);
   assert.equal(state.phase, "identifying");
@@ -155,6 +155,15 @@ test("dispatch filtering: new messages, edits with content, deletes, bulk delete
     { type: "dispatch", event: { kind: "delete", guild_id: "3", channel_id: "2", id: "1" } },
   ]);
   assert.equal(d("MESSAGE_DELETE_BULK", { ids: ["1", "4"], channel_id: "2", guild_id: "3" }).length, 2);
+  // #1180: every reaction change names only its message; the reactor and the emoji stay behind.
+  for (const t of ["MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE", "MESSAGE_REACTION_REMOVE_ALL", "MESSAGE_REACTION_REMOVE_EMOJI"]) {
+    assert.deepEqual(
+      d(t, { user_id: "8", channel_id: "2", message_id: "1", guild_id: "3", emoji: { id: null, name: "👍" }, member: { user: { id: "8" } }, burst: false }),
+      [{ type: "dispatch", event: { kind: "reaction", guild_id: "3", channel_id: "2", id: "1" } }],
+      t,
+    );
+  }
+  assert.deepEqual(d("MESSAGE_REACTION_ADD", { user_id: "8", channel_id: "2", message_id: "1", emoji: { name: "👍" } }), [], "a DM");
   assert.deepEqual(d("GUILD_DELETE", { id: "3", unavailable: true }), []);
   assert.deepEqual(d("GUILD_DELETE", { id: "3" }), [{ type: "dispatch", event: { kind: "guild_removed", guild_id: "3" } }]);
   assert.deepEqual(d("GUILD_CREATE", { id: "3", name: "x", channels: [] }), []);

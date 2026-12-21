@@ -136,3 +136,22 @@ test("summarizeNames names the first few and counts the rest", () => {
   assert.deepEqual(summarizeNames(thumbs.people, label, 2), { names: ["Bo", "Me Person"], others: 1 });
   assert.deepEqual(summarizeNames(thumbs.people, label), { names: ["Bo", "Me Person", "ann"], others: 0 });
 });
+
+test("Discord reactions (#1180) count in a tab without naming anyone, and an imported-only emoji has its tab", () => {
+  const tabs = buildReactionBreakdown(
+    [
+      { emoji: "👍", user_ids: [ANN], imported: 3 },
+      { emoji: "🔥", user_ids: [], imported: 2 },
+    ],
+    ME,
+    profiles,
+  );
+  assert.deepEqual(
+    tabs.map((x) => [x.key, x.count, x.imported, x.people.length]),
+    [
+      [ALL_TAB_KEY, 6, 5, 1],
+      ["👍", 4, 3, 1],
+      ["🔥", 2, 2, 0],
+    ],
+  );
+});

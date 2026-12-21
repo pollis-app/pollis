@@ -126,6 +126,7 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "discord_move_name_owed",
     "ingest_record",
     "ingest_pin",
+    "ingest_reaction",
     "ingest_keystate",
     "ingest_entry",
     "ingest_wrap",
@@ -223,6 +224,12 @@ pub const EXEMPT_FROM_USER_PURGE: &[(&str, &str)] = &[
         "Group-owned (#1180): the Discord pins of the group's imported messages, sealed to \
          its ingest key, until a member's device applies them. It names no Pollis account; \
          it goes with its group or with Undo.",
+    ),
+    (
+        "ingest_reaction",
+        "Group-owned (#1180): the Discord reaction counts of the group's imported messages, \
+         sealed to its ingest key. It names no Pollis account (counts, not reactors); it goes \
+         with its message, its group or with Undo.",
     ),
     (
         "discord_move",
@@ -637,6 +644,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     crate::messages::mark_released_objects(conn, &released).await?;
     conn.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_pin WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM ingest_reaction WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_keystate WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_entry WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_wrap WHERE group_id = ?1", gid()).await?;
