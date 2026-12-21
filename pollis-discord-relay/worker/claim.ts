@@ -34,7 +34,7 @@
 
 import { base64url } from "./crypto.ts";
 import { discord } from "./discord-api.ts";
-import { canManageGuild, canViewChannel, isSnowflake } from "./discord.ts";
+import { canManageGuild, canViewChannel, isSnowflake, taggableRoles } from "./discord.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { checkState, signState } from "./ticket.ts";
 import { callDoJson } from "./http.ts";
@@ -187,8 +187,8 @@ async function claimKey(env: Env): Promise<CryptoKey | null> {
 }
 
 /** The attestation: `<payload b64url>.<signature b64url>`. */
-/** What a claim proves about the moving server. `channels`: see [`guildProof`]. */
-export type GuildProof = { id: string; manage: boolean; channels?: string[] };
+/** What a claim proves about the moving server. `channels`, `roles`: see [`guildProof`]. */
+export type GuildProof = { id: string; manage: boolean; channels?: string[]; roles?: string[] };
 
 export async function attest(
   env: Env,
@@ -294,9 +294,14 @@ export async function guildProof(env: Env, guildId: string, userId: string): Pro
   if (guild.kind !== "ok" || member.kind !== "ok") {
     return null;
   }
-  const g = guild.body as { id: string; owner_id?: string; roles?: { id: string; permissions?: string }[] };
+  const g = guild.body as { id: string; owner_id?: string; roles?: { id: string; permissions?: string; managed?: boolean; tags?: unknown }[] };
   const m = member.body as { roles?: string[] };
   const proof: GuildProof = { id: guildId, manage: canManageGuild(g, m, userId) };
+  // #294: the roles they hold there, which put them in the group's tags made from those roles.
+  const roles = taggableRoles(g, m);
+  if (roles.length > 0) {
+    proof.roles = roles;
+  }
   const groupId = bound.body.binding.group_id;
   const channels = typeof groupId === "string" ? await viewableSecretChannels(env, guildId, groupId, g, m, userId) : [];
   if (channels === "busy") {

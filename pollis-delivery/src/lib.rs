@@ -63,6 +63,7 @@ pub mod redact;
 pub mod room_id;
 pub mod secret_channels;
 pub mod session;
+pub mod tags;
 pub mod teardown;
 pub mod util;
 pub mod vault;
@@ -504,6 +505,11 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<aliases::SetGroupAliasBody as DsRequest>::PATH, post(aliases::set_group_alias))
         .route(<aliases::ResetGroupAliasBody as DsRequest>::PATH, post(aliases::reset_group_alias))
         .route(<aliases::GroupAliasesBody as DsRequest>::PATH, post(aliases::read_group_aliases))
+        .route(<pollis_api::tags::CreateGroupTagBody as DsRequest>::PATH, post(tags::create_tag))
+        .route(<pollis_api::tags::UpdateGroupTagBody as DsRequest>::PATH, post(tags::update_tag))
+        .route(<pollis_api::tags::DeleteGroupTagBody as DsRequest>::PATH, post(tags::delete_tag))
+        .route(<pollis_api::tags::GroupTagMembersBody as DsRequest>::PATH, post(tags::set_members))
+        .route(<pollis_api::tags::GroupTagsBody as DsRequest>::PATH, post(tags::read_tags))
         .route(<aliases::MyAliasesBody as DsRequest>::PATH, post(aliases::read_my_aliases))
         // Pinned messages (#99): ciphertext only.
         .route(<pins::UpsertPinKeystateBody as DsRequest>::PATH, post(pins::upsert_keystate))
@@ -533,6 +539,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<ingest::RelayAttachmentClaimBody as DsRequest>::PATH, post(ingest::relay_attachment_claim))
         .route(<ingest::RelayAttachmentRegisterBody as DsRequest>::PATH, post(ingest::relay_attachment_register))
         .route(<ingest::RelayFinishBody as DsRequest>::PATH, post(ingest::relay_finish))
+        .route(<pollis_api::tags::RelayMemberRolesBody as DsRequest>::PATH, post(tags::relay_member_roles))
         // The Vault (#107).
         .route(<vault::SaveVaultMessageBody as DsRequest>::PATH, post(vault::save_vault_message))
         .route(<vault::DeleteVaultMessageBody as DsRequest>::PATH, post(vault::delete_vault_message))

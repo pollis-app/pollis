@@ -938,13 +938,22 @@ async fn finish(
         // names them, and that set is `send::direct_mentions`; `@all` does not pierce a mute).
         // #2429: a message from another platform never notifies: muted, never a mention. Its
         // sender asks the DS for no push; this covers an older sender that still asked for one.
-        let mention = !is_dm
+        let parsed = crate::commands::messages::Mentions::parse(&row.content);
+        let mut mention = !is_dm
             && !row.from_elsewhere
-            && !crate::commands::messages::direct_mentions(
-                &crate::commands::messages::Mentions::parse(&row.content),
-                &[(user_id.to_string(), my_name.clone())],
-            )
-            .is_empty();
+            && !crate::commands::messages::direct_mentions(&parsed, &[(user_id.to_string(), my_name.clone())])
+                .is_empty();
+        // A `@tag` this user is in pierces a mute as `@username` does (#294); the group's tags
+        // are read only for an unread message of a muted channel that names someone else.
+        if !mention
+            && !is_dm
+            && !row.from_elsewhere
+            && !row.read
+            && mutes.contains(&row.conversation_id)
+            && parsed.tokens().iter().any(|t| *t != my_name.to_lowercase())
+        {
+            mention = tag_mentions_me(state, user_id, &row.conversation_id, &row.sender_id, parsed.tokens(), deadline).await;
+        }
         let read = row.read;
         let muted = read || row.from_elsewhere || (!is_dm && !mention && mutes.contains(&row.conversation_id));
         let sender_name = aliases
@@ -1201,6 +1210,28 @@ async fn alias_names(
 
 /// The channels this user muted, asked only when a channel message is in the answer. A failed
 /// read counts as nothing muted: the DS already skipped muted recipients when it sent the push.
+/// Whether `tokens` name a tag of `conversation_id`'s group that `user_id` is in and that
+/// `sender_id` may mention (#294). Within the deadline; anything failing is no.
+async fn tag_mentions_me(
+    state: &Arc<AppState>,
+    user_id: &str,
+    conversation_id: &str,
+    sender_id: &str,
+    tokens: &[String],
+    deadline: Instant,
+) -> bool {
+    let read = async {
+        let group = crate::commands::ds_reads::group(state, conversation_id, user_id, false).await?;
+        let sender_is_admin = group.members.iter().any(|m| m.user_id == sender_id && m.role == "admin");
+        let tags = crate::commands::groups::list_group_tags(state, group.group_id.clone()).await?;
+        let me = [(user_id.to_string(), String::new())];
+        Ok::<bool, crate::error::Error>(
+            !crate::commands::groups::tag_mention_audience(tokens, &tags, sender_is_admin, &me).is_empty(),
+        )
+    };
+    matches!(tokio::time::timeout_at(deadline.into(), read).await, Ok(Ok(true)))
+}
+
 async fn channel_mutes(
     state: &Arc<AppState>,
     user_id: &str,

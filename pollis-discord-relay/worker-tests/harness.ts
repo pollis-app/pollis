@@ -141,6 +141,8 @@ export const U_ADMIN_EVERYONE = "200000000000000004";
 export const U_OWNER2 = "200000000000000005";
 export const R_MOD = "300000000000000001";
 export const R_MEMBER = "300000000000000002";
+export const R_BOT = "300000000000000003";
+export const R_BOOSTER = "300000000000000004";
 
 export const CH = {
   CATEGORY: "400000000000000001",
@@ -159,7 +161,7 @@ interface MockGuild {
   id: string;
   name: string;
   owner_id: string;
-  roles: { id: string; name: string; permissions: string }[];
+  roles: { id: string; name: string; permissions: string; managed?: boolean; mentionable?: boolean; position?: number; tags?: Record<string, unknown> }[];
   members: Map<string, string[]>;
   channels: Record<string, unknown>[];
   /** The server's custom emoji (`GET /guilds/{id}` → `emojis`); absent: one, `:dragon:`. */
@@ -209,12 +211,15 @@ export class MockDiscord {
       owner_id: U_OWNER,
       roles: [
         everyone("1024"),
-        { id: R_MOD, name: "Mods", permissions: "32" },
-        { id: R_MEMBER, name: "Members", permissions: "66560" },
+        { id: R_MOD, name: "Mods", permissions: "32", position: 3, mentionable: true },
+        { id: R_MEMBER, name: "Members", permissions: "66560", position: 1 },
+        // #294: an integration's own role (a bot's) and the booster role, which never become tags.
+        { id: R_BOT, name: "Some Bot", permissions: "0", position: 4, managed: true, tags: { bot_id: "400000000000000001" } },
+        { id: R_BOOSTER, name: "Server Booster", permissions: "0", position: 2, managed: true, tags: { premium_subscriber: null } },
       ],
       members: new Map([
         [U_OWNER, []],
-        [U_MOD, [R_MOD]],
+        [U_MOD, [R_MOD, R_BOOSTER]],
         [U_PLAIN, [R_MEMBER]],
         [U_ADMIN_EVERYONE, []],
       ]),
@@ -532,6 +537,8 @@ export class FakeDs {
   /** Groups whose writer was registered with `name_from_server` (#2545). */
   nameFromServer = new Set<string>();
   bucket = new Map<string, Uint8Array>();
+  /** The role changes the relay reported (`/v1/relay/member-roles`, #294). */
+  memberRoles: { group_id: string; discord_user_id: string; roles: string[] }[] = [];
   log: string[] = [];
 
   async sha(s: string): Promise<string> {
@@ -629,6 +636,10 @@ export class FakeDs {
         if (this.states.get(g) === "linking") {
           this.linkErrors.set(g, String(body.error));
         }
+        return ok();
+      case "/v1/relay/member-roles":
+        // A claimed member's roles changed on Discord (#294).
+        this.memberRoles.push({ group_id: g, discord_user_id: String(body.discord_user_id), roles: body.roles as string[] });
         return ok();
       case "/v1/relay/finish":
         this.finished.set(g, body.lock_channels === true);

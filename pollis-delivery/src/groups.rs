@@ -459,6 +459,8 @@ pub async fn apply_leave_group_noting(
     let tx = crate::db::write_tx(conn).await?;
     // #2555: out of every secret channel of the group first, explicitly.
     let left_secret = crate::secret_channels::leave_all_in_group(&tx, &body.group_id, &user).await?;
+    // #294: and out of its tags.
+    crate::tags::leave_all_in_group(&tx, &body.group_id, &user).await?;
     tx.execute(
         "DELETE FROM group_member WHERE group_id = ?1 AND user_id = ?2",
         libsql::params![body.group_id.clone(), user.clone()],
@@ -902,6 +904,8 @@ pub async fn apply_remove_member_noting(
     // #2555: out of every secret channel of the group, explicitly, with the membership.
     let left_secret =
         crate::secret_channels::leave_all_in_group(&tx, &body.group_id, &body.user_id).await?;
+    // #294: and out of its tags.
+    crate::tags::leave_all_in_group(&tx, &body.group_id, &body.user_id).await?;
     tx.execute(
         "DELETE FROM group_member WHERE group_id = ?1 AND user_id = ?2",
         libsql::params![body.group_id.clone(), body.user_id.clone()],
@@ -1826,6 +1830,8 @@ pub async fn apply_redeem_invite_link_with(
     let mut admin = false;
     // The secret channels the proof says they could view on Discord (#2555).
     let mut discord_channels: Vec<String> = Vec::new();
+    // The checked proof, for the tags of the roles it lists (#294).
+    let mut discord_att: Option<pollis_api::discord_claim::Attestation> = None;
     if discord_gated {
         let guild = crate::ingest::move_guild(conn, &group_id).await?;
         let checked = match (guild, body.discord_proof.as_ref()) {
@@ -1844,10 +1850,11 @@ pub async fn apply_redeem_invite_link_with(
             record_redemption(conn, &body.attempt_id, Some(&link_id), &user, false).await?;
             return Ok(RedeemOutcome::Rejected);
         };
-        if let Some(g) = att.guild {
+        if let Some(g) = att.guild.as_ref() {
             admin = g.manage;
-            discord_channels = g.channels;
+            discord_channels = g.channels.clone();
         }
+        discord_att = Some(att);
     }
 
     // Already a member: idempotent success, no use burned.
@@ -1860,6 +1867,9 @@ pub async fn apply_redeem_invite_link_with(
             .await?;
         }
         crate::secret_channels::admit_from_discord(conn, &group_id, &user, &discord_channels).await?;
+        if let Some(att) = discord_att.as_ref() {
+            crate::tags::apply_discord_proof(conn, &group_id, &user, att).await?;
+        }
         let group_name = group_name(conn, &group_id).await?;
         return Ok(RedeemOutcome::Joined {
             group_id,
@@ -1903,6 +1913,10 @@ pub async fn apply_redeem_invite_link_with(
     .await?;
     // Now a member: into the secret channels they could view on Discord (#2555).
     crate::secret_channels::admit_from_discord(&tx, &group_id, &user, &discord_channels).await?;
+    // And into the tags of the Discord roles they hold (#294).
+    if let Some(att) = discord_att.as_ref() {
+        crate::tags::apply_discord_proof(&tx, &group_id, &user, att).await?;
+    }
     tx.commit().await?;
 
     let group_name = group_name(conn, &group_id).await?;

@@ -977,6 +977,40 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             groups::reset_group_alias(group_id, user_id, requester_id, &state()?).await?;
             ok(())
         }
+        // Group tags (#294).
+        "list_group_tags" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(groups::list_group_tags(&state()?, group_id).await?)
+        }
+        "create_group_tag" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let name: String = arg(&args, "name")?;
+            let mentionable: bool = arg(&args, "mentionable")?;
+            let member_ids: Vec<String> = arg_opt(&args, "memberIds")?.unwrap_or_default();
+            ok(groups::create_group_tag(&state()?, group_id, name, mentionable, member_ids).await?)
+        }
+        "update_group_tag" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let tag_id: String = arg(&args, "tagId")?;
+            let name: Option<String> = arg_opt(&args, "name")?;
+            let mentionable: Option<bool> = arg_opt(&args, "mentionable")?;
+            groups::update_group_tag(&state()?, group_id, tag_id, name, mentionable).await?;
+            ok(())
+        }
+        "delete_group_tag" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let tag_id: String = arg(&args, "tagId")?;
+            groups::delete_group_tag(&state()?, group_id, tag_id).await?;
+            ok(())
+        }
+        "set_group_tag_members" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let tag_id: String = arg(&args, "tagId")?;
+            let add: Vec<String> = arg_opt(&args, "add")?.unwrap_or_default();
+            let remove: Vec<String> = arg_opt(&args, "remove")?.unwrap_or_default();
+            groups::set_group_tag_members(&state()?, group_id, tag_id, add, remove).await?;
+            ok(())
+        }
         "create_group" => {
             let name: String = arg(&args, "name")?;
             let description: Option<String> = arg_opt(&args, "description")?;
@@ -2107,6 +2141,12 @@ mod tests {
             "list_my_aliases",
             "set_group_alias",
             "reset_group_alias",
+            // #294
+            "list_group_tags",
+            "create_group_tag",
+            "update_group_tag",
+            "delete_group_tag",
+            "set_group_tag_members",
             // #2031
             "create_channel_category",
             "rename_channel_category",

@@ -496,9 +496,10 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
         }
         joined = true;
         admin = made_admin;
-    } else if att.guild.as_ref().is_some_and(|g| g.manage || !g.channels.is_empty()) {
+    } else if att.guild.is_some() {
         // A member who manages the moving server becomes an admin, and (#2555) one who could
-        // view a private channel on Discord joins its secret channel here.
+        // view a private channel on Discord joins its secret channel here. Every member joins
+        // the tags of the roles they hold there, and later role changes on Discord follow (#294).
         let body = pollis_api::ingest::DiscordClaimRoleBody {
             group_id: entry.group_id.clone(),
             proof: proof.clone(),

@@ -32,13 +32,14 @@
  *   POST /__test/fail_key { count }                   the next `count` rotation reports answer 503
  *   POST /__test/private { channel }                  the channel is for the Mods role only (#2555)
  *   POST /__test/emojis { emojis }                    the server's custom emoji: [{ id, name, animated }]
+ *   POST /__test/member_roles { user, roles }         a member's roles change on Discord, and the Gateway says so (#294)
  *   GET  /__cdn/<path>                                Discord's CDN as the app reads it: what `/__test/cdn` set at <path>
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { AVATAR_PNG, CH, G1, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
+import { AVATAR_PNG, CH, G1, R_MEMBER, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
 
 /** How many more `/v1/moves/undo` calls answer 503 (`/__test/fail_undo`). */
 let failUndo = 0;
@@ -115,7 +116,7 @@ const server = createServer(async (req, res) => {
     }
     switch (url.pathname) {
       case "/__test/ids":
-        send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, moderator: U_MOD, member: U_PLAIN, outsider: U_OWNER2 }));
+        send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, moderator: U_MOD, member: U_PLAIN, outsider: U_OWNER2, roles: { mod: R_MOD, member: R_MEMBER } }));
         return;
       case "/__test/authorize": {
         const state = new URL(input.url).searchParams.get("state") as string;
@@ -182,6 +183,13 @@ const server = createServer(async (req, res) => {
           ];
         }
         send(res, 200, "application/json", JSON.stringify({ ok: ch !== undefined }));
+        return;
+      }
+      case "/__test/member_roles": {
+        // A member's roles change on Discord (#294): the server says so, then the Gateway does.
+        const g = relay.mock.guilds.get(G1);
+        g?.members.set(input.user, input.roles);
+        send(res, 200, "application/json", await gateway({ kind: "member_roles", user_id: input.user, roles: input.roles }));
         return;
       }
       case "/__test/edit":

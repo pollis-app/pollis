@@ -12,6 +12,7 @@ mod invites;
 mod join_requests;
 mod membership;
 mod secret_channels;
+mod tags;
 mod types;
 
 pub use types::{
@@ -35,6 +36,14 @@ pub use aliases::{
     list_group_aliases, list_my_aliases, reset_group_alias, set_group_alias, GroupAlias,
 };
 pub(crate) use aliases::{cache_group_aliases, cached_alias_name};
+
+pub use tags::{
+    create_group_tag, delete_group_tag, list_group_tags, set_group_tag_members, update_group_tag, GroupTag,
+};
+pub(crate) use tags::{
+    add_to_role_tags, mention_audience as tag_mention_audience, seed_from_discord_roles, tags_for_tokens,
+    DiscordRole,
+};
 
 pub use channels::{
     create_channel, create_channel_category, delete_channel, delete_channel_category,

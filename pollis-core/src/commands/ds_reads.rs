@@ -657,6 +657,20 @@ pub(crate) async fn group_aliases(
     ds_post_json(state, &body).await
 }
 
+/// Every tag of `group_id` (#294), with its members; `authorized: false` when the caller is not
+/// a current member.
+pub(crate) async fn group_tags(
+    state: &Arc<AppState>,
+    user_id: &str,
+    group_id: &str,
+) -> Result<pollis_api::tags::GroupTagsResponse> {
+    let body = pollis_api::tags::GroupTagsBody {
+        group_id: group_id.to_string(),
+        user_id: Some(user_id.to_string()),
+    };
+    ds_post_json(state, &body).await
+}
+
 /// Every alias this account owns (#2003), in any group.
 pub(crate) async fn my_aliases(
     state: &Arc<AppState>,

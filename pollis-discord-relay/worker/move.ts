@@ -32,6 +32,7 @@ import {
   SEND_MESSAGES,
   serverProfile,
   snowflakeGt,
+  taggableRoles,
 } from "./discord.ts";
 import { AUTHOR_PREFIX, type AuthorProfile, AVATAR_MAX_BYTES, AVATAR_PREFIX, avatarPath, avatarUrl, PROFILE_TTL_MS, serverName } from "./authors.ts";
 import { discord, type DiscordResult } from "./discord-api.ts";
@@ -438,6 +439,8 @@ export class Move {
           return json(await this.event(body));
         case "key":
           return json(await this.rotateKey(body));
+        case "member_roles":
+          return json(await this.memberRoles(body));
         case "guild_removed":
           return json(await this.guildRemoved());
         case "status":
@@ -1474,12 +1477,66 @@ export class Move {
     }
   }
 
+  // ---- roles (#294) ----
+
+  /**
+   * `/v1/moves/member-roles` (admins): the roles `discord_user_id` holds on the server, the
+   * ones the group has tags for (`taggableRoles`), so an admin assigning that Discord author to a
+   * member can put the member in those tags. Empty when they are no longer in the server.
+   */
+  private async memberRoles(body: Record<string, unknown>) {
+    const { meta } = await this.admin(body);
+    if (!meta.guild_id || meta.state === "finished" || meta.state === "linking") {
+      throw new HttpError(409, "not_linked", "The bot is not in the server.");
+    }
+    if (!isSnowflake(body.discord_user_id)) {
+      throw badRequest("discord_user_id is not a Discord id.");
+    }
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    if (guild.kind !== "ok") {
+      throw discordFailure(guild);
+    }
+    const member = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}/members/${body.discord_user_id}`, auth: "bot" });
+    if (member.kind === "error" && member.status === 404) {
+      return { roles: [] };
+    }
+    if (member.kind !== "ok") {
+      throw discordFailure(member);
+    }
+    return { roles: taggableRoles(guild.body as { id: string; roles?: [] }, member.body as { roles?: unknown }) };
+  }
+
+  /**
+   * A member's roles changed on Discord while the move copies or is live (`GUILD_MEMBER_UPDATE`,
+   * only with the Server Members intent, `DISCORD_MEMBER_INTENT`): the DS sets the tags of the
+   * member who claimed that account, if anyone did, to match. The relay never learns who.
+   */
+  private async memberUpdate(meta: MoveMeta, body: Record<string, unknown>) {
+    if (!meta.writer || !meta.guild_id || !isSnowflake(body.user_id) || !Array.isArray(body.roles)) {
+      return { forwarded: false };
+    }
+    // The server's roles, to leave out `@everyone` and the managed ones, as a claim does.
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    if (guild.kind !== "ok") {
+      return { forwarded: false };
+    }
+    const roles = taggableRoles(guild.body as { id: string; roles?: [] }, { roles: body.roles });
+    const r = await dsPost(this.env, "/v1/relay/member-roles", { group_id: meta.group_id, discord_user_id: body.user_id, roles }, meta.writer);
+    if (r.status === 401 && (await this.current(meta))) {
+      await this.stop(meta);
+    }
+    return { forwarded: r.status === 200 };
+  }
+
   // ---- live forwarding ----
 
   private async event(body: Record<string, unknown>) {
     const meta = await this.meta();
     if (!meta || (meta.state !== "copying" && meta.state !== "live")) {
       return { forwarded: false };
+    }
+    if (body.kind === "member_roles") {
+      return await this.memberUpdate(meta, body);
     }
     const ch = await this.state.storage.get<MoveChannel>(chanKey(String(body.channel_id)));
     if (!ch) {
