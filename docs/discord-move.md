@@ -98,6 +98,9 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 - `private` is true when `@everyone` cannot view it on Discord. Private channels propose `create`:
   a new **secret channel** (#2555), which only its members see. The admin moving it starts it;
   the people who could view it on Discord join it as each claims their account (see Claiming).
+  The move does not give it to roles (#2581): Discord's view permission also depends on member
+  overwrites, denies and Administrator, so role sync could admit someone Discord kept out. An
+  admin can give it to roles afterwards (`.codesight/wiki/roles.md`).
   A private channel never merges into a public channel (`DiscordMoveFailed`), and a public one
   proposes a merge only into a public channel.
 - `retention_warning` is set when the group's message retention would delete history the server

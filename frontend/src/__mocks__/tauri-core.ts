@@ -38,6 +38,8 @@ interface MockChannel {
   visibility?: 'public' | 'secret';
   /** #2555: a secret channel's members, as `secret_channel_member` holds them. */
   members?: MockSecretMember[];
+  /** #2581: the roles a secret channel is given to (`admin` or role ids). */
+  role_ids?: string[];
 }
 
 /** #2555: one row of a secret channel's member list. */
@@ -45,6 +47,8 @@ interface MockSecretMember {
   user_id: string;
   added_by: string;
   added_at: string;
+  /** #2581: `false` for someone in it only through its roles. */
+  direct?: boolean;
 }
 
 /** #2031: a group's channel category. */
@@ -391,7 +395,44 @@ function adminRoleMock(groupId: string, roleId: string): MockGroupRole {
 
 /** #294: the DS wakes the group's rooms when its tags change. */
 function emitRolesChanged(groupId: string): void {
+  // #2581: the group's secret channels follow their roles first, as the DS's triggers do.
+  syncRoleChannels(groupId);
   queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'roles_changed', group_id: groupId }));
+}
+
+/** #2581: who holds role `roleId` of `groupId` (the Admin role is the group's admins). */
+function roleHolders(groupId: string, roleId: string): string[] {
+  if (roleId === 'admin') {
+    return adminRoleOf(groupId).member_ids;
+  }
+  return store.groupRoles.find((x) => x.id === roleId && x.group_id === groupId)?.member_ids ?? [];
+}
+
+/** #2581: the channel's roles `userId` holds. */
+function rolesHeld(channel: MockChannel, userId: string): string[] {
+  return (channel.role_ids ?? []).filter((r) => roleHolders(channel.group_id, r).includes(userId));
+}
+
+/**
+ * #2581: keep every role-synced secret channel of `groupId` in step with its roles, as migration
+ * 000078's triggers do: holders join (`direct: false`), and someone in it only through roles they
+ * no longer hold leaves. A direct member always stays.
+ */
+function syncRoleChannels(groupId: string): void {
+  const me = store.session?.id ?? '';
+  for (const channel of store.channels[groupId] ?? []) {
+    if (channel.visibility !== 'secret' || !(channel.role_ids ?? []).length && !(channel.members ?? []).some((m) => m.direct === false)) {
+      continue;
+    }
+    const kept = (channel.members ?? []).filter((m) => m.direct !== false || rolesHeld(channel, m.user_id).length > 0);
+    const holders = new Set((channel.role_ids ?? []).flatMap((r) => roleHolders(groupId, r)));
+    for (const user_id of holders) {
+      if (!kept.some((m) => m.user_id === user_id)) {
+        kept.push({ user_id, added_by: me, added_at: nowIso(), direct: false });
+      }
+    }
+    channel.members = kept;
+  }
 }
 
 /** #1180: one group's Discord move, as the mock core and relay hold it (`e2e/discord-move*.spec.ts`). */
@@ -3296,7 +3337,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
 
     case 'create_channel': {
-      const { groupId, name, description, categoryId, visibility, memberIds } = args as {
+      const { groupId, name, description, categoryId, visibility, memberIds, roleIds } = args as {
         groupId: string;
         name: string;
         description?: string | null;
@@ -3304,6 +3345,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         categoryId?: string | null;
         visibility?: 'public' | 'secret' | null;
         memberIds?: string[] | null;
+        roleIds?: string[] | null;
       };
       refuseTakenChannelName(store.channels[groupId] ?? [], name, null);
       const secret = visibility === 'secret';
@@ -3326,11 +3368,15 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
               added_by: me,
               added_at: nowIso(),
             })),
+            role_ids: [...(roleIds ?? [])],
           }
           : {}),
       };
       // #2031: at the bottom of its block.
       store.channels[groupId] = appendChannel(store.channels[groupId] ?? [], store.categories[groupId] ?? [], channel);
+      if (secret && (roleIds ?? []).length > 0) {
+        syncRoleChannels(groupId);
+      }
       return channelOut(channel);
     }
 
@@ -3339,7 +3385,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { channelId } = args as { channelId: string; requesterId?: string };
       const channel = secretChannelForMember(channelId);
       const roster = store.groupMembers[channel.group_id] ?? [];
-      return (channel.members ?? []).map((m) => {
+      const members = (channel.members ?? []).map((m) => {
         const row = roster.find((r) => r.user_id === m.user_id);
         return {
           user_id: m.user_id,
@@ -3348,8 +3394,23 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
           avatar_url: row?.avatar_url ?? null,
           added_by: m.added_by,
           added_at: m.added_at,
+          direct: m.direct !== false,
+          role_ids: rolesHeld(channel, m.user_id),
         };
       });
+      return { members, role_ids: [...(channel.role_ids ?? [])] };
+    }
+
+    // #2581: give a secret channel to exactly these roles (an admin who is in it).
+    case 'set_secret_channel_roles': {
+      const { channelId, roleIds } = args as { channelId: string; roleIds: string[]; requesterId?: string };
+      const channel = secretChannelForMember(channelId);
+      if (roleInGroup(channel.group_id) !== 'admin') {
+        throw 'core_error:group_admin_only: only group admins can do that';
+      }
+      channel.role_ids = [...new Set(roleIds)];
+      syncRoleChannels(channel.group_id);
+      return null;
     }
 
     case 'add_secret_channel_members': {
@@ -3362,7 +3423,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       refuseNeedsUpdate(channel.group_id, userIds);
       const me = store.session?.id ?? '';
       for (const id of userIds) {
-        if (!(channel.members ?? []).some((m) => m.user_id === id)) {
+        const row = (channel.members ?? []).find((m) => m.user_id === id);
+        if (row) {
+          // #2581: in through a role, now added directly too.
+          row.direct = true;
+        } else {
           channel.members = [...(channel.members ?? []), { user_id: id, added_by: me, added_at: nowIso() }];
         }
       }
@@ -3372,6 +3437,10 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'leave_secret_channel': {
       const { channelId, userId } = args as { channelId: string; userId: string };
       const channel = secretChannelForMember(channelId);
+      // #2581: someone the channel's roles keep in it leaves only by losing them.
+      if (rolesHeld(channel, userId).length > 0) {
+        throw "core_error:secret_channel_through_role: You're in this channel through a role. An admin can take you out of the role.";
+      }
       channel.members = (channel.members ?? []).filter((m) => m.user_id !== userId);
       // The last member out deletes the channel, history and all.
       if (channel.members.length === 0) {

@@ -497,7 +497,10 @@
     "picker": {
       "search": "メンバーを検索",
       "noMatch": "該当する人がいません。",
-      "nameWithHandle": "{{name}}（@{{handle}}）"
+      "nameWithHandle": "{{name}}（@{{handle}}）",
+      "rolesLead": "選んだロールを持つ全員がこのチャンネルに参加し、あとからそのロールを付与された人も参加します。",
+      "throughRole": "{{name}} · ロール経由",
+      "throughRoleSub": "ロール経由で参加"
     },
     "create": {
       "visibilityLabel": "見られる人",
@@ -518,7 +521,18 @@
       "heading": "参加している人",
       "lead": "このチャンネルを見て読めるのはこの人たちだけです。",
       "loadFailed": "参加している人を読み込めませんでした。",
-      "addPeople": "人を追加"
+      "addPeople": "人を追加",
+      "addPeopleOrRoles": "人またはロールを追加",
+      "throughRole": "{{roles}} 経由"
+    },
+    "roles": {
+      "heading": "ロール",
+      "lead": "これらのロールのいずれかを持つ全員がこのチャンネルに参加しています。ロールを付与された人は参加し、ロールを外された人は退出します。ただし、個別に追加された人は残ります。",
+      "empty": "このチャンネルはどのロールにも付与されていません。「人またはロールを追加」からロールに付与できます。",
+      "remove": "外す",
+      "removeLabel": "@{{role}} をこのチャンネルから外す",
+      "removing": "外しています…",
+      "removeFailed": "ロールを外せませんでした。"
     },
     "leave": {
       "heading": "退出",
@@ -528,7 +542,8 @@
       "confirm": "チャンネルから退出",
       "confirmLast": "退出して削除",
       "leaving": "退出中…",
-      "failed": "チャンネルから退出できませんでした。"
+      "failed": "チャンネルから退出できませんでした。",
+      "throughRole": "あなたは {{roles}} 経由でこのチャンネルに参加しています。管理者はあなたをロールから外せます。"
     },
     "add": {
       "pageTitle": "人を追加 — {{channel}}",

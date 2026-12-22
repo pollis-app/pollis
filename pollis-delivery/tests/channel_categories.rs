@@ -159,6 +159,7 @@ async fn create_ch(c: &Connection, actor: &str, group: &str, id: &str, category:
         visibility: None,
         member_ids: Vec::new(),
         discord_move: false,
+        role_ids: Vec::new(),
     };
     apply_create_channel(c, Some(actor), &body).await.unwrap()
 }

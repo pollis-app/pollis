@@ -84,6 +84,11 @@ pub struct CreateChannelBody {
     /// the group's move is in review.
     #[serde(default)]
     pub discord_move: bool,
+    /// The roles a secret channel is given to from the start (#2581): `admin` or roles of the
+    /// group. Everyone holding one joins, now and whenever they are given it. Admins only; must
+    /// be empty for a public channel. An older client never sends it.
+    #[serde(default)]
+    pub role_ids: Vec<String>,
 }
 
 /// `POST /v1/channels/secret/add` — add group members to a secret channel (#2555).
@@ -100,6 +105,23 @@ pub struct AddSecretChannelMembersBody {
 /// The code of a refused secret-channel create or add (#2555, 409): some of the people named
 /// have no device whose build can show a secret channel. The body lists them as `user_ids`.
 pub const SECRET_CHANNEL_NEEDS_UPDATE: &str = "needs_update";
+
+/// `POST /v1/channels/secret/roles` — the roles a secret channel is given to (#2581), as a whole
+/// new set: `admin` (the built-in Admin role) or roles of its group. Everyone holding one is in
+/// the channel; someone who loses every one of them leaves it, unless they were added directly.
+/// An admin of the group who is in the channel.
+#[derive(Serialize, Deserialize)]
+pub struct SetSecretChannelRolesBody {
+    pub channel_id: String,
+    pub role_ids: Vec<String>,
+    /// The admin; bound to the authenticated user when signed.
+    #[serde(default)]
+    pub requester_id: Option<String>,
+}
+
+/// The code of a refused secret-channel leave (#2581, 409): the leaver is in the channel through
+/// one of its roles, so only losing the role takes them out (Discord's model).
+pub const SECRET_CHANNEL_THROUGH_ROLE: &str = "through_role";
 
 /// `POST /v1/channels/secret/leave` — leave a secret channel (#2555). The last
 /// member out deletes it, history and all.

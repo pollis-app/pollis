@@ -14,13 +14,15 @@ interface PersonRowProps {
   testId: string;
   /** A row action, at the row's end (a role's Remove). */
   action?: React.ReactNode;
+  /** #2581: a muted line after the name, such as the roles that keep someone in a channel. */
+  note?: string;
 }
 
 /**
  * One person in a settings page's list of people: a secret channel's members (#2555) and a role's
  * (#294). The avatar, the name (the handle beside a display name), "(you)", then any action.
  */
-export const PersonRow: React.FC<PersonRowProps> = ({ person, isSelf, testId, action }) => {
+export const PersonRow: React.FC<PersonRowProps> = ({ person, isSelf, testId, action, note }) => {
   const { t } = useTranslation("channels");
   return (
     <li className="flex items-center gap-3 min-w-0" data-testid={testId}>
@@ -30,6 +32,11 @@ export const PersonRow: React.FC<PersonRowProps> = ({ person, isSelf, testId, ac
         <bdi className="truncate text-secondary text-muted">@{person.username}</bdi>
       )}
       {isSelf && <span className="shrink-0 text-secondary text-muted">{t("members.self")}</span>}
+      {note && (
+        <span className="truncate text-secondary text-muted" data-testid={`${testId}-note`}>
+          {note}
+        </span>
+      )}
       {action && (
         <>
           <span className="flex-1" />

@@ -18,13 +18,15 @@ mod types;
 pub use types::{
     Channel, ChannelCategory, CreatedInviteLink, Group, GroupInvite, GroupMember, GroupPreview,
     GroupWithChannels, HiddenSecretChannel, InviteLinkSummary, InvitePreview, JoinRequest,
-    PendingInvite, RedeemedInvite, SecretChannelMember,
+    PendingInvite, RedeemedInvite, SecretChannelMember, SecretChannelMembers,
 };
 
 pub use secret_channels::{
     add_secret_channel_members, leave_secret_channel, list_secret_channel_members,
+    set_secret_channel_roles, join_new_secret_channels,
 };
 pub(crate) use secret_channels::member_ids as secret_channel_member_ids;
+pub(crate) use secret_channels::join_unjoined as join_unjoined_secret_channels;
 pub(crate) use channels::create_channel_for;
 
 pub use groups::{

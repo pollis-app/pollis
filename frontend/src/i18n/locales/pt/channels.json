@@ -509,7 +509,10 @@
     "picker": {
       "search": "Pesquisar pessoas",
       "noMatch": "Ninguém corresponde.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "nameWithHandle": "{{name}} (@{{handle}})",
+      "rolesLead": "Todos com um cargo que você escolher estão no canal, e quem receber esse cargo depois entra nele.",
+      "throughRole": "{{name}} · por um cargo",
+      "throughRoleSub": "Dentro por um cargo"
     },
     "create": {
       "visibilityLabel": "Quem pode ver",
@@ -530,7 +533,18 @@
       "heading": "Quem está nele",
       "lead": "Só estas pessoas podem ver ou ler este canal.",
       "loadFailed": "Não foi possível carregar quem está nele.",
-      "addPeople": "Adicionar pessoas"
+      "addPeople": "Adicionar pessoas",
+      "addPeopleOrRoles": "Adicionar pessoas ou cargos",
+      "throughRole": "por {{roles}}"
+    },
+    "roles": {
+      "heading": "Cargos",
+      "lead": "Todos com um destes cargos estão neste canal. Quem recebe o cargo entra. Quem o perde sai, a menos que tenha sido adicionado individualmente.",
+      "empty": "Este canal não está dado a nenhum cargo. Em “Adicionar pessoas ou cargos” você pode dá-lo a um.",
+      "remove": "Remover",
+      "removeLabel": "Tirar @{{role}} deste canal",
+      "removing": "Removendo…",
+      "removeFailed": "Não foi possível tirar o cargo."
     },
     "leave": {
       "heading": "Sair",
@@ -540,7 +554,8 @@
       "confirm": "Sair do canal",
       "confirmLast": "Sair e apagar",
       "leaving": "Saindo…",
-      "failed": "Não foi possível sair do canal."
+      "failed": "Não foi possível sair do canal.",
+      "throughRole": "Você está neste canal por {{roles}}. Um administrador pode tirar você do cargo."
     },
     "add": {
       "pageTitle": "Adicionar pessoas — {{channel}}",

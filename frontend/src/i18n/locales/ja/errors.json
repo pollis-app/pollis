@@ -67,7 +67,8 @@
     "serverIdentityChanged": "このサーバーは参加したサーバーではないため、Pollis は接続を停止しました。管理者に問い合わせてください。",
     "joinLinkInvalid": "これは Pollis の参加リンクではありません。確認するか、新しいリンクを依頼してください。",
     "joinLinkServerMismatch": "そのアドレスのサーバーは、参加リンクの発行元のサーバーではありません。管理者に新しいリンクを依頼してください。",
-    "secretChannelNeedsUpdate": "{{names}} は先に Pollis をアップデートする必要があります。"
+    "secretChannelNeedsUpdate": "{{names}} は先に Pollis をアップデートする必要があります。",
+    "secretChannelThroughRole": "あなたはロール経由でこのチャンネルに参加しています。管理者はあなたをロールから外せます。"
   },
   "server": {
     "invalidCode": "コードが正しくありません。確認してもう一度お試しください。",

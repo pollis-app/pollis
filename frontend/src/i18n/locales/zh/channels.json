@@ -497,7 +497,10 @@
     "picker": {
       "search": "搜索成员",
       "noMatch": "没有匹配的人。",
-      "nameWithHandle": "{{name}}（@{{handle}}）"
+      "nameWithHandle": "{{name}}（@{{handle}}）",
+      "rolesLead": "拥有你所选角色的每个人都在频道里，之后获得该角色的人也会加入。",
+      "throughRole": "{{name}} · 通过角色",
+      "throughRoleSub": "通过角色加入"
     },
     "create": {
       "visibilityLabel": "谁能看到",
@@ -518,7 +521,18 @@
       "heading": "频道里的人",
       "lead": "只有这些人能看到或阅读此频道。",
       "loadFailed": "无法加载频道成员。",
-      "addPeople": "添加成员"
+      "addPeople": "添加成员",
+      "addPeopleOrRoles": "添加成员或角色",
+      "throughRole": "通过 {{roles}}"
+    },
+    "roles": {
+      "heading": "角色",
+      "lead": "拥有这些角色之一的每个人都在此频道里。获得角色的人会加入，失去角色的人会离开，除非他们是被单独添加的。",
+      "empty": "此频道没有给任何角色。可以通过“添加成员或角色”把它给一个角色。",
+      "remove": "移除",
+      "removeLabel": "从此频道移除 @{{role}}",
+      "removing": "移除中…",
+      "removeFailed": "无法移除该角色。"
     },
     "leave": {
       "heading": "离开",
@@ -528,7 +542,8 @@
       "confirm": "离开频道",
       "confirmLast": "离开并删除",
       "leaving": "正在离开…",
-      "failed": "无法离开频道。"
+      "failed": "无法离开频道。",
+      "throughRole": "你通过 {{roles}} 在此频道里。管理员可以把你移出该角色。"
     },
     "add": {
       "pageTitle": "添加成员 — {{channel}}",

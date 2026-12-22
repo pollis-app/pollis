@@ -74,9 +74,10 @@ pub async fn create_channel(
     category_id: Option<String>,
     visibility: Option<String>,
     member_ids: Option<Vec<String>>,
+    role_ids: Option<Vec<String>>,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
-    create_channel_for(group_id, name, description, _creator_id, category_id, visibility, member_ids, false, state).await
+    create_channel_for(group_id, name, description, _creator_id, category_id, visibility, member_ids, role_ids, false, state).await
 }
 
 /// [`create_channel`]; `discord_move` marks a secret channel a Discord move made for a channel
@@ -90,6 +91,7 @@ pub(crate) async fn create_channel_for(
     category_id: Option<String>,
     visibility: Option<String>,
     member_ids: Option<Vec<String>>,
+    role_ids: Option<Vec<String>>,
     discord_move: bool,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
@@ -109,6 +111,8 @@ pub(crate) async fn create_channel_for(
     } else {
         Vec::new()
     };
+    // #2581: the roles a secret channel starts given to (an admin's; the DS checks).
+    let role_ids: Vec<String> = if secret { role_ids.unwrap_or_default() } else { Vec::new() };
     let group = crate::commands::ds_reads::group(state, &group_id, &_creator_id, false).await?;
     if !group.authorized {
         return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
@@ -129,6 +133,7 @@ pub(crate) async fn create_channel_for(
         visibility: secret.then(|| visibility.clone()),
         member_ids,
         discord_move: secret && discord_move,
+        role_ids,
     };
     // The DS picks the slug (#2523): only it sees the group's other channels.
     let pollis_api::groups::CreatedChannel::Ok { slug } =

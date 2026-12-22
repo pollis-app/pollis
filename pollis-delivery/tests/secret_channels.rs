@@ -788,3 +788,309 @@ async fn the_schema_holds_the_invariants() {
 fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, false)
 }
+
+// ── #2581: secret channels that follow a role ─────────────────────────────────────────────────
+
+const MODS: &str = "role-mods";
+
+async fn make_role(f: &Fixture, id: &str, name: &str, members: &[&str]) {
+    let (status, body) = post(
+        &f.db,
+        &f.alice,
+        "/v1/roles/create",
+        json!({ "id": id, "group_id": GROUP, "name": name, "mentionable": true, "member_ids": members }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn role_members(f: &Fixture, role: &str, add: &[&str], remove: &[&str]) {
+    let (status, body) = post(
+        &f.db,
+        &f.alice,
+        "/v1/roles/members",
+        json!({ "group_id": GROUP, "role_id": role, "add": add, "remove": remove }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn set_roles(f: &Fixture, who: &Account, channel: &str, roles: &[&str]) -> StatusCode {
+    post(&f.db, who, "/v1/channels/secret/roles", json!({ "channel_id": channel, "role_ids": roles })).await.0
+}
+
+/// `(user_id, direct)` of a channel's roster, by user id.
+async fn roster(f: &Fixture, channel: &str) -> Vec<(String, bool)> {
+    let conn = f.db.conn().await.unwrap();
+    let mut rows = conn
+        .query(
+            "SELECT user_id, direct FROM secret_channel_member WHERE channel_id = ?1 ORDER BY user_id",
+            libsql::params![channel],
+        )
+        .await
+        .unwrap();
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await.unwrap() {
+        out.push((row.get::<String>(0).unwrap(), row.get::<i64>(1).unwrap() != 0));
+    }
+    out
+}
+
+fn r(entries: &[(&str, bool)]) -> Vec<(String, bool)> {
+    entries.iter().map(|(u, d)| (u.to_string(), *d)).collect()
+}
+
+async fn version(f: &Fixture, channel: &str) -> i64 {
+    count(
+        &f.db,
+        "SELECT COALESCE((SELECT version FROM conversation_membership_version WHERE conversation_id = ?1), 0)",
+        libsql::params![channel],
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_brings_its_people_in_and_takes_them_out() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["carol"]).await;
+    let v0 = version(&f, SECRET).await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS]).await, StatusCode::OK);
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true), ("carol", false)]));
+    assert_eq!(catch_up(&f, &f.carol, SECRET).await["authorized"], true, "carol reads it now");
+    assert!(version(&f, SECRET).await > v0, "senders re-check the tree before they next seal");
+    assert_eq!(
+        count(
+            &f.db,
+            "SELECT COUNT(*) FROM conversation_watermark WHERE conversation_id = ?1 AND user_id = 'carol' \
+             AND last_fetched_at LIKE '____-__-__T__:__:__._________+00:00'",
+            libsql::params![SECRET],
+        )
+        .await,
+        1,
+        "her device's cursor is seeded at the head, in the seed's own format: history from the join"
+    );
+    assert!(channel_ids(&group_read(&f, &f.carol, GROUP).await).contains(&SECRET.to_string()));
+
+    // Given the role later: in. Losing it: out.
+    let v1 = version(&f, SECRET).await;
+    role_members(&f, MODS, &["dave"], &[]).await;
+    assert!(roster(&f, SECRET).await.contains(&("dave".to_string(), false)));
+    role_members(&f, MODS, &[], &["carol"]).await;
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "carol"));
+    assert_eq!(catch_up(&f, &f.carol, SECRET).await["authorized"], false, "out with the role");
+    assert!(!channel_ids(&group_read(&f, &f.carol, GROUP).await).contains(&SECRET.to_string()));
+    assert!(version(&f, SECRET).await >= v1 + 2, "both moves bump the version");
+    let cu = catch_up(&f, &f.alice, SECRET).await;
+    assert_eq!(cu["roster"], json!(["alice", "bob", "dave"]), "the next reconcile removes carol's leaves");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_direct_member_stays_when_the_role_goes() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["bob", "carol"]).await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS]).await, StatusCode::OK);
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true), ("carol", false)]));
+    // Bob was added directly: taking him out of the role keeps him.
+    role_members(&f, MODS, &[], &["bob"]).await;
+    assert!(roster(&f, SECRET).await.contains(&("bob".to_string(), true)));
+    // Carol, in through the role, is added directly too: now she stays when the role goes.
+    let (status, _) =
+        post(&f.db, &f.bob, "/v1/channels/secret/add", json!({ "channel_id": SECRET, "user_ids": ["carol"] })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(roster(&f, SECRET).await.contains(&("carol".to_string(), true)));
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[]).await, StatusCode::OK);
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true), ("carol", true)]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn someone_with_two_of_its_roles_stays_until_both_go() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["carol"]).await;
+    make_role(&f, "role-raid", "raid", &["carol"]).await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS, "role-raid"]).await, StatusCode::OK);
+    role_members(&f, MODS, &[], &["carol"]).await;
+    assert!(roster(&f, SECRET).await.contains(&("carol".to_string(), false)), "raid still keeps her");
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS]).await, StatusCode::OK);
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "carol"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_admin_role_follows_the_groups_admins() {
+    let f = fixture().await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &["admin"]).await, StatusCode::OK);
+    // dave is an admin who was not in it.
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true), ("dave", false)]));
+    let promote = |who: &str, role: &str| json!({ "group_id": GROUP, "user_id": who, "role": role });
+    assert_eq!(post(&f.db, &f.alice, "/v1/members/role", promote("carol", "admin")).await.0, StatusCode::OK);
+    assert!(roster(&f, SECRET).await.contains(&("carol".to_string(), false)));
+    assert_eq!(post(&f.db, &f.alice, "/v1/members/role", promote("carol", "member")).await.0, StatusCode::OK);
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "carol"));
+    // A direct member who is demoted stays.
+    assert_eq!(post(&f.db, &f.dave, "/v1/members/role", promote("alice", "member")).await.0, StatusCode::OK);
+    assert!(roster(&f, SECRET).await.contains(&("alice".to_string(), true)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_admin_in_the_channel_gives_it_to_roles() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["dave"]).await;
+    // dave is an admin outside the channel: giving it to a role he holds would let him in.
+    assert_eq!(set_roles(&f, &f.dave, SECRET, &[MODS]).await, StatusCode::FORBIDDEN);
+    // bob is in it but no admin.
+    assert_eq!(set_roles(&f, &f.bob, SECRET, &[MODS]).await, StatusCode::FORBIDDEN);
+    // A role that is not the group's, a public channel, a repeat.
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &["no-such-role"]).await, StatusCode::FORBIDDEN);
+    assert_eq!(set_roles(&f, &f.alice, PUBLIC, &[MODS]).await, StatusCode::FORBIDDEN);
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS, MODS]).await, StatusCode::BAD_REQUEST);
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "dave"));
+    // Creating one with roles is an admin's, too.
+    let create = |id: &str, roles: &[&str]| {
+        json!({ "id": id, "group_id": GROUP, "name": id, "channel_type": "text", "visibility": "secret", "role_ids": roles })
+    };
+    assert_eq!(post(&f.db, &f.bob, "/v1/channels/create", create("sec-b", &[MODS])).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM channels WHERE id = 'sec-b'", ()).await, 0);
+    let public = json!({ "id": "pub-r", "group_id": GROUP, "name": "pub-r", "channel_type": "text", "role_ids": [MODS] });
+    assert_eq!(post(&f.db, &f.alice, "/v1/channels/create", public).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(post(&f.db, &f.alice, "/v1/channels/create", create("sec-a", &[MODS])).await.0, StatusCode::OK);
+    assert_eq!(roster(&f, "sec-a").await, r(&[("alice", true), ("dave", false)]), "its role's people start in it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_role_holder_cannot_leave_but_a_role_change_lets_them() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["bob", "carol"]).await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS]).await, StatusCode::OK);
+    let (status, body) = post(&f.db, &f.carol, "/v1/channels/secret/leave", json!({ "channel_id": SECRET })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], pollis_api::groups::SECRET_CHANNEL_THROUGH_ROLE);
+    // Direct AND through the role: still the role's to decide.
+    let (status, _) = post(&f.db, &f.bob, "/v1/channels/secret/leave", json!({ "channel_id": SECRET })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(roster(&f, SECRET).await.contains(&("bob".to_string(), true)));
+    // The chokepoint itself refuses, whatever the handler does.
+    let conn = f.db.conn().await.unwrap();
+    let body = pollis_api::groups::LeaveSecretChannelBody { channel_id: SECRET.into(), user_id: Some("carol".into()) };
+    let (outcome, _) = pollis_delivery::secret_channels::apply_leave(&conn, None, &body).await.unwrap();
+    assert!(matches!(outcome, pollis_delivery::writes::WriteOutcome::Forbidden));
+    assert!(roster(&f, SECRET).await.contains(&("carol".to_string(), false)));
+    // Out of the role, bob (direct) may leave.
+    role_members(&f, MODS, &[], &["bob"]).await;
+    let (status, _) = post(&f.db, &f.bob, "/v1/channels/secret/leave", json!({ "channel_id": SECRET })).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_member_list_says_who_is_there_through_a_role() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["bob", "carol"]).await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS, "admin"]).await, StatusCode::OK);
+    let (_, members) = post(&f.db, &f.carol, "/v1/read/secret-channel-members", json!({ "channel_id": SECRET })).await;
+    let mut linked: Vec<String> = serde_json::from_value(members["role_ids"].clone()).unwrap();
+    linked.sort();
+    assert_eq!(linked, ["admin", MODS]);
+    let by_id = |id: &str| members["members"].as_array().unwrap().iter().find(|m| m["user_id"] == id).unwrap().clone();
+    assert_eq!(by_id("alice")["direct"], true);
+    assert_eq!(by_id("alice")["role_ids"], json!(["admin"]));
+    assert_eq!(by_id("bob")["direct"], true);
+    assert_eq!(by_id("bob")["role_ids"], json!([MODS]));
+    assert_eq!(by_id("carol")["direct"], false);
+    assert_eq!(by_id("carol")["role_ids"], json!([MODS]));
+    assert_eq!(by_id("dave")["direct"], false);
+    assert_eq!(by_id("dave")["role_ids"], json!(["admin"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_a_role_takes_its_people_out_and_an_emptied_channel_goes() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["carol"]).await;
+    // A channel alice makes for mods, then leaves (she holds none of its roles): carol alone.
+    let body = json!({ "id": "sec-m", "group_id": GROUP, "name": "sec-m", "channel_type": "text", "visibility": "secret", "role_ids": [MODS] });
+    assert_eq!(post(&f.db, &f.alice, "/v1/channels/create", body).await.0, StatusCode::OK);
+    assert_eq!(post(&f.db, &f.alice, "/v1/channels/secret/leave", json!({ "channel_id": "sec-m" })).await.0, StatusCode::OK);
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS]).await, StatusCode::OK);
+    assert_eq!(send(&f, &f.carol, "sec-m", "m-1").await, StatusCode::OK);
+    let (status, _) = post(&f.db, &f.alice, "/v1/roles/delete", json!({ "group_id": GROUP, "role_id": MODS })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "carol"));
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM secret_channel_role", ()).await, 0);
+    // The last member out deletes it, history and all, as a leave would.
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM channels WHERE id = 'sec-m'", ()).await, 0);
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM message_envelope WHERE conversation_id = 'sec-m'", ()).await, 0);
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM channels WHERE id = ?1", libsql::params![SECRET]).await, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_the_group_or_the_account_as_a_role_holder() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &["carol", "dave"]).await;
+    assert_eq!(set_roles(&f, &f.alice, SECRET, &[MODS]).await, StatusCode::OK);
+    assert_eq!(post(&f.db, &f.carol, "/v1/groups/leave", json!({ "group_id": GROUP })).await.0, StatusCode::OK);
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "carol"));
+    assert_eq!(post(&f.db, &f.dave, "/v1/account/delete", json!({})).await.0, StatusCode::OK);
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "dave"));
+    // The admin who gave it the role deletes their account: the audit field collapses.
+    assert_eq!(post(&f.db, &f.alice, "/v1/account/delete", json!({})).await.0, StatusCode::OK);
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM secret_channel_role WHERE added_by = 'alice'", ()).await, 0);
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM secret_channel_member WHERE added_by = 'alice'", ()).await, 0);
+    // Back into the group later: the role is gone with the leave, so nothing brings carol back.
+    exec(&f.db, "INSERT INTO group_member (group_id, user_id, role) VALUES (?1, 'carol', 'member')", libsql::params![GROUP]).await;
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "carol"));
+}
+
+/// Each invariant, tried against the database itself with the DS out of the way.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_schema_keeps_the_roster_in_step_with_the_roles() {
+    let f = fixture().await;
+    make_role(&f, MODS, "mods", &[]).await;
+    let conn = f.db.conn().await.unwrap();
+    let ins_role = |channel: &'static str, role: &'static str| {
+        format!("INSERT INTO secret_channel_role (channel_id, role_id, added_by) VALUES ('{channel}', '{role}', 'alice')")
+    };
+    // Only a secret channel, only Admin or the group's own role.
+    assert!(conn.execute(&ins_role(PUBLIC, "admin"), ()).await.is_err());
+    assert!(conn.execute(&ins_role(SECRET, "no-such-role"), ()).await.is_err());
+    exec(&f.db, "INSERT INTO conversation (id, kind) VALUES ('other', 'group')", ()).await;
+    exec(&f.db, "INSERT INTO groups (id, name, owner_id) VALUES ('other', 'Other', 'alice')", ()).await;
+    exec(&f.db, "INSERT INTO group_tag (id, group_id, name, created_by) VALUES ('other-role', 'other', 'x', 'alice')", ()).await;
+    assert!(conn.execute(&ins_role(SECRET, "other-role"), ()).await.is_err(), "another group's role");
+    conn.execute(&ins_role(SECRET, MODS), ()).await.unwrap();
+    // Never re-pointed.
+    assert!(conn.execute("UPDATE secret_channel_role SET role_id = 'admin'", ()).await.is_err());
+    // A through-a-role row only for a holder; a direct row never turns into one.
+    assert!(conn
+        .execute("INSERT INTO secret_channel_member (channel_id, user_id, added_by, direct) VALUES (?1, 'carol', 'x', 0)", libsql::params![SECRET])
+        .await
+        .is_err());
+    assert!(conn
+        .execute("UPDATE secret_channel_member SET direct = 0 WHERE channel_id = ?1 AND user_id = 'bob'", libsql::params![SECRET])
+        .await
+        .is_err());
+    // Any write to the role's people moves the roster: in on a raw insert, out on a raw delete.
+    conn.execute("INSERT INTO group_tag_member (tag_id, user_id, added_by) VALUES (?1, 'carol', 'alice')", libsql::params![MODS])
+        .await
+        .unwrap();
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true), ("carol", false)]));
+    conn.execute("DELETE FROM group_tag_member WHERE tag_id = ?1 AND user_id = 'carol'", libsql::params![MODS]).await.unwrap();
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true)]));
+    // Nor may a role's people be kept out by an upsert that would overwrite a direct row.
+    conn.execute("INSERT INTO group_tag_member (tag_id, user_id, added_by) VALUES (?1, 'bob', 'alice')", libsql::params![MODS])
+        .await
+        .unwrap();
+    conn.execute("DELETE FROM group_tag_member WHERE tag_id = ?1 AND user_id = 'bob'", libsql::params![MODS]).await.unwrap();
+    assert_eq!(roster(&f, SECRET).await, r(&[("alice", true), ("bob", true)]), "a direct member is never taken out by a role");
+    // Admin, on a raw role change and on joining as an admin.
+    conn.execute(&ins_role(SECRET, "admin"), ()).await.unwrap();
+    assert!(roster(&f, SECRET).await.contains(&("dave".to_string(), false)));
+    conn.execute("UPDATE group_member SET role = 'member' WHERE user_id = 'dave'", ()).await.unwrap();
+    assert!(!roster(&f, SECRET).await.iter().any(|(u, _)| u == "dave"));
+    seed_account(&f.db, "erin").await;
+    conn.execute("INSERT INTO group_member (group_id, user_id, role) VALUES (?1, 'erin', 'admin')", libsql::params![GROUP])
+        .await
+        .unwrap();
+    assert!(roster(&f, SECRET).await.contains(&("erin".to_string(), false)));
+    // A deleted role, or channel, takes its rows with it.
+    conn.execute("DELETE FROM group_tag WHERE id = ?1", libsql::params![MODS]).await.unwrap();
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM secret_channel_role WHERE role_id = ?1", libsql::params![MODS]).await, 0);
+    conn.execute("DELETE FROM channels WHERE id = ?1", libsql::params![SECRET]).await.unwrap();
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM secret_channel_role", ()).await, 0);
+}

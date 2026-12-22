@@ -68,7 +68,8 @@
     "serverIdentityChanged": "Seva hii si ile uliyojiunga nayo, kwa hivyo Pollis imeacha kuunganisha nayo. Muulize msimamizi wako.",
     "joinLinkInvalid": "Hicho si kiungo cha kujiunga na Pollis. Kiangalie, au omba kipya.",
     "joinLinkServerMismatch": "Seva iliyo kwenye anwani hiyo si ile ambayo kiungo cha kujiunga kiliundiwa. Muombe msimamizi wako kiungo kipya.",
-    "secretChannelNeedsUpdate": "{{names}} anahitaji kusasisha Pollis kwanza."
+    "secretChannelNeedsUpdate": "{{names}} anahitaji kusasisha Pollis kwanza.",
+    "secretChannelThroughRole": "Umo kwenye chaneli hii kupitia jukumu. Msimamizi anaweza kukuondoa kwenye jukumu hilo."
   },
   "server": {
     "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",

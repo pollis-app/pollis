@@ -18,9 +18,12 @@
 //!   - read: a current member of the group (roles and their members are group metadata, as the
 //!     member list is).
 //!
-//! A group's own role grants nothing: no gate in the DS reads `group_tag`. Leaving or removal from
-//! the group takes the person out of its roles (explicitly, and the migration's trigger as a
-//! backstop).
+//! A group's own role grants no permission: no gate in the DS reads `group_tag`. The one thing a
+//! role reaches is a secret channel given to it (#2581): migration `000078`'s triggers keep that
+//! channel's `secret_channel_member` rows in step with who holds the role, and every role write
+//! below wakes the channels it moved (`secret_channels::settle_role_sync_logged`). Leaving or
+//! removal from the group takes the person out of its roles (explicitly, and the migration's
+//! trigger as a backstop).
 //!
 //! ## From Discord (#1180)
 //!
@@ -353,9 +356,12 @@ macro_rules! role_write_handler {
                 Err(resp) => return Ok(resp),
             };
             let conn = state.db.conn().await?;
+            // #2581: the secret channels given to roles follow their people.
+            let before = crate::secret_channels::before_role_write(&conn, &parsed.group_id).await;
             let (outcome, group) = $apply(&conn, authed.as_deref(), &parsed).await?;
             if let (WriteOutcome::Ok, Some(group)) = (&outcome, group) {
                 spawn_changed_wakes(&state, group);
+                crate::secret_channels::settle_role_sync_logged(&state, before).await;
             }
             outcome_response::<$body>(outcome)
         }
@@ -626,8 +632,10 @@ pub async fn relay_member_roles(State(state): State<AppState>, req: RawRequest) 
     if !matches!(move_state, pollis_api::ingest::MoveState::Copying | pollis_api::ingest::MoveState::Live) {
         return Ok(ok_response::<RelayMemberRolesBody>(pollis_api::StatusOk::Ok));
     }
+    let before = crate::secret_channels::before_role_write(&conn, &parsed.group_id).await;
     if apply_member_roles(&conn, &parsed).await? {
         spawn_changed_wakes(&state, parsed.group_id.clone());
+        crate::secret_channels::settle_role_sync_logged(&state, before).await;
     }
     Ok(ok_response::<RelayMemberRolesBody>(pollis_api::StatusOk::Ok))
 }

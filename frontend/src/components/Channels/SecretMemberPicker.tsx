@@ -13,6 +13,17 @@ import { TextInput } from "../ui/TextInput";
 /** Past this many people the list gets a search field. */
 const SEARCH_FROM = 6;
 
+/**
+ * #2581: the roles a secret channel is given to, picked above the people. Everyone holding one is
+ * in the channel, now and whenever they are given it later.
+ */
+interface SecretChannelRolePick {
+  selected: ReadonlySet<string>;
+  onChange: (next: Set<string>) => void;
+  /** Roles the channel already has: not offered again. */
+  exclude?: ReadonlySet<string>;
+}
+
 interface SecretMemberPickerProps {
   groupId: string;
   /** Never offered: you, and anyone already in the channel. */
@@ -24,10 +35,11 @@ interface SecretMemberPickerProps {
   emptyLabel: string;
   testId: string;
   /**
-   * #294: an admin also gets the group's roles above the people, each choosing (or clearing)
-   * everyone in it at once. Off where the people picked are themselves a role's.
+   * #2581: a secret channel's picker. An admin also gets the group's roles above the people, each
+   * giving the channel to that role; the people a picked role brings in show as chosen. Absent
+   * where the people picked are themselves a role's.
    */
-  offerRoles?: boolean;
+  roles?: SecretChannelRolePick;
 }
 
 /**
@@ -42,31 +54,33 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
   disabled = false,
   emptyLabel,
   testId,
-  offerRoles = false,
+  roles,
 }) => {
   const { t } = useTranslation("channels");
   const me = useObserver(() => appStore.currentUser?.id);
   const { data: members = [], isLoading } = useGroupMembers(groupId);
   const isAdmin = members.some((m) => m.user_id === me && m.role === "admin");
-  const { data: tags = [] } = useGroupRoles(offerRoles && isAdmin ? groupId : null);
+  const { data: tags = [] } = useGroupRoles(roles && isAdmin ? groupId : null);
   const [query, setQuery] = useState("");
   const offered = useMemo(() => pickableMembers(members, exclude, "", activeLocale()), [members, exclude]);
   const shown = useMemo(() => pickableMembers(members, exclude, query, activeLocale()), [members, exclude, query]);
   const offeredIds = useMemo(() => new Set(offered.map((m) => m.user_id)), [offered]);
-  // A role with nobody left to offer chooses nothing, so it is not shown.
+  // Every role the channel is not given yet, an empty one included: whoever gets it later joins.
   const pickableRoles = useMemo(
-    () =>
-      tags
-        .map((tag) => ({ tag, ids: membersOfRoles([tag], new Set([tag.id]), offeredIds) }))
-        .filter((x) => x.ids.size > 0),
-    [tags, offeredIds],
+    () => (roles ? tags.filter((tag) => !roles.exclude?.has(tag.id)) : []),
+    [tags, roles],
+  );
+  // The people the picked roles bring in, shown as chosen.
+  const throughRoles = useMemo(
+    () => (roles ? membersOfRoles(tags, roles.selected, offeredIds) : new Set<string>()),
+    [tags, roles, offeredIds],
   );
 
   if (isLoading) {
     return <p className="text-secondary text-muted">{t("common:states.loading")}</p>;
   }
 
-  if (offered.length === 0) {
+  if (offered.length === 0 && pickableRoles.length === 0) {
     return (
       <p data-testid={`${testId}-empty`} className="text-secondary text-muted">
         {emptyLabel}
@@ -84,31 +98,32 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
     onChange(next);
   };
 
-  // A role chooses everyone in it, or clears them all; each person stays theirs to change.
-  const toggleTag = (ids: ReadonlySet<string>, on: boolean) => {
-    const next = new Set(selected);
-    for (const id of ids) {
-      if (on) {
-        next.add(id);
-      } else {
-        next.delete(id);
-      }
+  const toggleRole = (roleId: string, on: boolean) => {
+    if (!roles) {
+      return;
     }
-    onChange(next);
+    const next = new Set(roles.selected);
+    if (on) {
+      next.add(roleId);
+    } else {
+      next.delete(roleId);
+    }
+    roles.onChange(next);
   };
 
   return (
     <div data-testid={testId} className="flex flex-col gap-3">
-      {pickableRoles.length > 0 && (
+      {pickableRoles.length > 0 && roles && (
         <div className="flex flex-col gap-2.5" data-testid={`${testId}-roles`}>
           <p className="text-secondary font-sans font-medium text-fg">{t("roles.picker.heading")}</p>
-          {pickableRoles.map(({ tag, ids }) => (
+          <p className="text-secondary text-dim">{t("secret.picker.rolesLead")}</p>
+          {pickableRoles.map((tag) => (
             <Checkbox
               key={tag.id}
-              label={t("roles.picker.option", { name: tag.name, count: ids.size })}
-              checked={[...ids].every((id) => selected.has(id))}
+              label={t("roles.picker.option", { name: tag.name, count: tag.member_ids.length })}
+              checked={roles.selected.has(tag.id)}
               disabled={disabled}
-              onChange={(on) => toggleTag(ids, on)}
+              onChange={(on) => toggleRole(tag.id, on)}
               data-testid={`${testId}-role-${tag.name}`}
             />
           ))}
@@ -125,22 +140,31 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
           data-testid={`${testId}-search`}
         />
       )}
-      {shown.length === 0 ? (
+      {/* Roles offered but no one left to pick by name: say so where the people would be. */}
+      {offered.length === 0 && (
+        <p data-testid={`${testId}-empty`} className="text-secondary text-muted">
+          {emptyLabel}
+        </p>
+      )}
+      {offered.length > 0 && shown.length === 0 && (
         <p data-testid={`${testId}-no-match`} className="text-secondary text-muted">
           {t("secret.picker.noMatch")}
         </p>
-      ) : (
+      )}
+      {shown.length > 0 && (
         <div className="flex flex-col gap-2.5">
           {shown.map((m) => {
             const name = memberName(m);
             const label =
               m.display_name && m.username ? t("secret.picker.nameWithHandle", { name, handle: m.username }) : name;
+            // Brought in by a picked role: chosen, and theirs to change only through the role.
+            const viaRole = throughRoles.has(m.user_id);
             return (
               <Checkbox
                 key={m.user_id}
-                label={label}
-                checked={selected.has(m.user_id)}
-                disabled={disabled}
+                label={viaRole ? t("secret.picker.throughRole", { name: label }) : label}
+                checked={viaRole || selected.has(m.user_id)}
+                disabled={disabled || viaRole}
                 onChange={(on) => toggle(m.user_id, on)}
                 data-testid={`${testId}-option-${m.user_id}`}
               />

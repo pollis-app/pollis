@@ -337,6 +337,17 @@ pub struct SecretChannelMemberWire {
     pub user_id: String,
     pub added_by: String,
     pub added_at: String,
+    /// Added directly (#2581): by a member, at creation, or by a Discord claim. `false` when they
+    /// are in it only through its roles. Absent from a DS before roles: direct.
+    #[serde(default = "direct_default")]
+    pub direct: bool,
+    /// The channel's roles they hold, which keep them in it (#2581).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub role_ids: Vec<String>,
+}
+
+fn direct_default() -> bool {
+    true
 }
 
 /// `POST /v1/read/secret-channel-members` — a secret channel's members, for
@@ -354,6 +365,9 @@ pub struct SecretChannelMembersResponse {
     /// channel; `members` is then empty. The two are not told apart.
     pub authorized: bool,
     pub members: Vec<SecretChannelMemberWire>,
+    /// The roles the channel is given to (#2581): `admin` or ids of the group's roles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub role_ids: Vec<String>,
 }
 
 /// A group's channel category (#2031). Lists carry them in display order.

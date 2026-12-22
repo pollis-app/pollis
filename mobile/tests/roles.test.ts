@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 
 import {
   ROLE_CANDIDATE_PREFIX,
-  applyRolePick,
   togglePick,
   myRoleNames,
+  peopleOfRoles,
+  roleHandles,
   roleMentionCandidates,
-  rolePick,
   type GroupRole,
 } from "../lib/roles.ts";
 import { rankMentionCandidates } from "../lib/mentions.ts";
@@ -51,17 +51,11 @@ test("a mention of a tag the viewer is in is theirs", () => {
   assert.equal(myRoleNames(TAGS, null).size, 0);
 });
 
-test("picking a tag picks its people the picker offers, and un-picks them once all are in", () => {
-  const mods = TAGS[0];
-  // Bo is already in the channel, so the picker does not offer them.
-  const first = rolePick(mods, ["u_ann", "u_cy"], new Set());
-  assert.deepEqual(first, { ids: ["u_ann"], all: false });
-  const after = applyRolePick(new Set(["u_cy"]), first.ids, true);
-  assert.deepEqual([...after].sort(), ["u_ann", "u_cy"]);
-  assert.equal(rolePick(mods, ["u_ann", "u_cy"], after).all, true);
-  assert.deepEqual([...applyRolePick(after, ["u_ann"], false)], ["u_cy"]);
-  // A role with no one the picker offers picks nothing and is never "all picked".
-  assert.deepEqual(rolePick(TAGS[2], ["u_ann"], new Set()), { ids: [], all: false });
+test("#2581: a secret channel's picked roles bring in their people, and are named in the group's order", () => {
+  assert.deepEqual([...peopleOfRoles(TAGS, new Set(["t_mods", "t_staff"]))].sort(), ["u_ann", "u_bo", "u_me"]);
+  // An empty role brings nobody now; whoever gets it later joins.
+  assert.equal(peopleOfRoles(TAGS, new Set(["t_raid-team"])).size, 0);
+  assert.deepEqual(roleHandles(TAGS, ["t_staff", "t_mods", "t_gone"]), ["@mods", "@staff"]);
 });
 
 test("a picker's tap flips one person, leaving the rest", () => {
@@ -93,6 +87,7 @@ test("a pick-one setting is a radio list, and only an admin's pickers offer tags
   const page = read("app/group/role.tsx");
   assert.match(page, /accessibilityRole="radiogroup"/);
   assert.match(page, /<RadioRow[\s\S]*testID="radio-role-anyone"/);
-  assert.match(read("components/groups/CreateChannelSheet.tsx"), /tags=\{isAdmin \? tags : undefined\}/);
-  assert.match(read("app/conversation/add-members.tsx"), /tags=\{iAmAdmin \? tags : undefined\}/);
+  // #2581: the role rows give a secret channel to roles; only an admin gets them.
+  assert.match(read("components/groups/CreateChannelSheet.tsx"), /roles=\{isAdmin \? \{ tags,/);
+  assert.match(read("app/conversation/add-members.tsx"), /roles=\{iAmAdmin \? \{ tags,/);
 });

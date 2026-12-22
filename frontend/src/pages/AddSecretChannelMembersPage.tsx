@@ -4,7 +4,12 @@ import { useParams } from "@tanstack/react-router";
 import { observer } from "mobx-react-lite";
 import { useFinishFlow } from "../hooks/useFinishFlow";
 import { useUserGroupsWithChannels } from "../hooks/queries/useGroups";
-import { useAddSecretChannelMembers, useSecretChannelMembers } from "../hooks/queries/useSecretChannels";
+import {
+  useAddSecretChannelMembers,
+  useSecretChannelMembers,
+  useSecretChannelRoles,
+  useSetSecretChannelRoles,
+} from "../hooks/queries/useSecretChannels";
 import { PageShell } from "../components/Layout/PageShell";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormLead } from "../components/ui/FormLead";
@@ -15,7 +20,10 @@ import { SecretMemberPicker } from "../components/Channels/SecretMemberPicker";
 import { errorMessage } from "../utils/errorMessage";
 import { isSecretChannel } from "../utils/secretChannels";
 
-/** Add people of the group to a secret channel (#2555): anyone in it may add anyone in the group. */
+/**
+ * Add people of the group to a secret channel (#2555): anyone in it may add anyone in the group.
+ * An admin may also give it to roles here (#2581), as in New channel.
+ */
 export const AddSecretChannelMembersPage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
   const { finish } = useFinishFlow();
@@ -23,10 +31,16 @@ export const AddSecretChannelMembersPage: React.FC = observer(() => {
   const { data: tree } = useUserGroupsWithChannels();
   const channel = tree?.find((g) => g.id === groupId)?.channels.find((c) => c.id === channelId);
   const { data: members = [], isLoading } = useSecretChannelMembers(channel ? channelId : null);
+  const { data: linked = [] } = useSecretChannelRoles(channel ? channelId : null);
   const add = useAddSecretChannelMembers();
+  const setRoles = useSetSecretChannelRoles();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [roleIds, setRoleIds] = useState<Set<string>>(() => new Set());
   const inIt = useMemo(() => new Set(members.map((m) => m.user_id)), [members]);
+  const linkedSet = useMemo(() => new Set(linked), [linked]);
   const back = () => finish({ to: "/groups/$groupId/channels/$channelId/members", params: { groupId, channelId } });
+  const pending = add.isPending || setRoles.isPending;
+  const failed = add.error ?? setRoles.error;
 
   if (!channel || !isSecretChannel(channel)) {
     return (
@@ -38,14 +52,19 @@ export const AddSecretChannelMembersPage: React.FC = observer(() => {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selected.size === 0 || add.isPending) {
+    if ((selected.size === 0 && roleIds.size === 0) || pending) {
       return;
     }
     try {
-      await add.mutateAsync({ channelId, userIds: [...selected] });
+      if (roleIds.size > 0) {
+        await setRoles.mutateAsync({ channelId, roleIds: [...linked, ...roleIds] });
+      }
+      if (selected.size > 0) {
+        await add.mutateAsync({ channelId, userIds: [...selected] });
+      }
       back();
     } catch {
-      // Shown through `add.isError`.
+      // Shown through `failed`.
     }
   };
 
@@ -61,23 +80,23 @@ export const AddSecretChannelMembersPage: React.FC = observer(() => {
             exclude={inIt}
             selected={selected}
             onChange={setSelected}
-            disabled={add.isPending}
+            disabled={pending}
             emptyLabel={t("secret.add.nobody")}
             testId="secret-add-picker"
-            offerRoles
+            roles={{ selected: roleIds, onChange: setRoleIds, exclude: linkedSet }}
           />
         )}
-        {add.isError && (
+        {failed && (
           <p role="alert" className="text-secondary text-danger" data-testid="secret-add-error">
-            {errorMessage(add.error, t("secret.add.failed"))}
+            {errorMessage(failed, t("secret.add.failed"))}
           </p>
         )}
-        <FormActions cancel={{ onClick: back, disabled: add.isPending, testId: "secret-add-cancel" }}>
+        <FormActions cancel={{ onClick: back, disabled: pending, testId: "secret-add-cancel" }}>
           <Button
             type="submit"
             data-testid="secret-add-submit"
-            disabled={selected.size === 0 || add.isPending}
-            isLoading={add.isPending}
+            disabled={(selected.size === 0 && roleIds.size === 0) || pending}
+            isLoading={pending}
             loadingText={t("secret.add.adding")}
           >
             {t("secret.add.submit")}

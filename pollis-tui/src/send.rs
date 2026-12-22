@@ -75,6 +75,7 @@ pub async fn create_channel(
         // Public; the TUI makes no secret channels (#2555).
         None,
         None,
+        None,
         state,
     )
     .await?;

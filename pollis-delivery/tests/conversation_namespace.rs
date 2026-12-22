@@ -78,6 +78,7 @@ fn channel_body(id: &str, group_id: &str) -> CreateChannelBody {
         visibility: None,
         member_ids: Vec::new(),
         discord_move: false,
+        role_ids: Vec::new(),
     }
 }
 

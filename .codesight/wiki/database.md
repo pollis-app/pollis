@@ -377,7 +377,12 @@ credentials live.
 - `secret_channel_left(channel_id, user_id)`: someone who left a secret channel or its group; a later claim never puts them back. A member's add clears it.
 - `user_device.caps` (bit 1): the device's build can show secret channels.
 
+### secret_channel_role _(migration 000078, #2581)_
+- PK: (`channel_id`, `role_id`); indexes on `role_id` and `added_by`. `role_id` is `admin` (the built-in Admin role, `group_member.role = 'admin'`) or a `group_tag.id` of the channel's group (`secret_channel_role_insert_guard`); never re-pointed. A deleted role (`group_tag_delete_secret_channel_roles`) or channel (`channels_delete_secret_roles`) takes its rows.
+- **The roster follows the roles, in the database.** Giving a channel a role, giving someone a role (`group_tag_member` insert), making someone an admin (an update of `group_member.role`, or joining as one) inserts a `secret_channel_member` row with `direct = 0` for every holder not already in it; taking a role off, taking someone out of a role or demoting deletes every `direct = 0` row whose user holds none of the channel's roles any more. `secret_channel_member_role_guard` refuses a `direct = 0` row for anyone holding none of them; `secret_channel_member_direct_fixed` refuses turning a direct row into one. A row a role brings in seeds its live devices' watermarks at the channel's head (history from the join) and bumps `conversation_membership_version`, as does one a role takes out. The inserts never conflict (they skip a row already there), so no outer `OR REPLACE` can overwrite a direct row. The DS's only single-person removal, a leave, refuses a role holder (`secret_channels::apply_leave`). Tests: `pollis-delivery/tests/secret_channels.rs` (`the_schema_keeps_the_roster_in_step_with_the_roles` and the role tests above it).
+
 ### secret_channel_member _(migration 000073, #2555)_
+- `direct` INTEGER NOT NULL DEFAULT 1 _(migration 000078, #2581)_ — 1 added directly (creator, a member's add, a Discord claim), 0 in it only through the channel's roles (`secret_channel_role`). A direct add of someone already in through a role sets it to 1.
 - PK: (`channel_id`, `user_id`); index `idx_secret_channel_member_user(user_id)`
 - `added_by` TEXT NOT NULL — an audit field; account deletion collapses it to the member's own id (`teardown::hand_over_dangling_pointers`)
 - `added_at` TEXT NOT NULL DEFAULT now — the member's "joined" time for `reads::member_since`

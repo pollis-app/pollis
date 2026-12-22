@@ -516,7 +516,10 @@
     "picker": {
       "search": "Search people",
       "noMatch": "No one matches.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "nameWithHandle": "{{name}} (@{{handle}})",
+      "rolesLead": "Everyone with a role you pick is in the channel, and anyone given that role later joins it.",
+      "throughRole": "{{name}} · through a role",
+      "throughRoleSub": "In through a role"
     },
     "create": {
       "visibilityLabel": "Who can see it",
@@ -537,7 +540,18 @@
       "heading": "People in it",
       "lead": "Only these people can see or read this channel.",
       "loadFailed": "Couldn't load who is in it.",
-      "addPeople": "Add people"
+      "addPeople": "Add people",
+      "addPeopleOrRoles": "Add people or roles",
+      "throughRole": "through {{roles}}"
+    },
+    "roles": {
+      "heading": "Roles",
+      "lead": "Everyone with one of these roles is in this channel. Someone given the role joins. Someone who loses it leaves, unless they were added on their own.",
+      "empty": "This channel isn't given to any role. Add people or roles can give it to one.",
+      "remove": "Remove",
+      "removeLabel": "Take @{{role}} off this channel",
+      "removing": "Removing…",
+      "removeFailed": "Couldn't take the role off."
     },
     "leave": {
       "heading": "Leave",
@@ -547,7 +561,8 @@
       "confirm": "Leave channel",
       "confirmLast": "Leave and delete",
       "leaving": "Leaving…",
-      "failed": "Couldn't leave the channel."
+      "failed": "Couldn't leave the channel.",
+      "throughRole": "You're in this channel through {{roles}}. An admin can take you out of the role."
     },
     "add": {
       "pageTitle": "Add people — {{channel}}",

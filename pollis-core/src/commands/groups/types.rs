@@ -62,6 +62,19 @@ pub struct SecretChannelMember {
     pub avatar_url: Option<String>,
     pub added_by: String,
     pub added_at: String,
+    /// Added directly (#2581); `false` when they are in it only through the channel's roles.
+    pub direct: bool,
+    /// The channel's roles they hold, which keep them in it (#2581).
+    pub role_ids: Vec<String>,
+}
+
+/// A secret channel's members and the roles it is given to (#2581), as its Members page shows
+/// them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecretChannelMembers {
+    pub members: Vec<SecretChannelMember>,
+    /// `admin` (the built-in Admin role) or ids of the group's roles.
+    pub role_ids: Vec<String>,
 }
 
 /// A group's channel category (#2031). Group-wide and admin-managed; lists

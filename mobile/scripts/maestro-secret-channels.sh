@@ -12,8 +12,9 @@
 # keeps it, so it is not deleted, and this account no longer sees it). Part 2
 # (2-admin-count-delete.yaml), once the device is an admin, finds it in Group
 # settings as "1 secret channel you're not in" and deletes it. Part 3
-# (3-admin-roles.yaml, #294) makes a tag with the peer in it and checks the
-# composer's picker and both secret channel pickers offer it. The peer is
+# (3-admin-roles.yaml, #294, #2581) makes a role with the peer in it, checks the
+# composer's picker offers it, gives a secret channel to it (the peer is in
+# through the role), takes the role off (the peer is out) and gives it back. The peer is
 # stopped at the end (it would wait for the pending invite's revoke, which is
 # the membership flow's step).
 #
