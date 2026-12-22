@@ -466,7 +466,7 @@ pub fn secret_channel_needs_update_english(names: &str) -> String {
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 73] = [
+    const ALL: [UserError; 74] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
