@@ -120,7 +120,8 @@
       "revokeLabel": "Revoke the invite for {{name}}",
       "revokeFailed": "Couldn't revoke the invite."
     },
-    "resetAlias": "Reset alias"
+    "resetAlias": "Reset alias",
+    "roleFailed": "Couldn't change their role."
   },
   "kickMember": {
     "pageTitle": "Remove member",
@@ -515,11 +516,7 @@
     "lockLabel": "Secret channel",
     "picker": {
       "search": "Search people",
-      "noMatch": "No one matches.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Everyone with a role you pick is in the channel, and anyone given that role later joins it.",
-      "throughRole": "{{name}} · through a role",
-      "throughRoleSub": "In through a role"
+      "noMatch": "No one matches."
     },
     "create": {
       "visibilityLabel": "Who can see it",
@@ -527,10 +524,11 @@
       "publicDetail": "Everyone in {{group}} can see and read it.",
       "publicAdminsOnly": "Only an admin can make a channel everyone in the group sees.",
       "secret": "Secret",
-      "secretDetail": "Only the people you add can see or read it. Others in the group, admins included, won't see it.",
+      "secretDetail": "Only the people you add, on their own or through a role, can see or read it. Others in the group, admins included, won't see it.",
       "fixed": "You can't change this later.",
       "membersLabel": "People to add",
       "membersHint": "You're in it. You can add more people later.",
+      "membersHintRoles": "You're in it. A role adds everyone with it, now and later.",
       "membersNone": "No one else is in the group yet. You can add people later."
     },
     "members": {
@@ -542,11 +540,11 @@
       "loadFailed": "Couldn't load who is in it.",
       "addPeople": "Add people",
       "addPeopleOrRoles": "Add people or roles",
-      "throughRole": "through {{roles}}"
+      "throughRole": "In through {{roles}}"
     },
     "roles": {
       "heading": "Roles",
-      "lead": "Everyone with one of these roles is in this channel. Someone given the role joins. Someone who loses it leaves, unless they were added on their own.",
+      "lead": "People with these roles are in this channel, and leave if the role is taken away. People you added directly stay.",
       "empty": "This channel isn't given to any role. Add people or roles can give it to one.",
       "remove": "Remove",
       "removeLabel": "Take @{{role}} off this channel",
@@ -613,7 +611,7 @@
       "anyone": "Anyone in the group",
       "anyoneDetail": "Everyone with the role who can see the channel is notified.",
       "admins": "Only admins",
-      "adminsDetail": "Others can still write it, but it notifies no one.",
+      "adminsDetail": "When anyone else writes it, it shows as plain text and notifies no one.",
       "failed": "Couldn't save that."
     },
     "create": {
@@ -656,10 +654,15 @@
       "failed": "Couldn't add them."
     },
     "picker": {
-      "heading": "Roles",
-      "peopleHeading": "People",
       "option_one": "@{{name}} · {{count}} person",
       "option_other": "@{{name}} · {{count}} people"
+    },
+    "adminName": "Admin",
+    "profile": {
+      "heading": "Roles",
+      "lead": "Pick the roles {{name}} has. Admins manage the group; other roles are for mentions and secret channels.",
+      "none": "No roles",
+      "failed": "Couldn't change their roles."
     }
   }
 }

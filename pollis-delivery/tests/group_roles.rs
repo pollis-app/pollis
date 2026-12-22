@@ -368,3 +368,57 @@ async fn account_deletion_removes_every_row_naming_the_account() {
         assert!(pollis_delivery::util::query_strings(&c, sql, ()).await.unwrap().is_empty(), "{sql}");
     }
 }
+
+#[tokio::test]
+async fn a_group_always_keeps_an_admin() {
+    let c = conn().await;
+    let set = |group: &str, who: &str, role: &str, by: &str| SetMemberRoleBody {
+        group_id: group.into(),
+        user_id: who.into(),
+        role: role.into(),
+        requester_id: Some(by.into()),
+    };
+    // The only admin can't step down.
+    assert!(matches!(
+        apply_set_member_role(&c, Some("ann"), &set("g1", "ann", "member", "ann")).await.unwrap(),
+        WriteOutcome::Invalid(pollis_api::groups::LAST_ADMIN)
+    ));
+    assert_eq!(members_of(&c, ADMIN_ROLE_ID).await, vec!["ann".to_string()]);
+
+    // Two admins demoting each other: the first lands, the second is refused.
+    assert!(matches!(apply_set_member_role(&c, Some("ann"), &set("g1", "bo", "admin", "ann")).await.unwrap(), WriteOutcome::Ok));
+    assert!(matches!(apply_set_member_role(&c, Some("bo"), &set("g1", "ann", "member", "bo")).await.unwrap(), WriteOutcome::Ok));
+    assert!(matches!(
+        apply_set_member_role(&c, Some("bo"), &set("g1", "bo", "member", "bo")).await.unwrap(),
+        WriteOutcome::Invalid(pollis_api::groups::LAST_ADMIN)
+    ));
+    assert_eq!(members_of(&c, ADMIN_ROLE_ID).await, vec!["bo".to_string()]);
+
+    // The schema holds it under any write, not only this endpoint.
+    let raw = c
+        .execute("UPDATE group_member SET role = 'member' WHERE group_id = 'g1' AND user_id = 'bo'", ())
+        .await;
+    assert!(raw.unwrap_err().to_string().contains("last_admin"));
+    // One statement demoting every admin at once is refused as a whole.
+    c.execute("UPDATE group_member SET role = 'admin' WHERE group_id = 'g1' AND user_id = 'cy'", ()).await.unwrap();
+    assert!(c.execute("UPDATE group_member SET role = 'member' WHERE group_id = 'g1'", ()).await.is_err());
+    let mut admins = members_of(&c, ADMIN_ROLE_ID).await;
+    admins.sort();
+    assert_eq!(admins, vec!["bo".to_string(), "cy".to_string()]);
+    // With another admin left, stepping down lands.
+    assert!(matches!(apply_set_member_role(&c, Some("cy"), &set("g1", "cy", "member", "cy")).await.unwrap(), WriteOutcome::Ok));
+
+    // Each group counts its own admins.
+    assert!(matches!(
+        apply_set_member_role(&c, Some("out"), &set("g2", "out", "member", "out")).await.unwrap(),
+        WriteOutcome::Invalid(pollis_api::groups::LAST_ADMIN)
+    ));
+    // Deleting the group (rows go, none is demoted) still works for its only admin.
+    apply_delete_group(&c, Some("out"), &DeleteGroupBody { group_id: "g2".into(), requester_id: Some("out".into()) })
+        .await
+        .unwrap();
+    assert!(pollis_delivery::util::query_strings(&c, "SELECT user_id FROM group_member WHERE group_id = 'g2'", ())
+        .await
+        .unwrap()
+        .is_empty());
+}

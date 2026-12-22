@@ -9,7 +9,7 @@ import { useGroupAccess } from "../../hooks/useGroupAccess";
 import { useGroupRoles } from "../../hooks/queries";
 import { useThemeRerender } from "../../components/theme";
 
-/** Group settings → Roles (#294): the group's roles, and "New role". Admins only, as the Bots page. */
+/** Group settings → Roles (#294): the group's roles, for every member to read and open (#2580); admins also get "New role". */
 function GroupRoles() {
   useThemeRerender();
   const { t } = useTranslation("mobile");
@@ -17,16 +17,14 @@ function GroupRoles() {
   const { groupId } = useRouteParams<{ groupId?: string }>();
   const id = groupId ?? null;
   const { group, iAmAdmin } = useGroupAccess(id);
-  const { data: tags = [], isLoading, isError } = useGroupRoles(iAmAdmin ? id : null);
+  const { data: tags = [], isLoading, isError } = useGroupRoles(id);
 
   return (
     <Screen testID="screen-group-roles" aboveTabBar={router.inPane}>
       <Header onBack={router.onBack} title={t("roles.title")} subtitle={group?.name} />
       <Body contentContainerStyle={{ padding: space.xxl, gap: space.lg }}>
         <Hint>{t("roles.intro")}</Hint>
-        {!iAmAdmin ? (
-          <Hint>{t("roles.adminsOnly")}</Hint>
-        ) : isLoading ? (
+        {isLoading ? (
           <Hint>{t("common:states.loading")}</Hint>
         ) : isError ? (
           <ErrorText testID="text-roles-load-failed">{t("roles.loadFailed")}</ErrorText>
@@ -56,6 +54,7 @@ function GroupRoles() {
             })}
           </Group>
         )}
+        {!iAmAdmin && !isLoading && !isError ? <Hint>{t("roles.adminsOnly")}</Hint> : null}
       </Body>
       {iAmAdmin ? (
         <BottomAction>

@@ -12,7 +12,7 @@ import { useMentionCandidates } from "./useMentionCandidates";
 import { botHandles } from "../lib/bots";
 import { mentionLabels } from "../lib/groupAlias";
 import { useGroupRoles } from "./queries/useGroupRoles";
-import { myRoleNames } from "../lib/roles";
+import { adminOnlyRoleNames, myRoleNames } from "../lib/roles";
 
 export interface MessageBodyContext {
   mentionNames: ReadonlySet<string>;
@@ -21,6 +21,13 @@ export interface MessageBodyContext {
   botMentions: ReadonlySet<string>;
   /** Names of the group's roles (#294) the viewer is in: a mention of one draws as theirs. */
   selfRoles: ReadonlySet<string>;
+  /**
+   * #2580: `mentionNames` without the roles only admins may mention, for a message from anyone
+   * else (`mentionNamesFor` in lib/roles.ts picks); such a mention is plain text for every reader.
+   */
+  memberMentionNames: ReadonlySet<string>;
+  /** The group's admins, by user id. */
+  adminIds: ReadonlySet<string>;
 }
 
 export function useMessageBodyContext(
@@ -51,6 +58,17 @@ export function useMessageBodyContext(
     return set;
   }, [mentionCandidates, selfName, tags]);
   const selfRoles = useMemo(() => myRoleNames(tags ?? [], currentUser?.id), [tags, currentUser?.id]);
+  const memberMentionNames = useMemo(() => {
+    const adminOnly = adminOnlyRoleNames(
+      tags ?? [],
+      (groupMembers ?? []).flatMap((m) => (m.username ? [m.username] : [])),
+    );
+    return new Set([...mentionNames].filter((n) => !adminOnly.has(n)));
+  }, [mentionNames, tags, groupMembers]);
+  const adminIds = useMemo(
+    () => new Set((groupMembers ?? []).filter((m) => m.role === "admin" || m.role === "owner").map((m) => m.user_id)),
+    [groupMembers],
+  );
   const labels = useMemo(
     () => mentionLabels(aliases, groupMembers ?? []),
     [aliases, groupMembers],
@@ -58,7 +76,7 @@ export function useMessageBodyContext(
   const botMentions = useMemo(() => botHandles(groupMembers ?? []), [groupMembers]);
 
   return useMemo(
-    () => ({ mentionNames, selfName, mentionLabels: labels, botMentions, selfRoles }),
-    [mentionNames, selfName, labels, botMentions, selfRoles],
+    () => ({ mentionNames, selfName, mentionLabels: labels, botMentions, selfRoles, memberMentionNames, adminIds }),
+    [mentionNames, selfName, labels, botMentions, selfRoles, memberMentionNames, adminIds],
   );
 }

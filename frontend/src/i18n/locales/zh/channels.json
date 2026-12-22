@@ -496,11 +496,7 @@
     "lockLabel": "私密频道",
     "picker": {
       "search": "搜索成员",
-      "noMatch": "没有匹配的人。",
-      "nameWithHandle": "{{name}}（@{{handle}}）",
-      "rolesLead": "拥有你所选角色的每个人都在频道里，之后获得该角色的人也会加入。",
-      "throughRole": "{{name}} · 通过角色",
-      "throughRoleSub": "通过角色加入"
+      "noMatch": "没有匹配的人。"
     },
     "create": {
       "visibilityLabel": "谁能看到",

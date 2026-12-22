@@ -508,11 +508,7 @@
     "lockLabel": "خفیہ چینل",
     "picker": {
       "search": "لوگ تلاش کریں",
-      "noMatch": "کوئی میل نہیں کھاتا۔",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "آپ کے چنے ہوئے رول والے سب لوگ چینل میں ہیں، اور بعد میں جسے بھی وہ رول ملے گا وہ اس میں شامل ہو جائے گا۔",
-      "throughRole": "{{name}} · رول کے ذریعے",
-      "throughRoleSub": "رول کے ذریعے اس میں"
+      "noMatch": "کوئی میل نہیں کھاتا۔"
     },
     "create": {
       "visibilityLabel": "اسے کون دیکھ سکتا ہے",

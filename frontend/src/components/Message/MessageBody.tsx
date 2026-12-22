@@ -3,12 +3,15 @@ import { LinkifiedText } from "../ui/LinkifiedText";
 import { EmojiText } from "../Emoji/EmojiText";
 import { MentionToken } from "./MentionToken";
 import { findMentions } from "../../utils/mentions";
+import { mentionDraws } from "../../utils/roles";
 import { parseFormatting, type FormatNode } from "../../../../design/messageFormat";
 import type { MessageRenderContext } from "./messageRenderContext";
 
 interface MessageBodyProps {
   text: string;
   ctx: MessageRenderContext;
+  /** Who sent it: a role only admins may mention is a mention only from an admin (#2580). */
+  senderId?: string;
 }
 
 // Hoisted: one function identity across rows.
@@ -17,9 +20,11 @@ const renderLinkified = (text: string, key: string | number) => (
 );
 
 /** One run of text: `@mentions` that resolve become tokens (#843); the rest goes to `LinkifiedText`. */
-function renderRun(text: string, ctx: MessageRenderContext): React.ReactNode {
+function renderRun(text: string, ctx: MessageRenderContext, senderId: string | undefined): React.ReactNode {
   const { skin, mentionNames, selfName, selfRoles, mentionLabels, botHandles, groupName } = ctx;
-  const mentions = findMentions(text).filter((m) => mentionNames.has(m.name));
+  const mentions = findMentions(text).filter(
+    (m) => mentionNames.has(m.name) && mentionDraws(m.name, senderId, ctx.adminOnlyRoles, ctx.adminIds),
+  );
   if (mentions.length === 0) {
     return <EmojiText text={text} renderText={renderLinkified} />;
   }
@@ -58,24 +63,24 @@ function renderRun(text: string, ctx: MessageRenderContext): React.ReactNode {
 }
 
 /** The formatting tree (#2142) as elements; text runs keep mentions, emoji and links, code keeps nothing. */
-function renderNodes(nodes: readonly FormatNode[], ctx: MessageRenderContext): React.ReactNode[] {
+function renderNodes(nodes: readonly FormatNode[], ctx: MessageRenderContext, senderId: string | undefined): React.ReactNode[] {
   return nodes.map((node, i) => {
     switch (node.type) {
       case "text":
-        return <React.Fragment key={i}>{renderRun(node.text, ctx)}</React.Fragment>;
+        return <React.Fragment key={i}>{renderRun(node.text, ctx, senderId)}</React.Fragment>;
       case "bold":
         // DM Mono has no bold face (Terminal), so there bold is the bright ink, as in a terminal.
         return (
           <strong key={i} className={ctx.skin === "modern" ? "font-semibold" : "font-medium text-accent-bright"}>
-            {renderNodes(node.children, ctx)}
+            {renderNodes(node.children, ctx, senderId)}
           </strong>
         );
       case "italic":
-        return <em key={i}>{renderNodes(node.children, ctx)}</em>;
+        return <em key={i}>{renderNodes(node.children, ctx, senderId)}</em>;
       case "underline":
-        return <u key={i}>{renderNodes(node.children, ctx)}</u>;
+        return <u key={i}>{renderNodes(node.children, ctx, senderId)}</u>;
       case "strike":
-        return <s key={i}>{renderNodes(node.children, ctx)}</s>;
+        return <s key={i}>{renderNodes(node.children, ctx, senderId)}</s>;
       case "inlineCode":
         // In the line, shown exactly as typed, like a block: no formatting, mentions, links or emoji.
         return (
@@ -106,13 +111,13 @@ function renderNodes(nodes: readonly FormatNode[], ctx: MessageRenderContext): R
 }
 
 /** A message body: formatting (#2142), resolved mentions as tokens (#843), links and emoji. */
-export const MessageBody: React.FC<MessageBodyProps> = React.memo(({ text, ctx }) => {
+export const MessageBody: React.FC<MessageBodyProps> = React.memo(({ text, ctx, senderId }) => {
   const nodes = useMemo(() => parseFormatting(text), [text]);
   // One run with no styles; its text may still differ from what was typed (an escape).
   const run = nodes.length === 1 && nodes[0].type === "text" ? nodes[0].text : null;
   const rendered = useMemo(
-    () => (run !== null ? renderRun(run, ctx) : renderNodes(nodes, ctx)),
-    [run, nodes, ctx],
+    () => (run !== null ? renderRun(run, ctx, senderId) : renderNodes(nodes, ctx, senderId)),
+    [run, nodes, ctx, senderId],
   );
 
   if (run === text) {

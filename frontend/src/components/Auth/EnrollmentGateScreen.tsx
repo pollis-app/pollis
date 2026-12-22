@@ -5,7 +5,7 @@ import { BackdropScreen } from "./BackdropScreen";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { TextInput } from "../ui/TextInput";
-import { Checkbox } from "../ui/Checkbox";
+import { CheckList } from "../ui/CheckList";
 import { LoadingSpinner } from "../ui/LoaderSpinner";
 import * as api from "../../services/api";
 
@@ -501,13 +501,14 @@ const ResetConfirmPane: React.FC<{
         </p>
       </div>
 
-      <Checkbox
-        data-testid="reset-acknowledge-checkbox"
-        label={t("reset.acknowledge")}
-        checked={acknowledged}
-        onChange={setAcknowledged}
+      {/* A consent, not a setting: the list-choice row (#2580), as mobile's acknowledgements. */}
+      <CheckList
+        aria-label={t("reset.title")}
+        options={[{ value: "acknowledged", label: t("reset.acknowledge") }]}
+        selected={acknowledged ? new Set(["acknowledged"]) : new Set<string>()}
+        onToggle={(_value, on) => setAcknowledged(on)}
         disabled={isLoading}
-        className="mb-2"
+        optionTestId={() => "reset-acknowledge-checkbox"}
       />
 
       <TextInput

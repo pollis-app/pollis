@@ -211,7 +211,7 @@ const deleteBotRoute = createRoute({
   component: DeleteBotPage,
 });
 
-// Group roles (#294): group settings → Roles, admins only.
+// Group roles (#294): group menu → Roles, every member reads them; admins manage them (#2580).
 const tagsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/$groupId/roles",

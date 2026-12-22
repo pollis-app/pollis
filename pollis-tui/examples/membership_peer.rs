@@ -12,7 +12,8 @@
 //!   (`PEER_SAW_PHONE_JOIN`); invite the pending account, wait until the
 //!   group's invite list shows it, and make the phone an admin
 //!   (`PEER_PROMOTED`); then wait for the phone to revoke that invite
-//!   (`PEER_SAW_REVOKE`) and exit 0.
+//!   (`PEER_SAW_REVOKE`); with `POLLIS_PEER_DEMOTE_PHONE=1`, make the phone a member again
+//!   (`PEER_DEMOTED`, #2580); and exit 0.
 //!
 //! `mobile/scripts/maestro-membership.sh` drives both sides. Not a shipping
 //! binary: examples build against pollis-tui's dev-dependencies.
@@ -123,7 +124,7 @@ async fn admin(email: &str, phone: &str, pending: &str) -> Result<()> {
         Ok((!invites.is_empty()).then_some(()))
     })
     .await?;
-    groups::set_member_role(group_id.clone(), phone_id, "admin".to_string(), me.clone(), &state)
+    groups::set_member_role(group_id.clone(), phone_id.clone(), "admin".to_string(), me.clone(), &state)
         .await
         .context("make the phone an admin")?;
     println!("PEER_PROMOTED");
@@ -134,6 +135,15 @@ async fn admin(email: &str, phone: &str, pending: &str) -> Result<()> {
     })
     .await?;
     println!("PEER_SAW_REVOKE");
+
+    // #2580: `POLLIS_PEER_DEMOTE_PHONE=1` (maestro-secret-channels.sh part 4) makes the phone a
+    // member again, so it sees the group's roles as a member does.
+    if std::env::var("POLLIS_PEER_DEMOTE_PHONE").is_ok_and(|v| v == "1") {
+        groups::set_member_role(group_id.clone(), phone_id.clone(), "member".to_string(), me.clone(), &state)
+            .await
+            .context("make the phone a member again")?;
+        println!("PEER_DEMOTED");
+    }
 
     // Wake-ups are sent on spawned tasks; let them leave before exiting.
     tokio::time::sleep(Duration::from_secs(5)).await;

@@ -508,11 +508,7 @@
     "lockLabel": "کانال مخفی",
     "picker": {
       "search": "جست‌وجوی افراد",
-      "noMatch": "کسی پیدا نشد.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "همهٔ کسانی که نقشی را که انتخاب می‌کنید دارند در کانال هستند، و هر کس بعداً آن نقش را بگیرد به آن می‌پیوندد.",
-      "throughRole": "{{name}} · از طریق نقش",
-      "throughRoleSub": "از طریق نقش در آن است"
+      "noMatch": "کسی پیدا نشد."
     },
     "create": {
       "visibilityLabel": "چه کسی آن را می‌بیند",

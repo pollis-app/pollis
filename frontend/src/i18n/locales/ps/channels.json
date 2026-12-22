@@ -508,11 +508,7 @@
     "lockLabel": "پټ چینل",
     "picker": {
       "search": "خلک ولټوئ",
-      "noMatch": "هېڅوک سمون نه خوري.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "هر هغه څوک چې ستاسو ټاکلی رول لري په چینل کې دی، او څوک چې وروسته دا رول ترلاسه کړي ورسره یوځای کېږي.",
-      "throughRole": "{{name}} · د رول له لارې",
-      "throughRoleSub": "د رول له لارې په کې"
+      "noMatch": "هېڅوک سمون نه خوري."
     },
     "create": {
       "visibilityLabel": "څوک یې لیدلی شي",

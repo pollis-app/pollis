@@ -508,11 +508,7 @@
     "lockLabel": "गुप्त चैनल",
     "picker": {
       "search": "लोग खोजें",
-      "noMatch": "कोई मेल नहीं खाता।",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "आपके चुने रोल वाले सभी लोग चैनल में हैं, और बाद में जिसे भी वह रोल मिलेगा वह इसमें जुड़ जाएगा।",
-      "throughRole": "{{name}} · रोल के ज़रिए",
-      "throughRoleSub": "रोल के ज़रिए इसमें"
+      "noMatch": "कोई मेल नहीं खाता।"
     },
     "create": {
       "visibilityLabel": "इसे कौन देख सकता है",

@@ -68,7 +68,7 @@ tags:
 - tapOn:
     id: "btn-back"
 
-# Group settings → Roles (admins).
+# Group settings → Roles (every member; admins also manage them, #2580).
 - scrollUntilVisible:
     element:
       id: "row-group-roles"
@@ -217,6 +217,18 @@ tags:
     timeout: 20000
 - tapOn:
     id: "btn-back"
+- tapOn:
+    id: "btn-back"
+
+# #2580: the Members page lists your roles under your name.
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- extendedWaitUntil:
+    visible: ".*Admin · Night-crew.*"
+    timeout: 20000
+- takeScreenshot: group-roles-08b-members-roles
 - tapOn:
     id: "btn-back"
 

@@ -39,6 +39,8 @@ import { observer } from "mobx-react-lite";
 import { useThemeRerender } from "../../components/theme";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { checkReasonText } from "../../lib/checkReason";
+import { MemberRoles } from "../../components/groups/MemberRoles";
+import { useGroupAccess } from "../../hooks/useGroupAccess";
 
 interface RawProfile {
   id: string;
@@ -62,7 +64,9 @@ function UserProfile() {
   const { data: groupMembers = [] } = useGroupMembers(groupId ?? null);
   const { data: groups = [] } = useUserGroupsWithChannels();
   const { data: groupApps = [] } = useGroupApps(groupId ?? null);
-  const isBot = isBotUser(groupMembers.find((m) => m.user_id === peerId));
+  const member = groupMembers.find((m) => m.user_id === peerId);
+  const isBot = isBotUser(member);
+  const { iAmAdmin } = useGroupAccess(groupId ?? null);
   const app = isBot ? groupApps.find((a) => a.botUserId === peerId) : undefined;
   const groupName = groups.find((g) => g.id === groupId)?.name ?? t("mobile:group.common.fallbackName");
 
@@ -161,6 +165,10 @@ function UserProfile() {
             status={accountKeyDisplayStatus(peerAudit)}
             detail={checkReasonText(peerAudit.data?.reason, peerAudit.data?.detail ?? "")}
           />
+        ) : null}
+        {/* The roles they hold in this group (#2580); an admin changes them here. Never a bot's. */}
+        {groupId && peerId && member && !isBot ? (
+          <MemberRoles groupId={groupId} userId={peerId} name={display} iAmAdmin={iAmAdmin} isSelf={isSelf} />
         ) : null}
         {isBot ? (
           <Txt testID="text-bot-profile-managed" variant="secondary">

@@ -952,7 +952,7 @@
     "whoLabel": "Who can mention it",
     "whoAnyone": "Anyone in the group",
     "whoAdmins": "Only admins",
-    "whoAdminsSub": "When someone else writes it, nobody is notified.",
+    "whoAdminsSub": "When anyone else writes it, it shows as plain text and notifies no one.",
     "membersLabel": "People",
     "membersNone": "There's no one in this group to add yet.",
     "create": "Create role",

@@ -508,11 +508,7 @@
     "lockLabel": "Isiteshi esiyimfihlo",
     "picker": {
       "search": "Sesha abantu",
-      "noMatch": "Akekho ofanayo.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Wonke umuntu onendima oyikhethayo usesiteshini, futhi noma ubani onikwa leyo ndima kamuva uyajoyina.",
-      "throughRole": "{{name}} · ngendima",
-      "throughRoleSub": "Ukuso ngendima"
+      "noMatch": "Akekho ofanayo."
     },
     "create": {
       "visibilityLabel": "Ubani ongakubona",

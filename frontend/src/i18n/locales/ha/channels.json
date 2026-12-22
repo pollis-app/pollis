@@ -508,11 +508,7 @@
     "lockLabel": "Tashar sirri",
     "picker": {
       "search": "Nemi mutane",
-      "noMatch": "Babu wanda ya dace.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Duk wanda ke da matsayin da ka zaɓa yana cikin tashar, kuma duk wanda aka ba shi matsayin daga baya zai shiga.",
-      "throughRole": "{{name}} · ta hanyar matsayi",
-      "throughRoleSub": "A ciki ta hanyar matsayi"
+      "noMatch": "Babu wanda ya dace."
     },
     "create": {
       "visibilityLabel": "Wa zai iya ganinta",

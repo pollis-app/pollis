@@ -3,7 +3,7 @@
 // The DS wakes the group's rooms with `roles_changed` (useLiveKitRealtime.ts), which invalidates
 // `roleQueryKeys.group`, so another admin's change lands here without a refetch timer.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../bridge";
 import { appStore } from "../../stores/appStore";
@@ -34,6 +34,28 @@ export function useGroupRoles(groupId: string | null | undefined) {
   });
 }
 
+/** A write's optimistic step: role `roleId` of the cached list as `patch` makes it; the list before. */
+function patchRole(
+  queryClient: QueryClient,
+  groupId: string,
+  roleId: string,
+  patch: (role: GroupRole) => GroupRole,
+): { previous?: GroupRole[] } {
+  const key = roleQueryKeys.group(groupId);
+  const previous = queryClient.getQueryData<GroupRole[]>(key);
+  if (previous) {
+    queryClient.setQueryData<GroupRole[]>(key, previous.map((r) => (r.id === roleId ? patch(r) : r)));
+  }
+  return { previous };
+}
+
+/** A failed write puts the list back as `patchRole` found it. */
+function restoreRoles(queryClient: QueryClient, groupId: string, ctx: { previous?: GroupRole[] } | undefined) {
+  if (ctx?.previous) {
+    queryClient.setQueryData(roleQueryKeys.group(groupId), ctx.previous);
+  }
+}
+
 /** Create a role (admins); the core gives back the name it normalized to. */
 export function useCreateGroupRole() {
   const queryClient = useQueryClient();
@@ -54,22 +76,9 @@ export function useUpdateGroupRole() {
       await invoke("update_group_role", v);
     },
     // Same frame: the page shows the choice at once, and goes back if the write fails.
-    onMutate: ({ groupId, roleId, mentionable }) => {
-      const key = roleQueryKeys.group(groupId);
-      const previous = queryClient.getQueryData<GroupRole[]>(key);
-      if (previous && mentionable !== undefined) {
-        queryClient.setQueryData<GroupRole[]>(
-          key,
-          previous.map((t) => (t.id === roleId ? { ...t, mentionable } : t)),
-        );
-      }
-      return { previous };
-    },
-    onError: (_e, { groupId }, ctx) => {
-      if (ctx?.previous) {
-        queryClient.setQueryData(roleQueryKeys.group(groupId), ctx.previous);
-      }
-    },
+    onMutate: ({ groupId, roleId, mentionable }) =>
+      patchRole(queryClient, groupId, roleId, (t) => (mentionable === undefined ? t : { ...t, mentionable })),
+    onError: (_e, { groupId }, ctx) => restoreRoles(queryClient, groupId, ctx),
     onSettled: (_d, _e, { groupId }) => {
       queryClient.invalidateQueries({ queryKey: roleQueryKeys.group(groupId) });
     },
@@ -97,6 +106,15 @@ export function useSetGroupRoleMembers() {
     mutationFn: async (v: { groupId: string; roleId: string; add: string[]; remove: string[] }) => {
       await invoke("set_group_role_members", v);
     },
+    // Same frame (#2580): the role's people change at once, and go back if the write fails.
+    onMutate: ({ groupId, roleId, add, remove }) => {
+      const out = new Set([...add, ...remove]);
+      return patchRole(queryClient, groupId, roleId, (r) => ({
+        ...r,
+        member_ids: [...r.member_ids.filter((id) => !out.has(id)), ...add],
+      }));
+    },
+    onError: (_e, { groupId }, ctx) => restoreRoles(queryClient, groupId, ctx),
     onSettled: (_d, _e, { groupId, roleId }) => {
       queryClient.invalidateQueries({ queryKey: roleQueryKeys.group(groupId) });
       if (roleId === ADMIN_ROLE_ID) {

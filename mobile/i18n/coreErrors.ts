@@ -144,6 +144,8 @@ function coreCodeText(code: string, english: string): string | null {
       return i18n.t("errors:core.roleNameReserved");
     case "role_built_in":
       return i18n.t("errors:core.roleBuiltIn");
+    case "last_admin":
+      return i18n.t("errors:core.lastAdmin");
     case "group_gone":
       return i18n.t("errors:core.groupGone");
     case "nothing_to_change":

@@ -508,11 +508,7 @@
     "lockLabel": "Canal secreto",
     "picker": {
       "search": "Buscar personas",
-      "noMatch": "Nadie coincide.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Todos los que tienen un rol que elijas están en el canal, y quien reciba ese rol más adelante se une.",
-      "throughRole": "{{name}} · por un rol",
-      "throughRoleSub": "Dentro por un rol"
+      "noMatch": "Nadie coincide."
     },
     "create": {
       "visibilityLabel": "Quién puede verlo",

@@ -15,6 +15,7 @@ import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
 import type { MessageAttachment } from "../../types";
 import type { Message } from "../../hooks/queries";
+import { mentionNamesFor } from "../../lib/roles";
 
 /**
  * What every row of one conversation shares (#2141). Built once per screen with `useMemo`; none
@@ -38,6 +39,9 @@ export interface RowContext {
   botMentions: ReadonlySet<string> | undefined;
   selfRoles: ReadonlySet<string> | undefined;
   mentionNames: ReadonlySet<string> | undefined;
+  /** #2580: the names without the roles only admins may mention, and who the admins are. */
+  memberMentionNames: ReadonlySet<string> | undefined;
+  adminIds: ReadonlySet<string> | undefined;
   selfName: string | null | undefined;
   mentionLabels: ReadonlyMap<string, string> | undefined;
   viewerJoinedAtMs: number | null;
@@ -187,7 +191,11 @@ export const MessageRowItem = memo(function MessageRowItem({
       threadCount={threadCount}
       threadLastReply={threadLastReplyAt ? timeLabel(new Date(threadLastReplyAt).getTime()) : undefined}
       onOpenThread={() => handlers.onOpenThread(m.id)}
-      mentionNames={ctx.mentionNames}
+      mentionNames={
+        ctx.mentionNames && ctx.memberMentionNames && ctx.adminIds
+          ? mentionNamesFor(ctx.mentionNames, ctx.memberMentionNames, ctx.adminIds, m.sender_id)
+          : ctx.mentionNames
+      }
       selfName={ctx.selfName}
       mentionLabels={ctx.mentionLabels}
       onToggleReaction={(emoji, reacted) => handlers.onToggleReaction(m.id, emoji, reacted)}

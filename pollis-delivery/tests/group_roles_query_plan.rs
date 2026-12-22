@@ -1,6 +1,6 @@
 //! Every query on the role tables (#294) is an index lookup, never a read of every role or
 //! membership row: the SQL the DS sends (`roles::*_SQL`) and the statements inside the role
-//! tables' triggers (migrations `000075_group_tags` and `000077_admin_role`), planned on the real
+//! tables' triggers (migrations `000075_group_tags`, `000077_admin_role` and `000079_keep_an_admin`), planned on the real
 //! schema and indexes. `group_tag` / `group_tag_member` hold the groups' own roles; the built-in
 //! Admin role reads `groups` and `group_member` by their keys.
 
@@ -114,7 +114,7 @@ async fn no_role_query_or_trigger_reads_every_role_or_membership_row() {
     .map(|(n, s)| (n.to_string(), s.to_string()))
     .collect();
     for (version, _, sql) in pollis_schema::POST_BASELINE_MIGRATIONS {
-        if *version == 75 || *version == 77 {
+        if *version == 75 || *version == 77 || *version == 79 {
             for (i, stmt) in trigger_statements(sql).into_iter().enumerate() {
                 queries.push((format!("migration {version} trigger statement {i}"), stmt));
             }
@@ -123,6 +123,10 @@ async fn no_role_query_or_trigger_reads_every_role_or_membership_row() {
     assert!(
         queries.iter().any(|(n, s)| n.starts_with("migration 75") && s.contains("DELETE FROM group_tag_member")),
         "the leave trigger is among them"
+    );
+    assert!(
+        queries.iter().any(|(n, s)| n.starts_with("migration 79") && s.contains("FROM group_member")),
+        "the keep-an-admin check (#2580) is among them"
     );
 
     // The check itself catches a scan: no index covers `mentionable`.

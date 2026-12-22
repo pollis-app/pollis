@@ -14,9 +14,11 @@
 # settings as "1 secret channel you're not in" and deletes it. Part 3
 # (3-admin-roles.yaml, #294, #2581) makes a role with the peer in it, checks the
 # composer's picker offers it, gives a secret channel to it (the peer is in
-# through the role), takes the role off (the peer is out) and gives it back. The peer is
-# stopped at the end (it would wait for the pending invite's revoke, which is
-# the membership flow's step).
+# through the role), takes the role off (the peer is out) and gives it back. Part 4
+# (4-roles-on-people.yaml, #2580) reads the roles on the Members page and the
+# peer's profile, changes the peer's roles there, revokes the pending invite
+# (the peer then makes the phone a member again) and reads the role pages as a
+# member, with no edit controls.
 #
 # Needs: a Release build on the device against a DS that carries the #2555
 # endpoints (the dev DS once this branch is deployed there, else a local DS:
@@ -58,6 +60,8 @@ export R2_S3_ENDPOINT="${R2_S3_ENDPOINT:-https://unused.invalid}"
 export R2_PUBLIC_URL="${R2_PUBLIC_URL:-https://unused.invalid}"
 export LIVEKIT_URL="${LIVEKIT_URL:-wss://unused.invalid}"
 export POLLIS_GROUP_NAME="$GROUP_NAME"
+# Part 4 (#2580): once the phone revokes the pending invite, the peer makes it a member again.
+export POLLIS_PEER_DEMOTE_PHONE=1
 
 echo "==> building the peer"
 (cd "$REPO" && cargo build -q -p pollis-tui --example membership_peer)
@@ -111,5 +115,9 @@ maestro --device "$DEVICE" test ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} "${ENV_ARGS[@]}"
 
 echo "==> 3/3 the admin's roles (#294) with the peer: the mention picker, the secret channel pickers"
 maestro --device "$DEVICE" test ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/3-admin-roles.yaml"
+
+echo "==> 4/4 roles on people (#2580): the Members page, a profile, and the member's read-only view"
+maestro --device "$DEVICE" test ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/4-roles-on-people.yaml"
+await_peer PEER_DEMOTED 60
 
 echo "==> secret-channels passed"

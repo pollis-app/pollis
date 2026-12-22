@@ -49,7 +49,9 @@ test("the setting is a radio list, one row per choice, after the permission row"
 
 test("a radio row is spoken as a radio and selection is not colour alone", () => {
   const row = read("../components/RadioRow.tsx");
-  assert.match(row, /accessibilityRole="radio"/);
+  // A pick-one row is a radio; the same row in a pick-any list is a checkbox (#2580).
+  assert.match(row, /kind = "radio"/);
+  assert.match(row, /accessibilityRole=\{kind\}/);
   assert.match(row, /accessibilityState=\{\{ checked: selected, selected[,} ]/);
   assert.match(row, /selected \? \(?\s*<Icon\.check/);
   // #2292: a pick that takes time shows a spinner in place of the check and refuses presses.

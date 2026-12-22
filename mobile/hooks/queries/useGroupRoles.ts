@@ -47,6 +47,35 @@ function useInvalidateRolesAndMembers(groupId: string | null) {
   };
 }
 
+/**
+ * Same frame (#2580): a role's people change in the cache at once, and go back if the write fails.
+ * The add and remove hooks' `onMutate` / `onError`.
+ */
+function useOptimisticRoleMembers(groupId: string | null) {
+  const queryClient = useQueryClient();
+  return {
+    onMutate: (roleId: string, add: readonly string[], remove: readonly string[]) => {
+      const key = roleQueryKeys.group(groupId);
+      const previous = queryClient.getQueryData<GroupRole[]>(key);
+      if (previous) {
+        const out = new Set([...add, ...remove]);
+        queryClient.setQueryData<GroupRole[]>(
+          key,
+          previous.map((r) =>
+            r.id === roleId ? { ...r, member_ids: [...r.member_ids.filter((id) => !out.has(id)), ...add] } : r,
+          ),
+        );
+      }
+      return { previous };
+    },
+    onError: (ctx: { previous?: GroupRole[] } | undefined) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(roleQueryKeys.group(groupId), ctx.previous);
+      }
+    },
+  };
+}
+
 /** Make a role (admins). Answers the role as created, its name normalized ("Raid Team" → "raid-team"). */
 export function useCreateGroupRole(groupId: string | null) {
   const invalidate = useInvalidateRoles(groupId);
@@ -82,6 +111,7 @@ export function useSaveGroupRole(groupId: string | null) {
 /** Add people to a role (admins): the role page's Add people. */
 export function useAddToGroupRole(groupId: string | null) {
   const invalidate = useInvalidateRolesAndMembers(groupId);
+  const optimistic = useOptimisticRoleMembers(groupId);
   return useMutation({
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "success" } },
@@ -91,6 +121,8 @@ export function useAddToGroupRole(groupId: string | null) {
       }
       await invoke("set_group_role_members", { groupId, roleId: v.roleId, add: v.userIds, remove: [] });
     },
+    onMutate: (v) => optimistic.onMutate(v.roleId, v.userIds, []),
+    onError: (_e, _v, ctx) => optimistic.onError(ctx),
     onSettled: (_d, _e, v) => invalidate(v.roleId),
   });
 }
@@ -98,6 +130,7 @@ export function useAddToGroupRole(groupId: string | null) {
 /** Take one person out of a role (admins); they stay in the group. */
 export function useRemoveFromGroupRole(groupId: string | null) {
   const invalidate = useInvalidateRolesAndMembers(groupId);
+  const optimistic = useOptimisticRoleMembers(groupId);
   return useMutation({
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "destructive" } },
@@ -107,6 +140,8 @@ export function useRemoveFromGroupRole(groupId: string | null) {
       }
       await invoke("set_group_role_members", { groupId, roleId: v.roleId, add: [], remove: [v.userId] });
     },
+    onMutate: (v) => optimistic.onMutate(v.roleId, [], [v.userId]),
+    onError: (_e, _v, ctx) => optimistic.onError(ctx),
     onSettled: (_d, _e, v) => invalidate(v.roleId),
   });
 }

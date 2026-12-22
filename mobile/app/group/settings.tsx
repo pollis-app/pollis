@@ -348,6 +348,10 @@ function GroupSettings() {
           </Group>
         ) : null}
 
+        {/* Roles (#294): every member sees them and who has each (#2580); only admins change them. */}
+        <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:roles.title")}</SectionTitle>
+        <RolesRow groupId={id} />
+
         {iAmAdmin ? (
           <>
             {/* Bring in history (#1180): a Discord move; file imports are desktop-only (#2545). */}
@@ -369,9 +373,6 @@ function GroupSettings() {
                 }
               />
             </Group>
-            {/* Roles (#294): a name for a group of people, to mention them at once. */}
-            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:roles.title")}</SectionTitle>
-            <RolesRow groupId={id} />
             <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:bots.title")}</SectionTitle>
             <Group>
               <ListRow

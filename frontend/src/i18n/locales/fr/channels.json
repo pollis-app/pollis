@@ -508,11 +508,7 @@
     "lockLabel": "Canal secret",
     "picker": {
       "search": "Rechercher des personnes",
-      "noMatch": "Personne ne correspond.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Tous ceux qui ont un rôle choisi font partie du canal, et toute personne qui reçoit ce rôle plus tard le rejoint.",
-      "throughRole": "{{name}} · via un rôle",
-      "throughRoleSub": "Présent via un rôle"
+      "noMatch": "Personne ne correspond."
     },
     "create": {
       "visibilityLabel": "Qui peut le voir",

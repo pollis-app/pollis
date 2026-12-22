@@ -508,11 +508,7 @@
     "lockLabel": "ਗੁਪਤ ਚੈਨਲ",
     "picker": {
       "search": "ਲੋਕ ਲੱਭੋ",
-      "noMatch": "ਕੋਈ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "ਤੁਹਾਡੇ ਚੁਣੇ ਰੋਲ ਵਾਲੇ ਸਾਰੇ ਲੋਕ ਚੈਨਲ ਵਿੱਚ ਹਨ, ਅਤੇ ਬਾਅਦ ਵਿੱਚ ਜਿਸਨੂੰ ਵੀ ਉਹ ਰੋਲ ਮਿਲੇਗਾ ਉਹ ਇਸ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋ ਜਾਵੇਗਾ।",
-      "throughRole": "{{name}} · ਰੋਲ ਰਾਹੀਂ",
-      "throughRoleSub": "ਰੋਲ ਰਾਹੀਂ ਇਸ ਵਿੱਚ"
+      "noMatch": "ਕੋਈ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।"
     },
     "create": {
       "visibilityLabel": "ਇਸਨੂੰ ਕੌਣ ਦੇਖ ਸਕਦਾ ਹੈ",

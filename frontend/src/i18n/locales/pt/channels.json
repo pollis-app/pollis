@@ -508,11 +508,7 @@
     "lockLabel": "Canal secreto",
     "picker": {
       "search": "Pesquisar pessoas",
-      "noMatch": "Ninguém corresponde.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Todos com um cargo que você escolher estão no canal, e quem receber esse cargo depois entra nele.",
-      "throughRole": "{{name}} · por um cargo",
-      "throughRoleSub": "Dentro por um cargo"
+      "noMatch": "Ninguém corresponde."
     },
     "create": {
       "visibilityLabel": "Quem pode ver",

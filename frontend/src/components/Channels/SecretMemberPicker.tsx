@@ -6,16 +6,17 @@ import { useGroupRoles } from "../../hooks/queries/useGroupRoles";
 import { appStore } from "../../stores/appStore";
 import { activeLocale } from "../../utils/format";
 import { memberName, pickableMembers } from "../../utils/secretChannels";
-import { membersOfRoles } from "../../utils/roles";
-import { Checkbox } from "../ui/Checkbox";
+import { roleHandles, rolesBringingIn } from "../../utils/roles";
+import { formatList } from "../../utils/listFormat";
+import { CheckList, type CheckOption } from "../ui/CheckList";
 import { TextInput } from "../ui/TextInput";
 
-/** Past this many people the list gets a search field. */
+/** Past this many people and roles the list gets a search field. */
 const SEARCH_FROM = 6;
 
 /**
- * #2581: the roles a secret channel is given to, picked above the people. Everyone holding one is
- * in the channel, now and whenever they are given it later.
+ * #2581: the roles a secret channel is given to, picked in the same list as the people. Everyone
+ * holding one is in the channel, now and whenever they are given it later.
  */
 interface SecretChannelRolePick {
   selected: ReadonlySet<string>;
@@ -33,18 +34,23 @@ interface SecretMemberPickerProps {
   disabled?: boolean;
   /** Shown when nobody is left to offer. */
   emptyLabel: string;
+  /** The list's spoken name: the heading the page puts over it. */
+  ariaLabel: string;
   testId: string;
   /**
-   * #2581: a secret channel's picker. An admin also gets the group's roles above the people, each
-   * giving the channel to that role; the people a picked role brings in show as chosen. Absent
-   * where the people picked are themselves a role's.
+   * #2581: a secret channel's picker. An admin also gets the group's roles at the top of the
+   * list, each giving the channel to that role; the people a picked role brings in show as
+   * chosen, "In through @role". Absent where the people picked are themselves a role's.
    */
   roles?: SecretChannelRolePick;
 }
 
+const ROLE = "role:";
+
 /**
- * Pick people of the group for a secret channel (#2555), or for a role (#294): a checkbox per
- * person, bots left out, with a search field once the list is long.
+ * Pick people of the group for a secret channel (#2555), or for a role (#294): one `CheckList`
+ * (#2580), the roles first when offered, then a row per person, bots left out, with a search
+ * field once the list is long.
  */
 export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
   groupId,
@@ -53,6 +59,7 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
   onChange,
   disabled = false,
   emptyLabel,
+  ariaLabel,
   testId,
   roles,
 }) => {
@@ -64,16 +71,10 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
   const [query, setQuery] = useState("");
   const offered = useMemo(() => pickableMembers(members, exclude, "", activeLocale()), [members, exclude]);
   const shown = useMemo(() => pickableMembers(members, exclude, query, activeLocale()), [members, exclude, query]);
-  const offeredIds = useMemo(() => new Set(offered.map((m) => m.user_id)), [offered]);
   // Every role the channel is not given yet, an empty one included: whoever gets it later joins.
   const pickableRoles = useMemo(
     () => (roles ? tags.filter((tag) => !roles.exclude?.has(tag.id)) : []),
     [tags, roles],
-  );
-  // The people the picked roles bring in, shown as chosen.
-  const throughRoles = useMemo(
-    () => (roles ? membersOfRoles(tags, roles.selected, offeredIds) : new Set<string>()),
-    [tags, roles, offeredIds],
   );
 
   if (isLoading) {
@@ -88,49 +89,64 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
     );
   }
 
-  const toggle = (userId: string, on: boolean) => {
-    const next = new Set(selected);
-    if (on) {
-      next.add(userId);
-    } else {
-      next.delete(userId);
-    }
-    onChange(next);
-  };
-
-  const toggleRole = (roleId: string, on: boolean) => {
-    if (!roles) {
+  const toggle = (value: string, on: boolean) => {
+    const isRole = value.startsWith(ROLE);
+    if (isRole && !roles) {
       return;
     }
-    const next = new Set(roles.selected);
+    const id = isRole ? value.slice(ROLE.length) : value;
+    const next = new Set(isRole ? roles!.selected : selected);
     if (on) {
-      next.add(roleId);
+      next.add(id);
     } else {
-      next.delete(roleId);
+      next.delete(id);
     }
-    roles.onChange(next);
+    if (isRole) {
+      roles!.onChange(next);
+    } else {
+      onChange(next);
+    }
   };
+
+  const needle = query.trim().toLowerCase().replace(/^@/, "");
+  const shownRoles = pickableRoles.filter((tag) => needle === "" || tag.name.includes(needle));
+  // One list under the page's one heading (#2580): the roles first, as `@name`, then the people.
+  const options: CheckOption[] = [
+    ...shownRoles.map((tag) => ({
+      value: `${ROLE}${tag.id}`,
+      label: `@${tag.name}`,
+      detail: t("roles.people", { count: tag.member_ids.length }),
+    })),
+    ...shown.map((m) => {
+      // Brought in by a picked role: chosen, and changed only through the role, which it names.
+      const via = roles ? roleHandles(tags, rolesBringingIn(tags, roles.selected, m.user_id)) : [];
+      return {
+        value: m.user_id,
+        label: memberName(m),
+        detail:
+          via.length > 0
+            ? t("secret.members.throughRole", { roles: formatList(via, activeLocale()) })
+            : m.display_name && m.username
+              ? `@${m.username}`
+              : undefined,
+        disabled: via.length > 0,
+      };
+    }),
+  ];
+  const picked = new Set<string>(selected);
+  for (const id of roles?.selected ?? []) {
+    picked.add(`${ROLE}${id}`);
+  }
+  for (const o of options) {
+    if (o.disabled) {
+      picked.add(o.value);
+    }
+  }
+  const roleName = new Map(pickableRoles.map((tag) => [`${ROLE}${tag.id}`, tag.name]));
 
   return (
     <div data-testid={testId} className="flex flex-col gap-3">
-      {pickableRoles.length > 0 && roles && (
-        <div className="flex flex-col gap-2.5" data-testid={`${testId}-roles`}>
-          <p className="text-secondary font-sans font-medium text-fg">{t("roles.picker.heading")}</p>
-          <p className="text-secondary text-dim">{t("secret.picker.rolesLead")}</p>
-          {pickableRoles.map((tag) => (
-            <Checkbox
-              key={tag.id}
-              label={t("roles.picker.option", { name: tag.name, count: tag.member_ids.length })}
-              checked={roles.selected.has(tag.id)}
-              disabled={disabled}
-              onChange={(on) => toggleRole(tag.id, on)}
-              data-testid={`${testId}-role-${tag.name}`}
-            />
-          ))}
-          <p className="pt-2 text-secondary font-sans font-medium text-fg">{t("roles.picker.peopleHeading")}</p>
-        </div>
-      )}
-      {offered.length >= SEARCH_FROM && (
+      {offered.length + pickableRoles.length >= SEARCH_FROM && (
         <TextInput
           ariaLabel={t("secret.picker.search")}
           placeholder={t("secret.picker.search")}
@@ -140,37 +156,27 @@ export const SecretMemberPicker: React.FC<SecretMemberPickerProps> = ({
           data-testid={`${testId}-search`}
         />
       )}
-      {/* Roles offered but no one left to pick by name: say so where the people would be. */}
+      {options.length === 0 ? (
+        <p data-testid={`${testId}-no-match`} className="text-secondary text-muted">
+          {t("secret.picker.noMatch")}
+        </p>
+      ) : (
+        <CheckList
+          aria-label={ariaLabel}
+          options={options}
+          selected={picked}
+          onToggle={toggle}
+          disabled={disabled}
+          optionTestId={(o) =>
+            roleName.has(o.value) ? `${testId}-role-${roleName.get(o.value)}` : `${testId}-option-${o.value}`
+          }
+        />
+      )}
+      {/* Roles offered but no one left to pick by name: say so under them. */}
       {offered.length === 0 && (
         <p data-testid={`${testId}-empty`} className="text-secondary text-muted">
           {emptyLabel}
         </p>
-      )}
-      {offered.length > 0 && shown.length === 0 && (
-        <p data-testid={`${testId}-no-match`} className="text-secondary text-muted">
-          {t("secret.picker.noMatch")}
-        </p>
-      )}
-      {shown.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          {shown.map((m) => {
-            const name = memberName(m);
-            const label =
-              m.display_name && m.username ? t("secret.picker.nameWithHandle", { name, handle: m.username }) : name;
-            // Brought in by a picked role: chosen, and theirs to change only through the role.
-            const viaRole = throughRoles.has(m.user_id);
-            return (
-              <Checkbox
-                key={m.user_id}
-                label={viaRole ? t("secret.picker.throughRole", { name: label }) : label}
-                checked={viaRole || selected.has(m.user_id)}
-                disabled={disabled || viaRole}
-                onChange={(on) => toggle(m.user_id, on)}
-                data-testid={`${testId}-option-${m.user_id}`}
-              />
-            );
-          })}
-        </div>
       )}
     </div>
   );

@@ -8,6 +8,11 @@ import { fileURLToPath } from "node:url";
 
 import {
   ROLE_CANDIDATE_PREFIX,
+  adminOnlyRoleNames,
+  mentionDraws,
+  mentionNamesFor,
+  roleLine,
+  rolesOf,
   togglePick,
   myRoleNames,
   peopleOfRoles,
@@ -90,4 +95,35 @@ test("a pick-one setting is a radio list, and only an admin's pickers offer tags
   // #2581: the role rows give a secret channel to roles; only an admin gets them.
   assert.match(read("components/groups/CreateChannelSheet.tsx"), /roles=\{isAdmin \? \{ tags,/);
   assert.match(read("app/conversation/add-members.tsx"), /roles=\{iAmAdmin \? \{ tags,/);
+});
+
+// #2580: a role only admins may mention is a mention only in an admin's message, for every reader.
+test("an admin-only role's mention draws only from an admin; a handle that takes its name always draws", () => {
+  const adminOnly = adminOnlyRoleNames(TAGS, ["Ann"]);
+  assert.deepEqual([...adminOnly], ["staff"]);
+  const admins = new Set(["u_admin"]);
+  assert.equal(mentionDraws("staff", "u_admin", adminOnly, admins), true);
+  assert.equal(mentionDraws("staff", "u_bo", adminOnly, admins), false);
+  assert.equal(mentionDraws("mods", "u_bo", adminOnly, admins), true);
+  assert.deepEqual([...adminOnlyRoleNames(TAGS, ["staff"])], []);
+  const all = new Set(["mods", "staff", "ann"]);
+  const forMembers = new Set(["mods", "ann"]);
+  assert.equal(mentionNamesFor(all, forMembers, admins, "u_admin"), all);
+  assert.equal(mentionNamesFor(all, forMembers, admins, "u_bo"), forMembers);
+  assert.equal(mentionNamesFor(all, forMembers, admins, null), forMembers);
+});
+
+test("a member's role line lists their roles in the group's order, the Admin role by its name", () => {
+  const admin: GroupRole = { ...tag("admin", ["u_ann"]), id: "admin", builtin: true };
+  const roles = [admin, ...TAGS];
+  assert.deepEqual(rolesOf(roles, "u_ann").map((r) => r.name), ["admin", "mods"]);
+  assert.equal(roleLine(roles, "u_ann", "Admin"), "Admin · Mods");
+  assert.equal(roleLine(roles, "u_nobody", "Admin"), "");
+});
+
+test("a picker and the profile draw the one list-choice row, never a bare checkbox (#2580)", () => {
+  const picker = read("components/groups/MemberPicker.tsx");
+  assert.match(picker, /<RadioRow[\s\S]*kind="checkbox"/);
+  assert.doesNotMatch(read("components/ui.tsx"), /export function Checkbox\b/);
+  assert.match(read("components/groups/MemberRoles.tsx"), /kind="checkbox"/);
 });

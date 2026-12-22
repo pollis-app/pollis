@@ -220,6 +220,10 @@ pub struct RemoveMemberBody {
     pub requester_id: Option<String>,
 }
 
+/// #2580: the 400 a [`SetMemberRoleBody`] gets for demoting the group's only admin (a group always
+/// has one; the schema's `group_member_keeps_an_admin` trigger holds it).
+pub const LAST_ADMIN: &str = "last_admin";
+
 #[derive(Serialize, Deserialize)]
 pub struct SetMemberRoleBody {
     pub group_id: String,

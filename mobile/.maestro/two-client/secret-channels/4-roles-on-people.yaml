@@ -1,0 +1,132 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# ROLES ON PEOPLE (#2580), part 4 — driven by scripts/maestro-secret-channels.sh after
+# part 3 (this account is an admin; the peer, also an admin, has @crew). The Members
+# page lists each person's roles under their name; the peer's profile lists theirs as
+# pick-any rows, and a tap takes @crew away and gives it back. Then this account
+# revokes the pending invite, the peer makes it a member again, and as a member it
+# reads the same pages with no edit controls: Roles (no New role), @crew (no Add
+# people, Remove or Delete; who can mention it as a line), and the peer's roles as text.
+
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-members"
+    timeout: 15000
+# The peer: an admin with @crew.
+- extendedWaitUntil:
+    visible: ".*Admin · Crew.*"
+    timeout: 30000
+- takeScreenshot: roles-people-01-members
+- tapOn: ".*Admin · Crew.*"
+- extendedWaitUntil:
+    visible:
+      id: "group-profile-roles"
+    timeout: 15000
+- assertVisible:
+    id: "row-profile-role-crew"
+    selected: true
+- takeScreenshot: roles-people-02-profile-admin
+- tapOn:
+    id: "row-profile-role-crew"
+- assertVisible:
+    id: "row-profile-role-crew"
+    selected: false
+- tapOn:
+    id: "row-profile-role-crew"
+- assertVisible:
+    id: "row-profile-role-crew"
+    selected: true
+- tapOn:
+    id: "btn-back"
+
+# Revoke the pending invite: the peer then makes this account a member again.
+- extendedWaitUntil:
+    visible:
+      id: "btn-revoke-invite-.*"
+    timeout: 30000
+- tapOn:
+    id: "btn-revoke-invite-.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "row-invited-.*"
+    timeout: 30000
+# A member has no role controls on the Members page.
+- extendedWaitUntil:
+    notVisible:
+      id: "btn-toggle-role-.*"
+    timeout: 60000
+
+# As a member: Group settings → Roles, read-only.
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-roles"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-roles"
+- extendedWaitUntil:
+    visible:
+      id: "row-role-crew"
+    timeout: 30000
+- assertNotVisible:
+    id: "btn-new-role"
+- assertVisible: "Only group admins can manage roles."
+- takeScreenshot: roles-people-03-roles-member
+- tapOn:
+    id: "row-role-crew"
+- extendedWaitUntil:
+    visible:
+      id: "list-role-members"
+    timeout: 15000
+- assertVisible:
+    id: "role-mention-value"
+- assertNotVisible:
+    id: "input-role-name"
+- assertNotVisible:
+    id: "btn-remove-role-member-.*"
+- assertNotVisible:
+    id: "btn-role-add-people"
+- assertNotVisible:
+    id: "btn-save-role"
+- takeScreenshot: roles-people-04-role-member
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+
+# The peer's profile: their roles as one line.
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- tapOn: ".*Admin · Crew.*"
+- extendedWaitUntil:
+    visible:
+      id: "text-profile-roles"
+    timeout: 15000
+- assertVisible: ".*@admin · @crew.*"
+- assertNotVisible:
+    id: "row-profile-role-crew"
+- takeScreenshot: roles-people-05-profile-member
