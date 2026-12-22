@@ -95,7 +95,8 @@ test("create a secret channel with a member: the screen says who can see it, and
   await expect(picker.locator('[data-testid^="create-channel-member-picker-option-"]')).toHaveCount(3);
   await expect(page.getByTestId("create-channel-member-picker-option-u_me")).toHaveCount(0);
   await expect(page.getByTestId("create-channel-member-picker-option-u_bot")).toHaveCount(0);
-  await expect(picker).toContainText("Bo Builder (@bo)");
+  await expect(page.getByTestId("create-channel-member-picker-option-u_bo")).toContainText("Bo Builder");
+  await expect(page.getByTestId("create-channel-member-picker-option-u_bo")).toContainText("@bo");
   await page.getByTestId("create-channel-member-picker-option-u_bo").click();
   await expect(page.getByTestId("create-channel-member-picker-option-u_bo")).toHaveAttribute("aria-checked", "true");
 

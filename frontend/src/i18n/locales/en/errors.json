@@ -82,7 +82,8 @@
     "roleNameInvalid": "A role name needs a letter or a number.",
     "roleNameTaken": "There's already a role with that name.",
     "roleNameReserved": "That name is taken by Pollis: Admin is built in, and @all, @everyone and @here mean everyone.",
-    "roleBuiltIn": "The Admin role is built in: it keeps its name and can't be deleted."
+    "roleBuiltIn": "The Admin role is built in: it keeps its name and can't be deleted.",
+    "lastAdmin": "A group needs at least one admin. Make someone else an admin first."
   },
   "server": {
     "invalidCode": "That code isn't right. Check it and try again.",

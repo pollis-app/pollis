@@ -56,6 +56,7 @@ export const AddRoleMembersPage: React.FC = observer(() => {
           onChange={setSelected}
           disabled={add.isPending}
           emptyLabel={t("roles.add.nobody")}
+          ariaLabel={t("roles.add.lead", { name: tag.name })}
           testId="role-add-picker"
         />
         {add.isError && (

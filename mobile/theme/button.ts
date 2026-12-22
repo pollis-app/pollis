@@ -35,17 +35,6 @@ function disabledPrimary(theme: Theme): { fill: string; fg: string } {
   return { fill: theme.accentDisabled, fg: theme.text };
 }
 
-/** A checkbox box (review6 #9): the check glyph, not the hue, carries the state. */
-export function checkboxColors(
-  theme: Theme,
-  checked: boolean,
-): { fill: string; glyph: string } {
-  if (checked) {
-    return { fill: theme.accent, glyph: theme.onAccent };
-  }
-  return { fill: theme.muted, glyph: theme.onAccent };
-}
-
 export function buttonColors(
   theme: Theme,
   variant: ButtonVariant,

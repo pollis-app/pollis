@@ -22,6 +22,7 @@ import { outgoingText } from "../../lib/messageText";
 import { botIds } from "../../lib/bots";
 import { claimantId, claimedMember } from "../../lib/discordClaim";
 import { useMessageBodyContext } from "../../hooks/useMessageBodyContext";
+import { mentionNamesFor } from "../../lib/roles";
 import {
   useMessages,
   useSendMessage,
@@ -118,6 +119,8 @@ function ThreadScreen() {
     mentionLabels: aliasMentionLabels,
     botMentions,
     selfRoles,
+    memberMentionNames,
+    adminIds,
   } = useMessageBodyContext(kind, conversationId, mentionGroupId);
   // No sender previews in an unaccepted DM request, as in its conversation (#1987).
   const isPendingRequest = useIsDmRequest(kind, conversationId);
@@ -238,7 +241,7 @@ function ThreadScreen() {
               ? { userId: claimant.user_id, avatarKey: claimant.avatar_url, aliasKey: aliasAvatar(aliases, claimant.user_id, null) }
               : null
           }
-          mentionNames={mentionNames}
+          mentionNames={mentionNamesFor(mentionNames, memberMentionNames, adminIds, m.sender_id)}
           botMentions={botMentions}
           selfRoles={selfRoles}
           mentionLabels={aliasMentionLabels}
@@ -256,7 +259,7 @@ function ThreadScreen() {
         />
       );
     },
-    [currentUser, router, t, replies, claimantOf, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, selfRoles, aliasMentionLabels, isPendingRequest, rising, riseIn],
+    [currentUser, router, t, replies, claimantOf, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, selfRoles, memberMentionNames, adminIds, aliasMentionLabels, isPendingRequest, rising, riseIn],
   );
 
   const rootClaimant = root ? claimantOf(root) : null;
@@ -294,7 +297,7 @@ function ThreadScreen() {
               ? { userId: rootClaimant.user_id, avatarKey: rootClaimant.avatar_url, aliasKey: aliasAvatar(aliases, rootClaimant.user_id, null) }
               : null
           }
-          mentionNames={mentionNames}
+          mentionNames={mentionNamesFor(mentionNames, memberMentionNames, adminIds, root.sender_id)}
           botMentions={botMentions}
           selfRoles={selfRoles}
           mentionLabels={aliasMentionLabels}

@@ -190,6 +190,8 @@ pub enum UserError {
     RoleNameReserved,
     /// #294: the built-in Admin role keeps its name and cannot be deleted.
     RoleBuiltIn,
+    /// #2580: the only admin of a group can't stop being one; a group always has an admin.
+    LastAdmin,
     /// The group no longer exists.
     GroupGone,
     /// A group-alias update that changes nothing.
@@ -303,6 +305,7 @@ impl UserError {
             UserError::RoleNameTaken => "role_name_taken",
             UserError::RoleNameReserved => "role_name_reserved",
             UserError::RoleBuiltIn => "role_built_in",
+            UserError::LastAdmin => "last_admin",
             UserError::GroupGone => "group_gone",
             UserError::NothingToChange => "nothing_to_change",
             UserError::MessageNotSentYet => "message_not_sent_yet",
@@ -398,6 +401,7 @@ impl UserError {
                 "That name is taken by Pollis: Admin is built in, and @all, @everyone and @here mean everyone."
             }
             UserError::RoleBuiltIn => "The Admin role is built in: it keeps its name and can't be deleted.",
+            UserError::LastAdmin => "A group needs at least one admin. Make someone else an admin first.",
             UserError::GroupGone => "group not found",
             UserError::NothingToChange => "nothing to change",
             UserError::MessageNotSentYet => "message has not been sent yet",
@@ -503,6 +507,7 @@ mod user_error_tests {
         UserError::RoleNameTaken,
         UserError::RoleNameReserved,
         UserError::RoleBuiltIn,
+        UserError::LastAdmin,
         UserError::GroupGone,
         UserError::NothingToChange,
         UserError::MessageNotSentYet,

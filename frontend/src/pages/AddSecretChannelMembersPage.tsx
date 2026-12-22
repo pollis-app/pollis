@@ -82,6 +82,7 @@ export const AddSecretChannelMembersPage: React.FC = observer(() => {
             onChange={setSelected}
             disabled={pending}
             emptyLabel={t("secret.add.nobody")}
+            ariaLabel={t("secret.add.lead")}
             testId="secret-add-picker"
             roles={{ selected: roleIds, onChange: setRoleIds, exclude: linkedSet }}
           />

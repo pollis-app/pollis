@@ -283,6 +283,8 @@ async fn removal_is_admin_only_even_for_the_creator() {
 async fn a_demoted_admin_can_no_longer_remove() {
     let db = fresh().await;
     add_member(&db, "g", "ex_boss", "admin").await;
+    // Someone else stays an admin: a group always keeps one (#2580).
+    add_member(&db, "g", "new_boss", "admin").await;
     create_as(&db, "ex_boss", "g", "parrot", &hash('a')).await;
     db.conn()
         .await

@@ -444,6 +444,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "secret_channel_roles",
         include_str!("../migrations/000078_secret_channel_roles.sql"),
     ),
+    (
+        79,
+        "keep_an_admin",
+        include_str!("../migrations/000079_keep_an_admin.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.

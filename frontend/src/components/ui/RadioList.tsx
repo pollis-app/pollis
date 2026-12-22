@@ -1,5 +1,5 @@
 import React from "react";
-import { FOCUS_RING } from "./focusRing";
+import { ChoiceRow } from "./ChoiceRow";
 
 export interface RadioOption {
   value: string;
@@ -21,7 +21,7 @@ interface RadioListProps {
   optionTestId?: (option: RadioOption) => string;
 }
 
-/** A pick-one choice as a vertical list of filled rows; the chosen row takes the accent fill. Arrow keys move the choice. */
+/** A pick-one choice as a vertical list of `ChoiceRow`s; the chosen row is tinted, with its label in the accent and a ✓. Arrow keys move the choice. `CheckList` is its pick-any twin. */
 export const RadioList: React.FC<RadioListProps> = ({
   options,
   value,
@@ -50,20 +50,15 @@ export const RadioList: React.FC<RadioListProps> = ({
         const selected = option.value === value;
         // Only the chosen row (or the first, before any choice) is in the tab order.
         const tabbable = selected || (value === null && option.value === enabled[0]?.value);
-        let rowClass = "bg-surface-raised text-fg enabled:hover:bg-hover";
-        // Selection is the `active` tint and the filled dot, never a solid accent row (#1965).
-        if (selected) {
-          rowClass = "bg-active text-fg";
-        } else if (option.disabled) {
-          rowClass = "bg-surface text-muted cursor-not-allowed";
-        }
         return (
-          <button
+          <ChoiceRow
             key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            data-value={option.value}
+            kind="radio"
+            label={option.label}
+            detail={option.detail}
+            lang={option.lang}
+            value={option.value}
+            selected={selected}
             disabled={option.disabled}
             tabIndex={tabbable ? 0 : -1}
             data-testid={optionTestId ? optionTestId(option) : testId ? `${testId}-${option.value}` : undefined}
@@ -77,21 +72,7 @@ export const RadioList: React.FC<RadioListProps> = ({
                 move(e.currentTarget, option.value, -1);
               }
             }}
-            className={`flex items-center gap-3 w-full text-start rounded-control px-4 py-3 border-0 font-mono ${rowClass} ${FOCUS_RING}`}
-          >
-            <span
-              aria-hidden
-              className={`flex items-center justify-center shrink-0 w-4 h-4 rounded-full ${selected ? "bg-accent" : "bg-line-strong"}`}
-            >
-              {selected && <span className="w-1.5 h-1.5 rounded-full bg-on-accent" />}
-            </span>
-            <span className="min-w-0 flex flex-col">
-              <span className="truncate text-body" lang={option.lang}>{option.label}</span>
-              {option.detail && (
-                <span className="text-secondary text-dim">{option.detail}</span>
-              )}
-            </span>
-          </button>
+          />
         );
       })}
     </div>

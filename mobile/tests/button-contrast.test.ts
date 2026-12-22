@@ -7,7 +7,6 @@ import { contrast, deriveTheme } from "../theme/derive.ts";
 import { ACCENT_PRESETS, DEFAULT_BACKGROUND_HEX } from "../theme/accents.ts";
 import {
   buttonColors,
-  checkboxColors,
   controlDisabled,
   type ButtonVariant,
   type ControlSurface,
@@ -95,20 +94,11 @@ for (const preset of ACCENT_PRESETS) {
     }
   });
 
-  // Review6 #9: ≥3:1 box on raised and high cards, ≥4.5:1 check glyph.
-  test(`${preset.n}: checkbox box is visible on raised and high cards`, () => {
-    for (const checked of [false, true]) {
-      const c = checkboxColors(theme, checked) as Record<string, string>;
-      assert.deepEqual(Object.keys(c).sort(), ["fill", "glyph"]);
-      for (const surface of [theme.raised, theme.high]) {
-        const ratio = contrast(c.fill, surface);
-        assert.ok(ratio >= 3, `${checked ? "checked" : "unchecked"} box ${c.fill} on ${surface} is ${ratio.toFixed(2)}:1`);
-      }
-    }
-    const on = checkboxColors(theme, true);
-    const glyph = contrast(on.glyph, on.fill);
-    assert.ok(glyph >= 4.5, `check glyph on accent is ${glyph.toFixed(2)}:1`);
-    assert.notEqual(on.fill, checkboxColors(theme, false).fill);
+  // #2580: a picked list row (RadioRow, pick-one or pick-any) is the accent label and check on the
+  // accentSoft tint; it must read at 4.5:1 over the tint on every card it sits on.
+  test(`${preset.n}: a picked choice row's accent label reads on its tint`, () => {
+    const ratio = contrast(theme.accent, theme.accentSoft);
+    assert.ok(ratio >= 4.5, `accent on accentSoft is ${ratio.toFixed(2)}:1`);
   });
 
   test(`${preset.n}: the shared disabled look is legible on every surface`, () => {

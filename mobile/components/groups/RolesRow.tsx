@@ -4,7 +4,7 @@ import { Icon } from "../icons";
 import { semantic } from "../../theme/tokens";
 import { useNav } from "../pane/paneContext";
 
-/** The row into a group's Roles page (#294), on Group settings (admins): the one place roles are managed. */
+/** The row into a group's Roles page (#294), on Group settings: every member reads the roles there (#2580); admins manage them. */
 export function RolesRow({ groupId }: { groupId: string | null }) {
   const { t } = useTranslation("mobile");
   const router = useNav();

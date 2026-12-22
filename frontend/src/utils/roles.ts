@@ -52,6 +52,59 @@ export function roleHandles(tags: ReadonlyArray<GroupRole>, roleIds: ReadonlyArr
   return tags.filter((tag) => roleIds.includes(tag.id)).map((tag) => `@${tag.name}`);
 }
 
+/**
+ * The names of the roles only admins may mention (#2580), minus any a member's handle takes (a
+ * handle wins the clash, as the core resolves it). A mention of one draws only from an admin.
+ */
+export function adminOnlyRoleNames(tags: ReadonlyArray<GroupRole>, handles: Iterable<string>): Set<string> {
+  const taken = new Set<string>();
+  for (const h of handles) {
+    taken.add(h.toLowerCase());
+  }
+  return new Set(tags.filter((tag) => !tag.mentionable && !taken.has(tag.name)).map((tag) => tag.name));
+}
+
+/**
+ * Whether `@name` in a message from `senderId` is a mention (#2580): a role only admins may
+ * mention is one only when its sender is an admin, so anyone else's is plain text for every
+ * reader, the sender included, as the core resolved it on send. Any other name is unaffected.
+ */
+export function mentionDraws(
+  name: string,
+  senderId: string | undefined,
+  adminOnly: ReadonlySet<string> | undefined,
+  adminIds: ReadonlySet<string> | undefined,
+): boolean {
+  if (!adminOnly?.has(name)) {
+    return true;
+  }
+  return !!senderId && !!adminIds?.has(senderId);
+}
+
+/** The roles `userId` holds, in the group's order (the Admin role first). */
+export function rolesOf(tags: ReadonlyArray<GroupRole>, userId: string): GroupRole[] {
+  return tags.filter((tag) => tag.member_ids.includes(userId));
+}
+
+/**
+ * A member's roles as the one line under their name on the Members page (#2580), e.g.
+ * `Admin · Moderators`: the built-in role as `adminLabel` (its translated name), the others with
+ * their first letter up, in the group's order. Empty when they hold none.
+ */
+export function roleLine(tags: ReadonlyArray<GroupRole>, userId: string, adminLabel: string): string {
+  return rolesOf(tags, userId)
+    .map((tag) => (tag.builtin ? adminLabel : tag.name.charAt(0).toLocaleUpperCase() + tag.name.slice(1)))
+    .join(" · ");
+}
+
+/**
+ * #2580: the ids of the picked roles (`roleIds`) that `userId` holds, in the group's order: the
+ * roles a secret channel's picker and member page name for someone in it "through" a role.
+ */
+export function rolesBringingIn(tags: ReadonlyArray<GroupRole>, roleIds: ReadonlySet<string>, userId: string): string[] {
+  return tags.filter((tag) => roleIds.has(tag.id) && tag.member_ids.includes(userId)).map((tag) => tag.id);
+}
+
 /** Every person in the roles `roleIds` picks, among `offered` (whoever the picker may offer). */
 export function membersOfRoles(
   tags: ReadonlyArray<GroupRole>,

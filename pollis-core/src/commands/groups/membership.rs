@@ -118,6 +118,21 @@ pub async fn leave_group(
     Ok(())
 }
 
+/// #2580: the DS's refusal to demote a group's only admin, as the error the apps word; any other
+/// error unchanged.
+fn last_admin_refusal(e: Error) -> Error {
+    if let Error::Other(any) = &e {
+        if let Some(refused) = any.downcast_ref::<crate::commands::mls::ds_client::DsRefused>() {
+            if refused.status == reqwest::StatusCode::BAD_REQUEST
+                && refused.body.contains(pollis_api::groups::LAST_ADMIN)
+            {
+                return Error::User(crate::error::UserError::LastAdmin);
+            }
+        }
+    }
+    e
+}
+
 /// Promote or demote a group member. Requester must be an admin.
 /// Valid roles: 'admin', 'member'.
 pub async fn set_member_role(
@@ -140,7 +155,7 @@ pub async fn set_member_role(
         role,
         requester_id: Some(requester_id),
     };
-    crate::commands::mls::ds_post_ok(state, &body).await?;
+    crate::commands::mls::ds_post_ok(state, &body).await.map_err(last_admin_refusal)?;
 
     // Notify other online group members so their members list refreshes.
     if let Err(e) = crate::commands::livekit::publish_member_role_changed_to_room(

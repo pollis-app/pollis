@@ -26,8 +26,9 @@ import { activeLocale } from "../utils/format";
 import { memberName } from "../utils/secretChannels";
 
 /**
- * One role (#294), for the group's admins: its people (Add people, Remove), who may mention it,
- * its name and Delete. Laid out as a secret channel's members page.
+ * One role (#294): its people and who may mention it, for every member to read (#2580); an admin
+ * also gets Add people, Remove, the mention choice, its name and Delete. Laid out as a secret
+ * channel's members page.
  */
 export const RolePage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
@@ -35,8 +36,8 @@ export const RolePage: React.FC = observer(() => {
   const { finish } = useFinishFlow();
   const { groupId, roleId } = useParams({ from: "/groups/$groupId/roles/$roleId" });
   const { group, isAdmin } = useBotGroup(groupId);
-  const { data: tags, isLoading } = useGroupRoles(isAdmin ? groupId : null);
-  const { data: roster = [] } = useGroupMembers(isAdmin ? groupId : null);
+  const { data: tags, isLoading } = useGroupRoles(groupId);
+  const { data: roster = [] } = useGroupMembers(groupId);
   const tag = tags?.find((x) => x.id === roleId);
   const update = useUpdateGroupRole();
   const rename = useUpdateGroupRole();
@@ -59,12 +60,8 @@ export const RolePage: React.FC = observer(() => {
       .sort((a, b) => memberName(a).localeCompare(memberName(b), activeLocale()));
   }, [tag?.member_ids, roster]);
 
-  if (!group || !isAdmin) {
-    return (
-      <PageShell title={t("nav:breadcrumb.role")}>
-        <EmptyState testId="role-admin-only">{t("roles.adminOnly")}</EmptyState>
-      </PageShell>
-    );
+  if (!group) {
+    return null;
   }
 
   if (!tag) {
@@ -101,9 +98,9 @@ export const RolePage: React.FC = observer(() => {
                   isSelf={m.user_id === me}
                   testId={`role-member-${m.user_id}`}
                   action={
-                  // The Admin role: no Remove on yourself, as the Members page has no role control
-                  // for you.
-                  tag.builtin && m.user_id === me ? undefined : <Button
+                  // Admins only. The Admin role: no Remove on yourself, as the Members page has no
+                  // role control for you.
+                  !isAdmin || (tag.builtin && m.user_id === me) ? undefined : <Button
                     size="sm"
                     variant="danger"
                     data-testid={`role-member-remove-${m.user_id}`}
@@ -125,7 +122,7 @@ export const RolePage: React.FC = observer(() => {
               {errorMessage(setMembers.error, t("roles.role.removeFailed"))}
             </p>
           )}
-          <div>
+          {isAdmin && <div>
             <Button
               variant="secondary"
               data-testid="role-members-add"
@@ -134,11 +131,18 @@ export const RolePage: React.FC = observer(() => {
             >
               {t("roles.role.addPeople")}
             </Button>
-          </div>
+          </div>}
         </SettingsSection>
 
         <SettingsSection title={t("roles.mention.label")} testId="role-mention-section">
-          <RoleMentionChoice
+          {!isAdmin ? (
+            <div className="flex flex-col gap-1" data-testid="role-mention-value">
+              <p className="text-body text-fg">{tag.mentionable ? t("roles.mention.anyone") : t("roles.mention.admins")}</p>
+              <p className="text-secondary text-dim">
+                {tag.mentionable ? t("roles.mention.anyoneDetail") : t("roles.mention.adminsDetail")}
+              </p>
+            </div>
+          ) : <RoleMentionChoice
             value={tag.mentionable}
             showLabel={false}
             onChange={(mentionable) => {
@@ -147,7 +151,7 @@ export const RolePage: React.FC = observer(() => {
               }
             }}
             testId="role-mention"
-          />
+          />}
           {update.isError && (
             <p role="alert" className="text-secondary text-danger" data-testid="role-mention-error">
               {errorMessage(update.error, t("roles.mention.failed"))}
@@ -155,7 +159,7 @@ export const RolePage: React.FC = observer(() => {
           )}
         </SettingsSection>
 
-        {!tag.builtin && <SettingsSection
+        {isAdmin && !tag.builtin && <SettingsSection
           title={t("roles.name.label")}
           testId="role-name-section"
         >
@@ -202,7 +206,7 @@ export const RolePage: React.FC = observer(() => {
           </form>
         </SettingsSection>}
 
-        {!tag.builtin && <SettingsSection title={t("roles.delete.heading")} testId="role-delete-section">
+        {isAdmin && !tag.builtin && <SettingsSection title={t("roles.delete.heading")} testId="role-delete-section">
           {confirmingDelete ? (
             <ConfirmBlock
               testId="role-delete-confirm"

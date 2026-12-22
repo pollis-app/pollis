@@ -89,6 +89,7 @@ export const NewRolePage: React.FC = observer(() => {
             onChange={setMembers}
             disabled={create.isPending}
             emptyLabel={t("roles.create.membersNone")}
+            ariaLabel={t("roles.create.membersLabel")}
             testId="role-new-picker"
           />
         </div>

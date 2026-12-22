@@ -16,6 +16,15 @@ any number of its own, made by its admins.
   (`set_member_role`), so the Members page's admin toggle and the Admin role are one thing and
   always agree. A bot is never an admin (that write refuses it). As on the Members page, the role
   page offers no Remove on yourself (mobile also not on the group's owner).
+- **A group always has an admin (#2580).** Demoting the only one is refused under every write by
+  `000079_keep_an_admin`'s trigger (`group_member_keeps_an_admin`, BEFORE UPDATE OF role), so two
+  admins demoting each other, even at once, leave one. The DS answers it as a 400 `last_admin`
+  (`pollis_api::groups::LAST_ADMIN`), the core as `UserError::LastAdmin`, and the apps say "A group
+  needs at least one admin. Make someone else an admin first." wherever the write starts (the
+  Members page's toggle, the Admin role's Remove, a profile's roles). Leaving, removal and group
+  deletion delete the row and are not affected (account deletion hands the group on first).
+  Tests: `pollis-delivery/tests/group_roles.rs` (`a_group_always_keeps_an_admin`),
+  `src-tauri/tests/flows/group_roles.rs`.
 - `@admin` mentions work as any role's. Who may mention it is the one setting it has,
   `groups.admin_role_mentionable` (migration `000077_admin_role`), default **only admins**, and an
   admin changes it like any role's.
@@ -75,6 +84,20 @@ They do exactly three things, and grant no permission:
   Discord kept out. Claimers join the channels their signed proof lists, as before; an admin can
   give a moved channel to roles afterwards.
 
+## In the apps (#2580)
+
+- **Every member sees them.** Group menu → Roles (desktop) and Group settings → Roles (mobile) are
+  open to every member: the roles, and on each role's page who has it and who may mention it,
+  read-only. Admins get the same pages with the edit controls (New role, Add people, Remove, the
+  mention choice, the name, Delete).
+- **On a profile.** A member's profile seen from a group lists their roles (desktop
+  `Roles/MemberRolesSection`, mobile `groups/MemberRoles`); for an admin it is a pick-any list of
+  every role, each pick the role's add or remove, shown at once.
+- **On the Members page.** Under each name, their roles in the group's order, e.g.
+  `Admin · Moderators` (`roleLine`), truncated at the end.
+- **Picking.** People and roles are picked with the one list-choice row (`docs/design/README.md`
+  → "List choices"); a secret channel's or role's picker is one list, the roles first.
+
 ## Where they live
 
 Group metadata on the DS, as the member list is. The group's own roles are the rows of
@@ -112,6 +135,10 @@ the text or the role.
 
 `mentionable = false` (Discord's "Allow anyone to @mention this role" off, and the Admin role's
 default): only the group's admins' mentions of it resolve; anyone else's is plain text. The
+composer offers such a role to admins only, and the apps draw `@name` of one as a mention only in a
+message whose sender is an admin of the group, for every reader, the sender included (#2580;
+desktop `mentionDraws`, mobile `mentionNamesFor`, both reading the roster's `role`). A member
+whose handle takes the role's name keeps their mention, as the core resolves it. The
 rich-push fetch (`notify/fetch.rs`) applies the same rule when it decides whether a muted
 channel's message mentions this user.
 

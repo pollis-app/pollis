@@ -352,6 +352,7 @@ credentials live.
 - `user_id` TEXT NOT NULL FK users
 - `role` TEXT NOT NULL DEFAULT 'member'
 - `joined_at` TEXT NOT NULL DEFAULT now
+- **A group always has an admin** _(migration 000079, #2580)_: the trigger `group_member_keeps_an_admin` (BEFORE UPDATE OF role) refuses demoting a group's only admin with `RAISE(ABORT, 'last_admin')`, which the DS answers as a 400 `last_admin`. Deleting the row (leave, removal, group teardown) is not affected. Tests: `pollis-delivery/tests/group_roles.rs`, `tests/group_roles_query_plan.rs` (an index lookup).
 
 ### channels
 - `id` TEXT PK — also registered in `conversation` with `kind='channel'` (#880), including the default channels `groups/create` makes (`#General`; `Voice Chat` only for a client from before #2557)

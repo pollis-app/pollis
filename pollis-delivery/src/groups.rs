@@ -984,12 +984,21 @@ pub async fn apply_set_member_role(
     if body.role == "admin" && crate::bots::is_bot(conn, &body.user_id).await? {
         return Ok(WriteOutcome::Forbidden);
     }
-    conn.execute(
-        "UPDATE group_member SET role = ?1 WHERE group_id = ?2 AND user_id = ?3",
-        libsql::params![body.role.clone(), body.group_id.clone(), body.user_id.clone()],
-    )
-    .await?;
-    Ok(WriteOutcome::Ok)
+    // #2580: a group always has an admin. The schema's trigger refuses the write under any path
+    // (two admins demoting each other at once included); here it is answered as `last_admin`.
+    match conn
+        .execute(
+            "UPDATE group_member SET role = ?1 WHERE group_id = ?2 AND user_id = ?3",
+            libsql::params![body.role.clone(), body.group_id.clone(), body.user_id.clone()],
+        )
+        .await
+    {
+        Ok(_) => Ok(WriteOutcome::Ok),
+        Err(e) if e.to_string().contains(pollis_api::groups::LAST_ADMIN) => {
+            Ok(WriteOutcome::Invalid(pollis_api::groups::LAST_ADMIN))
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 pub async fn create_invite(

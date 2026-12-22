@@ -423,7 +423,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
               whiteSpace: "pre-wrap",
             }}
           >
-            <MessageBody text={content} ctx={ctx} />
+            <MessageBody text={content} ctx={ctx} senderId={message.sender_id} />
             {bodyTail}
           </div>
 
@@ -538,7 +538,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
               dir="auto"
               className={isDeleted ? "italic text-muted" : "text-fg"}
             >
-              <MessageBody text={content} ctx={ctx} />
+              <MessageBody text={content} ctx={ctx} senderId={message.sender_id} />
               {bodyTail}
               {/* No receipts in the terminal skin (product call). */}
             </span>

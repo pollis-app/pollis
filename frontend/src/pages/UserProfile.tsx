@@ -19,6 +19,8 @@ import { isBotUser } from "../utils/bots";
 import { AppMark } from "../components/Bots/AppMark";
 import { useGroupApps } from "../hooks/queries/useBotApps";
 import { checkReasonText } from "../utils/checkReason";
+import { MemberRolesSection } from "../components/Roles/MemberRolesSection";
+import { memberName } from "../utils/secretChannels";
 
 export const UserProfilePage: React.FC = observer(() => {
   const { t } = useTranslation("dms");
@@ -223,6 +225,18 @@ export const UserProfilePage: React.FC = observer(() => {
               <div data-testid="user-profile-menu" className="border-t border-line">
                 <TerminalMenu items={items} onEsc={back} />
               </div>
+
+              {/* The roles they hold in this group (#2580); an admin changes them here. Under the menu, so the
+                  person's name and the actions stay at the top. Never a bot's. */}
+              {groupId && member && !isBot && (
+                <MemberRolesSection
+                  groupId={groupId}
+                  userId={userId}
+                  name={memberName(member)}
+                  isAdmin={group?.current_user_role === "admin"}
+                  isSelf={isSelf}
+                />
+              )}
             </>
           )}
         </div>

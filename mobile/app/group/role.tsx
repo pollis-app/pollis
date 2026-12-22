@@ -31,7 +31,9 @@ import { useThemeRerender } from "../../components/theme";
  * One role (#294), or a new one without `roleId`. Laid out as Group settings: its name and who may
  * mention it, saved with Save; its people, each removed with two taps, and Add people (the
  * secret channel's add page); Delete, two taps. A new role picks its first people in place, as a
- * new secret channel does. Finishing a new role pops back to the Roles page (#2129). Admins only.
+ * new secret channel does. Finishing a new role pops back to the Roles page (#2129). Every member
+ * reads a role here, its people and who may mention it (#2580); only admins change anything or
+ * make a new one.
  */
 function GroupRolePage() {
   useThemeRerender();
@@ -150,7 +152,7 @@ function GroupRolePage() {
         subtitle={group?.name}
       />
       <Body contentContainerStyle={{ paddingHorizontal: space.xxl }}>
-        {!iAmAdmin ? (
+        {!iAmAdmin && creating ? (
           <View style={{ paddingTop: space.xxl }}>
             <Hint>{t("roles.adminsOnly")}</Hint>
           </View>
@@ -163,7 +165,7 @@ function GroupRolePage() {
             <View style={{ gap: space.xxl, paddingTop: space.xxl }}>
               {tag?.builtin ? (
                 <Hint>{t("channels:roles.role.adminLead")}</Hint>
-              ) : (
+              ) : !iAmAdmin ? null : (
               <LabeledField label={t("roles.nameLabel")} hint={t("roles.nameHint")}>
                 <Field
                   value={name}
@@ -182,6 +184,14 @@ function GroupRolePage() {
               </LabeledField>
               )}
               <LabeledField label={t("roles.whoLabel")}>
+                {!iAmAdmin && tag ? (
+                  <Group testID="role-mention-value">
+                    <ListRow
+                      name={tag.mentionable ? t("roles.whoAnyone") : t("roles.whoAdmins")}
+                      sub={tag.mentionable ? undefined : t("roles.whoAdminsSub")}
+                    />
+                  </Group>
+                ) : (
                 <View accessibilityRole="radiogroup" accessibilityLabel={t("roles.whoLabel")}>
                   <Group>
                     <RadioRow
@@ -207,6 +217,7 @@ function GroupRolePage() {
                     />
                   </Group>
                 </View>
+                )}
               </LabeledField>
               {failed.isError ? (
                 <ErrorText testID="text-role-save-error">
@@ -247,7 +258,7 @@ function GroupRolePage() {
                         const armed = confirmRemove === m.user_id;
                         // The Admin role: Remove only where the Members page offers a role change
                         // (never you, never the owner).
-                        const removable = !tag.builtin || (!isMe && m.role !== "owner");
+                        const removable = iAmAdmin && (!tag.builtin || (!isMe && m.role !== "owner"));
                         const shown = isMe ? `${label.name} ${t("channels:members.self")}` : label.name;
                         return (
                           <View key={m.user_id}>
@@ -309,6 +320,7 @@ function GroupRolePage() {
                       {(removeMember.error as Error).message || t("channels:roles.role.removeFailed")}
                     </ErrorText>
                   ) : null}
+                  {iAmAdmin ? (
                   <Group>
                     <ListRow
                       testID="btn-role-add-people"
@@ -320,10 +332,11 @@ function GroupRolePage() {
                       }
                     />
                   </Group>
+                  ) : null}
                 </View>
 
-                {/* Delete: destructive, apart, two taps. Never the built-in Admin role. */}
-                {tag.builtin ? null : (
+                {/* Delete: destructive, apart, two taps. Admins only, never the built-in Admin role. */}
+                {tag.builtin || !iAmAdmin ? null : (
                 <View style={{ paddingTop: space.xxxl * 2, paddingBottom: space.xxl, gap: space.sm }}>
                   <Group>
                     <ListRow

@@ -2913,6 +2913,25 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       emitRolesChanged(groupId);
       return null;
     }
+    // The Members page's admin toggle (the Admin role's add and remove).
+    case 'set_member_role': {
+      const { groupId, userId, role } = args as { groupId: string; userId: string; role: 'admin' | 'member' };
+      if (roleInGroup(groupId) !== 'admin') {
+        throw 'core_error:group_admin_only: only group admins can change member roles';
+      }
+      const roster = store.groupMembers[groupId] ?? [];
+      const target = roster.find((m) => m.user_id === userId);
+      if (!target) {
+        throw 'core_error:target_not_group_member: user is not a member of this group';
+      }
+      if (role === 'member' && target.role === 'admin' && !roster.some((m) => m.role === 'admin' && m.user_id !== userId)) {
+        throw 'core_error:last_admin: A group needs at least one admin. Make someone else an admin first.';
+      }
+      target.role = role;
+      emitRolesChanged(groupId);
+      return null;
+    }
+
     case 'set_group_role_members': {
       const { groupId, roleId, add, remove } = args as { groupId: string; roleId: string; add: string[]; remove: string[] };
       const roster = store.groupMembers[groupId] ?? [];
@@ -2920,6 +2939,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       if (roleId === 'admin') {
         if (roleInGroup(groupId) !== 'admin') {
           throw 'core_error:group_admin_only: only group admins can manage roles';
+        }
+        // #2580: a group always keeps an admin (the schema's `group_member_keeps_an_admin`).
+        const left = roster.filter((m) => (m.role === 'admin' || add.includes(m.user_id)) && !remove.includes(m.user_id));
+        if (left.length === 0) {
+          throw 'core_error:last_admin: A group needs at least one admin. Make someone else an admin first.';
         }
         for (const m of roster) {
           if (add.includes(m.user_id) && !m.is_bot) {
@@ -3201,6 +3225,16 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'get_user_profile': {
       if (!store.session) {
         return null;
+      }
+      // Someone else: as a roster they share with you shows them.
+      const asked = (args as { userId?: string } | undefined)?.userId;
+      if (asked && asked !== store.session.id) {
+        for (const roster of Object.values(store.groupMembers)) {
+          const m = roster.find((r) => r.user_id === asked);
+          if (m) {
+            return { id: m.user_id, username: m.username, preferred_name: m.display_name ?? undefined, avatar_url: m.avatar_url ?? undefined };
+          }
+        }
       }
       return store.profile ?? {
         id: store.session.id,

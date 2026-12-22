@@ -22,6 +22,7 @@ import {
   type PinnedMessage,
 } from "../../hooks/queries";
 import { useMessageBodyContext } from "../../hooks/useMessageBodyContext";
+import { mentionNamesFor } from "../../lib/roles";
 import { authorName } from "../../lib/authorName";
 import { aliasName } from "../../lib/groupAlias";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
@@ -133,7 +134,7 @@ function PinnedMessagesScreen() {
               numberOfLines={3}
               style={[ty.body, { color: semantic.text }]}
               text={preview.text}
-              mentionNames={body.mentionNames}
+              mentionNames={mentionNamesFor(body.mentionNames, body.memberMentionNames, body.adminIds, item.sender_id)}
               selfName={body.selfName}
               mentionLabels={body.mentionLabels}
               botMentions={body.botMentions}

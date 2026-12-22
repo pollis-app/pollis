@@ -667,6 +667,8 @@ function TextChat(props: ChatViewProps = {}) {
     mentionLabels: aliasMentionLabels,
     botMentions,
     selfRoles,
+    memberMentionNames,
+    adminIds,
   } = useMessageBodyContext(kind, conversationId, groupId ?? null);
 
   // Inverted-list items, newest first; an unchanged row keeps its item (lib/chatItems.ts).
@@ -992,6 +994,8 @@ function TextChat(props: ChatViewProps = {}) {
       botMentions,
       selfRoles,
       mentionNames,
+      memberMentionNames,
+      adminIds,
       selfName,
       mentionLabels: aliasMentionLabels,
       viewerJoinedAtMs,
@@ -1014,6 +1018,8 @@ function TextChat(props: ChatViewProps = {}) {
       botMentions,
       selfRoles,
       mentionNames,
+      memberMentionNames,
+      adminIds,
       selfName,
       aliasMentionLabels,
       viewerJoinedAtMs,

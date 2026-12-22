@@ -4,12 +4,15 @@
 // frontend/src/__mocks__/tauri-core.ts); the real rules are proved by `pollis-delivery/tests/group_roles.rs`
 // and the flows test `group_roles.rs`. Mobile's half is its own tests.
 //
-// Covers: the group menu's Roles for an admin (none for a member), the Admin role first; New role
+// Covers: the group menu's Roles for every member (#2580: read-only for a member), the Admin role first; New role
 // (the name is normalized, `admin` is refused, who may mention it is a radio list, its first people);
 // a role's page: rename, who may mention it, add and remove people, delete confirmed in the page
 // column (no dialog); the Admin role's page (no name, no Delete, its people the group's admins, as
-// the Members page's toggle sets them); the Members page lists no roles; the mention picker offers a role (with how many people), only admins get one only
-// admins may mention; a `@role` the viewer is in draws as their mention. A secret channel given to roles is
+// the Members page's toggle sets them); the Members page lists each person's roles under their
+// name; a profile lists them, and an admin picks them there; the only admin can't step down; the
+// mention picker offers a role (with how many people), only admins get one only admins may
+// mention, and such a role is a mention only in an admin's message; a `@role` the viewer is in
+// draws as their mention. A secret channel given to roles (and its one-list picker, #2580) is
 // `secret-channel-roles.spec.ts` (#2581).
 // Screenshots of the role screens beside the screens they mirror land in `artifacts/group-roles/`.
 
@@ -50,7 +53,12 @@ async function boot(page: Page, { role = "admin", roles = ROLES, messages = [], 
     profile: { id: ME.id, username: ME.username },
     groups: [{ id: GROUP_ID, name: "Studio", owner_id: "u_bo", created_at: NOW, current_user_role: role }],
     channels: { [GROUP_ID]: [{ id: GENERAL, group_id: GROUP_ID, name: "general" }, ...channels] },
-    groupMembers: { [GROUP_ID]: MEMBERS.map((m) => (m.user_id === ME.id ? { ...m, role } : m)) },
+    // A group always has an admin (#2580): when you are not one, Bo (the owner) is.
+    groupMembers: {
+      [GROUP_ID]: MEMBERS.map((m) =>
+        m.user_id === ME.id ? { ...m, role } : m.user_id === "u_bo" && role === "member" ? { ...m, role: "admin" } : m,
+      ),
+    },
     groupRoles: roles,
     messages: { [GENERAL]: messages },
     dmChannels: [],
@@ -154,7 +162,7 @@ test("a name that is taken, reserved or has nothing to keep is refused under the
   await expect(page.getByTestId("role-new-error")).toHaveText("A role name needs a letter or a number.");
 });
 
-test("the roles list shows each role's people and who may mention it, Admin first; the Members page lists no roles", async ({ page }) => {
+test("the roles list shows each role's people and who may mention it, Admin first; the Members page lists each person's roles", async ({ page }) => {
   await boot(page);
   await openGroup(page);
   await page.getByTestId("menu-item-roles").click();
@@ -166,20 +174,100 @@ test("the roles list shows each role's people and who may mention it, Admin firs
   await expect(page.getByTestId("role-page")).toBeVisible();
   await expect(page.getByTestId("role-mention-admins")).toHaveAttribute("aria-checked", "true");
 
-  // Roles are managed in one place, the group menu's Roles page.
+  // #2580: under each name on the Members page, their roles in the group's order.
   await openGroup(page);
   await page.getByTestId("menu-item-members").click();
   await expect(page.getByTestId("members-list")).toBeVisible();
-  await expect(page.getByTestId("member-roles-section")).toHaveCount(0);
+  await expect(page.getByTestId(`member-roles-${ME.id}`)).toHaveText("Admin · Mods");
+  await expect(page.getByTestId("member-roles-u_bo")).toHaveText("Mods");
+  await expect(page.getByTestId("member-roles-u_cy")).toHaveText("Staff");
+  await expect(page.getByTestId("member-roles-u_dee")).toHaveCount(0);
+  await shot(page, "members-roles");
 });
 
-test("a member has no Roles row", async ({ page }) => {
+test("a member sees the roles and who has each, read-only, from the group menu", async ({ page }) => {
   await boot(page, { role: "member" });
   await openGroup(page);
-  await expect(page.getByTestId("menu-item-roles")).toHaveCount(0);
+  await page.getByTestId("menu-item-roles").click();
+  await expect(page.getByTestId("roles-page")).toBeVisible();
+  await expect(page.getByTestId("role-row-mods")).toBeVisible();
+  await expect(page.getByTestId("roles-new")).toHaveCount(0);
+  await expect(page.getByTestId("roles-admins-manage")).toHaveText("Only this group's admins manage its roles.");
+  await shot(page, "roles-list-member");
+  await page.getByTestId("role-row-staff").click();
+  await expect(page.getByTestId("role-page")).toBeVisible();
+  await expect(page.getByTestId("role-member-u_cy")).toBeVisible();
+  // The same page, its controls hidden.
+  await expect(page.getByTestId("role-member-remove-u_cy")).toHaveCount(0);
+  await expect(page.getByTestId("role-members-add")).toHaveCount(0);
+  await expect(page.getByTestId("role-mention")).toHaveCount(0);
+  await expect(page.getByTestId("role-mention-value")).toContainText("Only admins");
+  await expect(page.getByTestId("role-name-section")).toHaveCount(0);
+  await expect(page.getByTestId("role-delete-section")).toHaveCount(0);
+  await shot(page, "role-member");
+  // And on the Members page, everyone's roles.
+  await openGroup(page);
   await page.getByTestId("menu-item-members").click();
-  await expect(page.getByTestId("members-list")).toBeVisible();
-  await expect(page.getByTestId("member-roles-section")).toHaveCount(0);
+  await expect(page.getByTestId("member-roles-u_bo")).toHaveText("Admin · Mods");
+});
+
+test("a profile lists the person's roles; an admin picks them there", async ({ page }) => {
+  await boot(page);
+  await openGroup(page);
+  await page.getByTestId("menu-item-members").click();
+  await page.getByTestId("member-row-u_bo").click();
+  await expect(page.getByTestId("user-profile-page")).toBeVisible();
+  const mods = page.getByTestId("profile-role-mods");
+  const staff = page.getByTestId("profile-role-staff");
+  await expect(mods).toHaveAttribute("aria-checked", "true");
+  await expect(mods).toHaveAttribute("role", "checkbox");
+  await expect(staff).toHaveAttribute("aria-checked", "false");
+  await page.getByTestId("profile-roles").scrollIntoViewIfNeeded();
+  await shot(page, "profile-roles-admin");
+  // Make Bo staff, from Bo.
+  await staff.click();
+  await expect(staff).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => (await mockRoles(page)).find((r) => r.id === "t_staff")?.member_ids).toContain("u_bo");
+  // And an admin, the Members page's toggle.
+  await page.getByTestId("profile-role-admin").click();
+  await expect(page.getByTestId("profile-role-admin")).toHaveAttribute("aria-checked", "true");
+  await mods.click();
+  await expect(mods).toHaveAttribute("aria-checked", "false");
+  await expect.poll(async () => (await mockRoles(page)).find((r) => r.id === "t_mods")?.member_ids).not.toContain("u_bo");
+});
+
+test("a member's view of a profile lists the roles as text", async ({ page }) => {
+  await boot(page, { role: "member" });
+  await openGroup(page);
+  await page.getByTestId("menu-item-members").click();
+  await page.getByTestId("member-row-u_cy").click();
+  await expect(page.getByTestId("profile-roles-list")).toHaveText("@staff");
+  await expect(page.locator('[data-testid="profile-roles-list"] [role="checkbox"]')).toHaveCount(0);
+  await page.getByTestId("profile-roles").scrollIntoViewIfNeeded();
+  await shot(page, "profile-roles-member");
+});
+
+test("the only admin can't step down, and the page says why", async ({ page }) => {
+  // The UI never offers it (no admin control on yourself); it happens when two admins step each
+  // other down at once. The schema refuses the second (pollis-delivery `a_group_always_keeps_an_admin`);
+  // here the DS's refusal comes back for the second and the page words it.
+  await boot(page);
+  await openGroup(page);
+  await page.getByTestId("menu-item-members").click();
+  await page.locator("#member-admin-toggle-u_bo").click();
+  await expect(page.locator("#member-admin-toggle-u_bo")).toHaveAttribute("aria-checked", "true");
+  await page.evaluate(() =>
+    (window as unknown as { __tauriRejectWith: (c: string, m: string) => void }).__tauriRejectWith(
+      "set_member_role",
+      "core_error:last_admin: A group needs at least one admin. Make someone else an admin first.",
+    ),
+  );
+  await page.locator("#member-admin-toggle-u_bo").click();
+  await expect(page.getByTestId("members-role-error")).toHaveText(
+    "A group needs at least one admin. Make someone else an admin first.",
+  );
+  await expect(page.locator("#member-admin-toggle-u_bo")).toHaveAttribute("aria-checked", "true");
+  await shot(page, "members-last-admin");
 });
 
 const composer = (page: Page) => page.getByTestId("message-input");
@@ -219,17 +307,31 @@ test("a member is not offered a role only admins may mention", async ({ page }) 
 test("a @role the viewer is in draws as their mention; another role as anyone's; an unknown one as text", async ({ page }) => {
   await boot(page, {
     messages: [
-      { id: "m1", conversation_id: GENERAL, sender_id: "u_bo", sender_username: "bo", ciphertext: "", content: "heads up @mods and @staff, @admin", sent_at: NOW },
+      { id: "m1", conversation_id: GENERAL, sender_id: "u_bo", sender_username: "bo", ciphertext: "", content: "heads up @mods", sent_at: NOW },
       { id: "m2", conversation_id: GENERAL, sender_id: "u_bo", sender_username: "bo", ciphertext: "", content: "ping @nobody", sent_at: NOW },
+      { id: "m3", conversation_id: GENERAL, sender_id: ME.id, sender_username: "mia", ciphertext: "", content: "@staff and @admin, a word", sent_at: NOW },
     ],
   });
   await openChannel(page);
   await expect(page.locator('[data-testid="mention-self"][data-mention="mods"]')).toBeVisible();
+  // From an admin (you), the admin-only roles are mentions: @staff anyone's, @admin yours.
   await expect(page.locator('[data-testid="mention-other"][data-mention="staff"]')).toBeVisible();
-  // You are an admin: @admin is yours.
   await expect(page.locator('[data-testid="mention-self"][data-mention="admin"]')).toBeVisible();
   await expect(page.locator('[data-mention="nobody"]')).toHaveCount(0);
   await shot(page, "role-mentions");
+});
+
+test("a role only admins may mention is plain text in a member's message, for every reader", async ({ page }) => {
+  await boot(page, {
+    messages: [
+      { id: "m1", conversation_id: GENERAL, sender_id: "u_bo", sender_username: "bo", ciphertext: "", content: "hey @staff and @admin, and @mods", sent_at: NOW },
+    ],
+  });
+  await openChannel(page);
+  await expect(page.locator('[data-mention="mods"]')).toBeVisible();
+  await expect(page.locator('[data-mention="staff"]')).toHaveCount(0);
+  await expect(page.locator('[data-mention="admin"]')).toHaveCount(0);
+  await expect(page.getByText("hey @staff and @admin, and")).toBeVisible();
 });
 
 test("screens the role pages mirror, for side-by-side review", async ({ page }) => {

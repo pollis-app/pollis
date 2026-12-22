@@ -224,6 +224,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
             onChange={setMemberIds}
             disabled={isLoading}
             emptyLabel={t("secret.create.membersNone")}
+            ariaLabel={t("secret.create.membersLabel")}
             testId="create-channel-member-picker"
             roles={{ selected: roleIds, onChange: setRoleIds }}
           />

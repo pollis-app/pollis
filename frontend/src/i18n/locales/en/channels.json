@@ -120,7 +120,8 @@
       "revokeLabel": "Revoke the invite for {{name}}",
       "revokeFailed": "Couldn't revoke the invite."
     },
-    "resetAlias": "Reset alias"
+    "resetAlias": "Reset alias",
+    "roleFailed": "Couldn't change their role."
   },
   "kickMember": {
     "pageTitle": "Remove member",
@@ -613,7 +614,7 @@
       "anyone": "Anyone in the group",
       "anyoneDetail": "Everyone with the role who can see the channel is notified.",
       "admins": "Only admins",
-      "adminsDetail": "Others can still write it, but it notifies no one.",
+      "adminsDetail": "When anyone else writes it, it shows as plain text and notifies no one.",
       "failed": "Couldn't save that."
     },
     "create": {
@@ -656,10 +657,15 @@
       "failed": "Couldn't add them."
     },
     "picker": {
-      "heading": "Roles",
-      "peopleHeading": "People",
       "option_one": "@{{name}} · {{count}} person",
       "option_other": "@{{name}} · {{count}} people"
+    },
+    "adminName": "Admin",
+    "profile": {
+      "heading": "Roles",
+      "lead": "Pick the roles {{name}} has. Admins manage the group; other roles are for mentions and secret channels.",
+      "none": "No roles",
+      "failed": "Couldn't change their roles."
     }
   }
 }

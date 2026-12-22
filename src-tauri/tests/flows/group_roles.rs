@@ -231,4 +231,30 @@ async fn the_admin_role_is_the_groups_admins_and_at_admin_reaches_them() {
         .invoke_json("set_group_role_members", json!({ "groupId": group_id, "roleId": "admin", "add": [], "remove": [carol_id] }))
         .await;
     assert_eq!(members_of(&roles(&carol, &group_id).await, "admin"), vec![alice_id.clone()]);
+
+    // #2580: a group always has an admin. The only one can't step down, by either write, and the
+    // apps get `last_admin` to word it.
+    let alone = alice
+        .invoke_try("set_member_role", json!({ "groupId": group_id, "userId": alice_id, "role": "member", "requesterId": alice_id }))
+        .await;
+    assert!(alone.is_err_and(|e| e.contains("last_admin")));
+    let alone = alice
+        .invoke_try("set_group_role_members", json!({ "groupId": group_id, "roleId": "admin", "add": [], "remove": [alice_id] }))
+        .await;
+    assert!(alone.is_err_and(|e| e.contains("last_admin")));
+    // Two admins demoting each other leave one.
+    alice
+        .invoke_json("set_group_role_members", json!({ "groupId": group_id, "roleId": "admin", "add": [bob_id], "remove": [] }))
+        .await;
+    bob.invoke_json("set_member_role", json!({ "groupId": group_id, "userId": alice_id, "role": "member", "requesterId": bob_id }))
+        .await;
+    let back = alice
+        .invoke_try("set_member_role", json!({ "groupId": group_id, "userId": bob_id, "role": "member", "requesterId": alice_id }))
+        .await;
+    assert!(back.is_err(), "a demoted admin can't demote anyone");
+    let last = bob
+        .invoke_try("set_member_role", json!({ "groupId": group_id, "userId": bob_id, "role": "member", "requesterId": bob_id }))
+        .await;
+    assert!(last.is_err_and(|e| e.contains("last_admin")));
+    assert_eq!(members_of(&roles(&carol, &group_id).await, "admin"), vec![bob_id.clone()]);
 }
