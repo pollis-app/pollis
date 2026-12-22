@@ -87,7 +87,7 @@ tags:
 - tapOn:
     id: "row-pick-role-crew"
 - scrollUntilVisible:
-    element: "In through a role"
+    element: ".*In through a role.*"
     timeout: 10000
 - takeScreenshot: roles-two-05-secret-picker-picked
 - tapOn:
