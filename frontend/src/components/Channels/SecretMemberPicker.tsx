@@ -17,7 +17,7 @@ const SEARCH_FROM = 6;
  * #2581: the roles a secret channel is given to, picked above the people. Everyone holding one is
  * in the channel, now and whenever they are given it later.
  */
-export interface SecretChannelRolePick {
+interface SecretChannelRolePick {
   selected: ReadonlySet<string>;
   onChange: (next: Set<string>) => void;
   /** Roles the channel already has: not offered again. */

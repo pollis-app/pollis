@@ -75,7 +75,7 @@ function PickRow({
  * #2581: the roles a secret channel is given to, picked above the people (an admin's). Everyone
  * holding one is in the channel, now and whenever they are given it later.
  */
-export interface RolesPick {
+interface RolesPick {
   tags: readonly GroupRole[];
   selected: ReadonlySet<string>;
   onToggle: (roleId: string) => void;
