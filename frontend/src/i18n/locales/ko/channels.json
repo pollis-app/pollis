@@ -496,11 +496,7 @@
     "lockLabel": "비밀 채널",
     "picker": {
       "search": "사람 검색",
-      "noMatch": "일치하는 사람이 없습니다.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "고른 역할이 있는 모든 사람이 채널에 들어 있고, 나중에 그 역할을 받는 사람도 들어옵니다.",
-      "throughRole": "{{name}} · 역할로 참여",
-      "throughRoleSub": "역할로 참여"
+      "noMatch": "일치하는 사람이 없습니다."
     },
     "create": {
       "visibilityLabel": "볼 수 있는 사람",

@@ -508,11 +508,7 @@
     "lockLabel": "गुप्त चॅनेल",
     "picker": {
       "search": "लोक शोधा",
-      "noMatch": "कोणीही जुळत नाही.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "तुम्ही निवडलेला रोल असलेले सर्व जण चॅनेलमध्ये आहेत, आणि नंतर ज्याला तो रोल मिळेल तोही त्यात सामील होतो.",
-      "throughRole": "{{name}} · रोलद्वारे",
-      "throughRoleSub": "रोलद्वारे यात"
+      "noMatch": "कोणीही जुळत नाही."
     },
     "create": {
       "visibilityLabel": "कोण पाहू शकते",

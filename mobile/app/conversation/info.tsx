@@ -12,6 +12,7 @@ import {
   Body,
   SectionTitle,
   ListRow,
+  ActionRow,
   Group,
   EmptyState,
 } from "../../components/ui";
@@ -306,23 +307,17 @@ function ConversationInfo() {
                   {linkedRoles.map((tag) => {
                     const armed = confirmRoleRemove === tag.id;
                     return (
-                      <View key={tag.id}>
-                        <ListRow
-                          testID={`row-secret-role-${tag.name}`}
-                          glyph={<Icon.users size={20} color={semantic.dim} />}
-                          name={`@${tag.name}`}
-                          sub={t("channels:roles.people", { count: tag.member_ids.length })}
-                        />
-                        {isAdmin ? (
-                          <View
-                            style={{
-                              flexDirection: "row",
-                              gap: space.sm,
-                              paddingStart: 58,
-                              paddingEnd: space.xl,
-                              paddingBottom: space.sm,
-                            }}
-                          >
+                      // A role's name is short, so its Remove sits on the row (`ActionRow`), as Unblock
+                      // does on the blocked list (#2580); a person's row puts actions under the name.
+                      <ActionRow
+                        key={tag.id}
+                        testID={`row-secret-role-${tag.name}`}
+                        glyph={<Icon.users size={20} color={semantic.dim} />}
+                        name={`@${tag.name}`}
+                        sub={t("channels:roles.people", { count: tag.member_ids.length })}
+                        minHeight={56}
+                        action={
+                          isAdmin ? (
                             <Chip
                               variant="danger"
                               selected={armed}
@@ -341,9 +336,9 @@ function ConversationInfo() {
                                   ? t("group.common.confirm")
                                   : t("group.common.remove")}
                             </Chip>
-                          </View>
-                        ) : null}
-                      </View>
+                          ) : undefined
+                        }
+                      />
                     );
                   })}
                 </Group>

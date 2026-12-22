@@ -167,6 +167,8 @@ export function CreateChannelSheet({
         {secret ? (
           <View style={{ gap: space.sm }}>
             <Text style={ty.section}>{t("channels:secret.create.membersLabel")}</Text>
+            {/* One heading, one line on roles (#2580); desktop says the same. */}
+            <Hint>{t(isAdmin ? "channels:secret.create.membersHintRoles" : "channels:secret.create.membersHint")}</Hint>
             <MemberPicker
               roster={roster}
               me={me}

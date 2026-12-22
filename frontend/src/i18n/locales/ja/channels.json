@@ -496,11 +496,7 @@
     "lockLabel": "シークレットチャンネル",
     "picker": {
       "search": "メンバーを検索",
-      "noMatch": "該当する人がいません。",
-      "nameWithHandle": "{{name}}（@{{handle}}）",
-      "rolesLead": "選んだロールを持つ全員がこのチャンネルに参加し、あとからそのロールを付与された人も参加します。",
-      "throughRole": "{{name}} · ロール経由",
-      "throughRoleSub": "ロール経由で参加"
+      "noMatch": "該当する人がいません。"
     },
     "create": {
       "visibilityLabel": "見られる人",

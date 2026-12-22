@@ -508,11 +508,7 @@
     "lockLabel": "গোপন চ্যানেল",
     "picker": {
       "search": "লোক খুঁজুন",
-      "noMatch": "কেউ মেলেনি।",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "আপনার বেছে নেওয়া রোল যাদের আছে তারা সবাই চ্যানেলে আছে, আর পরে যে কেউ সেই রোল পেলে যোগ দেবে।",
-      "throughRole": "{{name}} · রোলের মাধ্যমে",
-      "throughRoleSub": "রোলের মাধ্যমে এতে আছেন"
+      "noMatch": "কেউ মেলেনি।"
     },
     "create": {
       "visibilityLabel": "কে দেখতে পারবে",

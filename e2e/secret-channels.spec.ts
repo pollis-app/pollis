@@ -76,7 +76,7 @@ test("create a secret channel with a member: the screen says who can see it, and
   await expect(page.getByTestId("create-channel-visibility-public")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("create-channel-visibility-public")).toContainText("Everyone in Studio can see and read it.");
   await expect(page.getByTestId("create-channel-visibility-secret")).toContainText(
-    "Only the people you add can see or read it. Others in the group, admins included, won't see it.",
+    "Only the people you add, on their own or through a role, can see or read it. Others in the group, admins included, won't see it.",
   );
   await expect(page.getByTestId("create-channel-visibility-fixed")).toHaveText("You can't change this later.");
   const [pub, sec] = [

@@ -496,11 +496,7 @@
     "lockLabel": "Ìkànnì àṣírí",
     "picker": {
       "search": "Wá àwọn ènìyàn",
-      "noMatch": "Kò sí ẹni tó bá a mu.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Gbogbo ẹni tó ní ipò tí o yàn ló wà nínú ìkànnì náà, ẹnikẹ́ni tí a bá sì fún ní ipò náà lẹ́yìn náà yóò dara pọ̀ mọ́ ọn.",
-      "throughRole": "{{name}} · nípasẹ̀ ipò",
-      "throughRoleSub": "Ó wà nínú rẹ̀ nípasẹ̀ ipò"
+      "noMatch": "Kò sí ẹni tó bá a mu."
     },
     "create": {
       "visibilityLabel": "Ta ló lè rí i",

@@ -508,11 +508,7 @@
     "lockLabel": "Chaneli ya siri",
     "picker": {
       "search": "Tafuta watu",
-      "noMatch": "Hakuna anayelingana.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "Kila mwenye jukumu unalochagua yumo kwenye chaneli, na yeyote atakayepewa jukumu hilo baadaye ataingia.",
-      "throughRole": "{{name}} · kupitia jukumu",
-      "throughRoleSub": "Yumo kupitia jukumu"
+      "noMatch": "Hakuna anayelingana."
     },
     "create": {
       "visibilityLabel": "Nani anaweza kuiona",

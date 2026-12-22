@@ -216,7 +216,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
       {secret && (
         <div className="flex flex-col gap-2" data-testid="create-channel-members">
           <p className="text-secondary font-sans font-medium text-fg">{t("secret.create.membersLabel")}</p>
-          <p className="text-secondary text-dim">{t("secret.create.membersHint")}</p>
+          <p className="text-secondary text-dim">{t(isAdmin ? "secret.create.membersHintRoles" : "secret.create.membersHint")}</p>
           <SecretMemberPicker
             groupId={currentGroup.id}
             exclude={exclude}

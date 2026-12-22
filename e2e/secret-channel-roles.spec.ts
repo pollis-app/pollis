@@ -91,8 +91,12 @@ test("New channel gives a secret channel to a role: its people show as chosen an
   await openGroup(page);
   await page.getByTestId("menu-item-create-channel").click();
   await page.getByTestId("create-channel-visibility-secret").click();
-  const roles = page.getByTestId("create-channel-member-picker-roles");
-  await expect(roles).toContainText("Everyone with a role you pick is in the channel, and anyone given that role later joins it.");
+  // One heading and one line on roles over one list, the roles first (#2580).
+  const members = page.getByTestId("create-channel-members");
+  await expect(members).toContainText("You're in it. A role adds everyone with it, now and later.");
+  await expect(members.locator("p.font-medium")).toHaveCount(1);
+  const rows = page.getByTestId("create-channel-member-picker").getByRole("checkbox");
+  await expect(rows.first()).toHaveAttribute("data-testid", "create-channel-member-picker-role-admin");
   // The built-in Admin role is offered too, first.
   await expect(page.getByTestId("create-channel-member-picker-role-admin")).toBeVisible();
   const mods = page.getByTestId("create-channel-member-picker-role-mods");
@@ -102,8 +106,10 @@ test("New channel gives a secret channel to a role: its people show as chosen an
   // Cy has @mods: chosen, and only the role changes that.
   const cy = page.getByTestId("create-channel-member-picker-option-u_cy");
   await expect(cy).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("create-channel-member-picker")).toContainText("cy · through a role");
-  await cy.click();
+  // Named by the role that brings them in, as on the Members page.
+  await expect(cy).toContainText("In through @mods");
+  // Only the role changes that: the row is picked and cannot be tapped.
+  await expect(cy).toBeDisabled();
   await expect(cy).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("create-channel-member-picker-option-u_bo").click();
   await page.locator("#create-channel-name").fill("mod-room");
@@ -114,7 +120,7 @@ test("New channel gives a secret channel to a role: its people show as chosen an
 
   await page.getByTestId("secret-channel-members-trigger").click();
   await expect(page.getByTestId("secret-members-list").locator("li")).toHaveCount(3);
-  await expect(page.getByTestId("secret-member-u_cy-note")).toHaveText("through @mods");
+  await expect(page.getByTestId("secret-member-u_cy-note")).toHaveText("In through @mods");
   await expect(page.getByTestId("secret-member-u_bo-note")).toHaveCount(0);
   await expect(page.getByTestId("secret-role-mods")).toBeVisible();
 });
@@ -122,10 +128,10 @@ test("New channel gives a secret channel to a role: its people show as chosen an
 test("the Members page says who is there through a role, and taking the role off keeps direct members", async ({ page }) => {
   await boot(page, { channels: [MODS_ROOM] });
   await openMembers(page);
-  await expect(page.getByTestId("secret-member-u_cy-note")).toHaveText("through @mods");
+  await expect(page.getByTestId("secret-member-u_cy-note")).toHaveText("In through @mods");
   const section = page.getByTestId("secret-roles-section");
   await expect(section).toContainText(
-    "Everyone with one of these roles is in this channel. Someone given the role joins. Someone who loses it leaves, unless they were added on their own.",
+    "People with these roles are in this channel, and leave if the role is taken away. People you added directly stay.",
   );
   await expect(page.getByTestId("secret-role-mods")).toContainText("@mods");
   await expect(page.getByTestId("secret-role-mods")).toContainText("1 person");
@@ -155,7 +161,7 @@ test("Add people or roles gives the channel to another role", async ({ page }) =
   await page.getByTestId("secret-add-submit").click();
   await expect(page.getByTestId("secret-members-list")).toBeVisible();
   await expect(page.getByTestId("secret-role-raid")).toBeVisible();
-  await expect(page.getByTestId("secret-member-u_dee-note")).toHaveText("through @raid");
+  await expect(page.getByTestId("secret-member-u_dee-note")).toHaveText("In through @raid");
 });
 
 test("someone a role keeps in it is told why instead of offered Leave; a member sees roles but no Remove", async ({ page }) => {
@@ -194,7 +200,7 @@ test("a role change elsewhere reaches the open Members page", async ({ page }) =
     channel.members = [...(channel.members ?? []), { user_id: "u_dee", added_by: "u_me", added_at: new Date().toISOString(), direct: false }];
     w.__emitRealtimeEvent({ type: "membership_changed", conversation_id: "c_mods" });
   });
-  await expect(page.getByTestId("secret-member-u_dee-note")).toHaveText("through @mods");
+  await expect(page.getByTestId("secret-member-u_dee-note")).toHaveText("In through @mods");
 });
 
 test("the screens these mirror, for side-by-side review", async ({ page }) => {

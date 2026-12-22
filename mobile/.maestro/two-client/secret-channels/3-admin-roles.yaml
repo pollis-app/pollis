@@ -82,12 +82,12 @@ tags:
     element:
       id: "row-pick-role-crew"
     timeout: 20000
-- assertVisible: ".*Everyone with a role you pick is in the channel.*"
+- assertVisible: ".*A role adds everyone with it, now and later.*"
 - takeScreenshot: roles-two-04-secret-picker
 - tapOn:
     id: "row-pick-role-crew"
 - scrollUntilVisible:
-    element: ".*In through a role.*"
+    element: ".*In through @crew.*"
     timeout: 10000
 - takeScreenshot: roles-two-05-secret-picker-picked
 - tapOn:
@@ -107,7 +107,7 @@ tags:
     element:
       id: "row-secret-role-crew"
     timeout: 20000
-- assertVisible: ".*Everyone with one of these roles is in this channel.*"
+- assertVisible: ".*People with these roles are in this channel.*"
 - takeScreenshot: roles-two-06-secret-members-roles
 
 # Taking the role off (two taps) takes the peer out: they were in only through it.

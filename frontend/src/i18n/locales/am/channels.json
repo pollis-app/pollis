@@ -508,11 +508,7 @@
     "lockLabel": "ሚስጥራዊ ቻናል",
     "picker": {
       "search": "ሰዎችን ፈልግ",
-      "noMatch": "የሚዛመድ ሰው የለም።",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "የመረጡትን ሚና ያለው ሁሉ ቻናሉ ውስጥ ነው፣ በኋላ ያንን ሚና የሚሰጠውም ሰው ይቀላቀላል።",
-      "throughRole": "{{name}} · በሚና በኩል",
-      "throughRoleSub": "በሚና በኩል ውስጡ ያለ"
+      "noMatch": "የሚዛመድ ሰው የለም።"
     },
     "create": {
       "visibilityLabel": "ማን ሊያየው ይችላል",

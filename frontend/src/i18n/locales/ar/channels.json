@@ -556,11 +556,7 @@
     "lockLabel": "قناة سرية",
     "picker": {
       "search": "ابحث عن أشخاص",
-      "noMatch": "لا أحد يطابق.",
-      "nameWithHandle": "{{name}} (@{{handle}})",
-      "rolesLead": "كل من لديه دور تختاره يكون في القناة، ومن يُمنح هذا الدور لاحقًا ينضم إليها.",
-      "throughRole": "{{name}} · عبر دور",
-      "throughRoleSub": "فيها عبر دور"
+      "noMatch": "لا أحد يطابق."
     },
     "create": {
       "visibilityLabel": "من يمكنه رؤيتها",
