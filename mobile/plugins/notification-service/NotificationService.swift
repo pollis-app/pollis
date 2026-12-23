@@ -81,6 +81,7 @@ final class NotificationService: UNNotificationServiceExtension {
   static func rewrite(
     _ original: UNNotificationContent,
     with result: PollisNotifyResult?,
+    canFilter: Bool = PollisShared.canFilter(),
     completion: @escaping (UNNotificationContent) -> Void
   ) {
     // A failed fetch still shows the generic text in the iOS language: the push itself carries
@@ -91,17 +92,22 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     let mode = result.mode ?? "full"
     let visible = (result.items ?? []).filter { !$0.muted }
-    // "Nothing", every pending message muted, or nothing new: the generic text, localised.
-    // iOS will not let an extension drop a push without the filtering entitlement, so a muted
-    // conversation still shows the generic text — exactly what it showed before #1599.
+    // "Nothing", every pending message muted or read, or nothing new.
     guard mode == "full" || mode == "name", let newest = visible.last else {
       // Already read before it arrived (the DS dismissed its handle), already shown by an
-      // earlier push's fetch (a burst), or everything it fetched is muted or read: the quietest
-      // form iOS allows, since it cannot be dropped. An answer that is merely empty (not
-      // delivered yet) keeps the ordinary generic banner.
+      // earlier push's fetch (a burst), or everything it fetched is muted or read: nothing is
+      // left to tell. With the filtering entitlement (#2065) the push is dropped (empty content
+      // shows nothing), as Android's Plan.Silent posts nothing; without it, the quietest form iOS
+      // allows. An answer that is merely empty (not delivered yet) keeps the ordinary generic
+      // banner, so a message is never lost silently.
       let items = result.items ?? []
       let settled = result.dismissed == true || result.covered == true
         || (!items.isEmpty && items.allSatisfy { $0.muted })
+      if settled && canFilter {
+        log.info("dropped: nothing left to show")
+        completion(UNNotificationContent())
+        return
+      }
       log.info("generic text, quiet=\(settled, privacy: .public)")
       completion(settled ? quiet(generic(from: original)) : generic(from: original))
       return
@@ -270,6 +276,14 @@ final class NotificationService: UNNotificationServiceExtension {
 
 enum PollisShared {
   // Written into both Info.plists by plugins/withNotificationServiceExtension.js.
+  /// #2065: true only in a binary built with `com.apple.developer.usernotifications.filtering`,
+  /// which may drop a push by delivering empty content. The plugin writes this key beside that
+  /// entitlement (iOS offers no public way to read a process's own entitlements); without the
+  /// entitlement, empty content would show the push as it arrived instead.
+  static func canFilter() -> Bool {
+    Bundle.main.object(forInfoDictionaryKey: "PollisNotificationFiltering") as? Bool == true
+  }
+
   static func defaults() -> UserDefaults? {
     guard let group = Bundle.main.object(forInfoDictionaryKey: "PollisAppGroup") as? String else {
       return nil

@@ -566,7 +566,7 @@ Check the exported `.ipa` before an upload — all held on the 2026-10-02 build
 unzip -q build/export/Pollis.ipa -d /tmp/ipa
 codesign -dvvv /tmp/ipa/Payload/Pollis.app          # Authority=Apple Distribution
 codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app   # get-task-allow=false, aps-environment=production, app group + 8JT3WH45NZ.com.pollis.shared
-codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app/PlugIns/PollisNotificationService.appex   # same app group + keychain group
+codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app/PlugIns/PollisNotificationService.appex   # same app group + keychain group, and usernotifications.filtering (#2065)
 codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app/PlugIns/PollisShare.appex   # app group + shared AND app-only keychain groups
 /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' /tmp/ipa/Payload/Pollis.app/Info.plist
 strings /tmp/ipa/Payload/Pollis.app/main.jsbundle | grep -o 'https://api[a-z.-]*pollis.com'
@@ -644,14 +644,19 @@ puts `data`. What it shows:
 | ok, mode `name` | the same title, body "Sent a message" |
 | ok, a `reaction` item (#2531) | a plain banner: title = reactor (channel: "reactor in #channel"), body "Reacted ❤️ to “good job”", or "Reacted ❤️ to your message" when the text is not held, is an attachment, or the mode is `name` |
 | ok, mode `none` or nothing new | localised "New message / You have a new message" |
-| ok, `dismissed` (the message was read before the push arrived), `covered` (an earlier push's fetch already showed it: a burst), or every item muted or read | the same localised "New message", **passive**: no sound, no banner, relevance 0, so it sits in Notification Center until #1508's reconcile clears it (Android posts nothing) |
+| ok, `dismissed` (the message was read before the push arrived), `covered` (an earlier push's fetch already showed it: a burst), or every item muted or read | nothing: empty content, which iOS drops (#2065, like Android's `Plan.Silent`). A build without the filtering entitlement shows the same localised "New message", **passive** instead: no sound, no banner, relevance 0, so it sits in Notification Center until #1508's reconcile clears it |
 | `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
-A muted, read or dismissed push still gets the generic text, not silence, only
-passive: dropping a push needs Apple's
-`com.apple.developer.usernotifications.filtering` entitlement, which we do not
-have. Only the explicit `dismissed` / `covered` answers or an all-muted answer
-is quiet; a merely empty one (the message not delivered yet)
+Dropping a push needs the managed
+`com.apple.developer.usernotifications.filtering` entitlement (granted for
+`com.pollis.ios.NotificationService`, #2065). The plugin puts it in the
+extension's entitlements and writes `PollisNotificationFiltering = true` into
+the extension's Info.plist, which is how the Swift knows it may drop (iOS has
+no public API to read a process's own entitlements; without the entitlement,
+empty content would show the push as it arrived). `POLLIS_IOS_NSE_FILTERING=off`
+at prebuild leaves both out, and that build keeps the passive generic text.
+Only the explicit `dismissed` / `covered` answers or an all-muted answer
+is dropped (or quiet); a merely empty one (the message not delivered yet)
 and every failure keep the ordinary banner, so a message is never lost quietly. The DS already skips muted channels, so this only happens when a
 fetch catches up on a muted conversation alongside the one that pushed. The
 intent carries no message text, so the system's interaction store never holds
@@ -686,6 +691,12 @@ hand, once):
 3. Identifiers → register App ID `com.pollis.ios.NotificationService`
    (explicit) with **App Groups** (same group). Keychain Sharing needs no
    capability: a `<team>.<suffix>` group is allowed for every App ID of the team.
+   Then, on the same App ID, the **Additional Capabilities** tab → enable the
+   notification filtering capability
+   (`com.apple.developer.usernotifications.filtering`, #2065) → Save. It is a
+   managed capability: the App Store Connect API's `bundleIdCapabilities` does
+   not accept it, so this is portal-only. Until it is on, the export cannot
+   mint a profile for the extension; build with `POLLIS_IOS_NSE_FILTERING=off`.
 4. Nothing in App Store Connect. The extension ships inside the app's record.
    No new app record or version is needed.
 
