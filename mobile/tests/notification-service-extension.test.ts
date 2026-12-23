@@ -94,6 +94,31 @@ test("the app saves the theme where the extension's avatars read it", () => {
   assert.match(src("../plugins/withNotificationServiceExtension.js"), /"LetterAvatar\.swift"/);
 });
 
+test("#2065: the extension carries the filtering entitlement and says so in its Info.plist", () => {
+  assert.equal(plugin.FILTERING_ENTITLEMENT, "com.apple.developer.usernotifications.filtering");
+  const on = plugin.extensionEntitlements(ids, true);
+  assert.equal(on["com.apple.developer.usernotifications.filtering"], true);
+  assert.deepEqual(on["com.apple.security.application-groups"], ["group.com.pollis.ios"]);
+  assert.equal(plugin.extensionInfoPlist(config, ids, true).PollisNotificationFiltering, true);
+  // Off: neither, so the Swift never drops a push it is not allowed to.
+  const off = plugin.extensionEntitlements(ids, false);
+  assert.ok(!("com.apple.developer.usernotifications.filtering" in off));
+  assert.deepEqual(off, plugin.sharedEntitlements({}, ids));
+  assert.ok(!("PollisNotificationFiltering" in plugin.extensionInfoPlist(config, ids, false)));
+  // On by default; POLLIS_IOS_NSE_FILTERING=off builds without it.
+  assert.equal(plugin.isFilteringEnabled({}), true);
+  assert.equal(plugin.isFilteringEnabled({ POLLIS_IOS_NSE_FILTERING: "off" }), false);
+});
+
+test("#2065: the Swift drops a push only behind the Info.plist key the plugin writes", () => {
+  const swift = fs.readFileSync(
+    path.join(import.meta.dirname, "../plugins/notification-service/NotificationService.swift"),
+    "utf8",
+  );
+  assert.ok(swift.includes(`forInfoDictionaryKey: "${plugin.FILTERING_INFO_KEY}"`));
+  assert.match(swift, /if settled && canFilter \{[^}]*completion\(UNNotificationContent\(\)\)/s);
+});
+
 test("POLLIS_IOS_NSE=off leaves the config alone", () => {
   assert.equal(plugin.isEnabled({ POLLIS_IOS_NSE: "off" }), false);
   assert.equal(plugin.isEnabled({}), true);

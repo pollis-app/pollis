@@ -23,7 +23,8 @@ func original() -> UNNotificationContent {
   return c
 }
 
-func run(_ fixture: String?) -> UNNotificationContent {
+// `canFilter` false = a build without the filtering entitlement (#2065), the default here.
+func run(_ fixture: String?, canFilter: Bool = false) -> UNNotificationContent {
   if let fixture {
     setenv("NSE_FIXTURE", fixture, 1)
   } else {
@@ -32,7 +33,7 @@ func run(_ fixture: String?) -> UNNotificationContent {
   let result = PollisNotifyResult.fetch(dataDir: "/tmp/none", handle: "handle-1", budgetMs: 100)
   var out: UNNotificationContent?
   let done = DispatchSemaphore(value: 0)
-  NotificationService.rewrite(original(), with: result) { content in
+  NotificationService.rewrite(original(), with: result, canFilter: canFilter) { content in
     out = content
     done.signal()
   }
@@ -85,7 +86,7 @@ check("all muted: generic, nothing named", c.title == L10n.genericTitle && !c.bo
 check("all muted: quiet", c.interruptionLevel == .passive && c.relevanceScore == 0 && c.sound == nil)
 
 // #2531 follow-up: a push that arrives after its message was read elsewhere. The DS dismissed its
-// handle; iOS cannot drop it without the filtering entitlement, so it lands as quietly as allowed.
+// handle; without the filtering entitlement iOS cannot drop it, so it lands as quietly as allowed.
 for fixture in [
   "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"dismissed\":true}",
   "{\"ok\":true,\"mode\":\"name\",\"items\":[],\"dismissed\":true}",
@@ -125,6 +126,46 @@ check("covered with a visible item: shown", c.title == "Ana" && c.interruptionLe
 // Something left to show wins over the flag.
 c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item(""))],\"dismissed\":true}")
 check("dismissed with a visible item: shown", c.title == "Ana" && c.interruptionLevel != .passive, c.title)
+
+// #2065: with the filtering entitlement, every "nothing left to show" answer is dropped: empty
+// content, which iOS does not display (Android's Plan.Silent).
+let read = item(",\"read\":true").replacingOccurrences(of: "\"muted\":false", with: "\"muted\":true")
+let readReaction = "{\"conversation_id\":\"r1\",\"message_id\":\"m7\",\"sender_name\":\"Alice\",\"is_dm\":true,\"body\":\"x\",\"muted\":true,\"read\":true,\"kind\":\"reaction\",\"emoji\":\"❤️\"}"
+for fixture in [
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[\(muted)]}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[\(read)]}",
+  "{\"ok\":true,\"mode\":\"name\",\"items\":[\(read),\(muted)]}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[\(readReaction)]}",
+  "{\"ok\":true,\"mode\":\"none\",\"items\":[\(muted)]}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"none\",\"items\":[],\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"full\",\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"covered\":true}",
+] {
+  c = run(fixture, canFilter: true)
+  check("filtering: dropped (empty content)", c.title.isEmpty && c.body.isEmpty && c.userInfo.isEmpty && c.sound == nil, fixture)
+}
+// Without the entitlement the same all-read answer keeps the quiet generic text.
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(read)]}")
+check("no filtering, all read: quiet generic", c.title == L10n.genericTitle && c.interruptionLevel == .passive && keepsHandle(c), c.title)
+// Filtering never drops anything that could still be news: a merely empty answer (not
+// delivered yet), an unreadable item, or any failure keeps its banner.
+for fixture in [
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[]}",
+  "{\"ok\":true,\"mode\":\"none\",\"items\":[]}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"dismissed\":false}",
+  "{\"ok\":false,\"reason\":\"network\",\"dismissed\":true}",
+  "{\"ok\":false,\"reason\":\"timeout\",\"covered\":true}",
+  "not json",
+] {
+  c = run(fixture, canFilter: true)
+  check("filtering, not settled: generic banner", c.title == L10n.genericTitle && c.interruptionLevel != .passive && keepsHandle(c), fixture)
+}
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item("")),\(read)]}", canFilter: true)
+check("filtering, one visible beside a read one: shown", c.title == "Ana" && c.body == "hi there", c.title)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item(""))],\"dismissed\":true}", canFilter: true)
+check("filtering, dismissed with a visible item: shown", c.title == "Ana", c.title)
+check("a harness binary has no filtering key", !PollisShared.canFilter())
 
 c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(group),\(muted)]}")
 check("muted newest is skipped for an unmuted one", c.title.contains("Ana") && c.threadIdentifier == "g1", c.threadIdentifier)

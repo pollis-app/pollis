@@ -13,6 +13,13 @@
 // app does not advertise the `rich` push capability) — for a store build cut before the developer
 // portal has the App Group and the extension's App ID. See mobile/CLAUDE.md "Notification Service
 // Extension".
+//
+// #2065: the extension also gets `com.apple.developer.usernotifications.filtering`, the managed
+// entitlement that lets it drop a push, and `PollisNotificationFiltering = true` in its Info.plist,
+// which is how the Swift knows it may (iOS has no public API to read a running process's own
+// entitlements). Both come from the one switch below, so a binary never claims one without the
+// other. `POLLIS_IOS_NSE_FILTERING=off` builds without either: the extension then keeps the quiet
+// generic text for a push with nothing left to show, as before #2065.
 const path = require("path");
 const {
   withEntitlementsPlist,
@@ -28,6 +35,8 @@ const BRIDGING_HEADER = `${TARGET}-Bridging-Header.h`;
 const INFO_PLIST = `${TARGET}-Info.plist`;
 const ENTITLEMENTS = `${TARGET}.entitlements`;
 const KEYCHAIN_SUFFIX = "com.pollis.shared";
+const FILTERING_ENTITLEMENT = "com.apple.developer.usernotifications.filtering";
+const FILTERING_INFO_KEY = "PollisNotificationFiltering";
 const STRING_KEYS = [
   "genericTitle",
   "genericBody",
@@ -55,6 +64,20 @@ const KEY_PLACEHOLDERS = {
 
 function isEnabled(env = process.env) {
   return env.POLLIS_IOS_NSE !== "off";
+}
+
+/** #2065: whether the extension carries the filtering entitlement (and says so in its Info.plist). */
+function isFilteringEnabled(env = process.env) {
+  return env.POLLIS_IOS_NSE_FILTERING !== "off";
+}
+
+/** The extension's own entitlements: the shared groups, plus filtering when it is on. */
+function extensionEntitlements(ids, filtering = isFilteringEnabled()) {
+  const out = sharedEntitlements({}, ids);
+  if (filtering) {
+    out[FILTERING_ENTITLEMENT] = true;
+  }
+  return out;
 }
 
 function identifiers(config, options) {
@@ -121,8 +144,8 @@ function localizableStrings(localesDir = LOCALES_DIR) {
   return out;
 }
 
-function extensionInfoPlist(config, { group, keychain }) {
-  return {
+function extensionInfoPlist(config, { group, keychain }, filtering = isFilteringEnabled()) {
+  const info = {
     CFBundleDevelopmentRegion: "en",
     CFBundleDisplayName: TARGET,
     CFBundleExecutable: "$(EXECUTABLE_NAME)",
@@ -141,6 +164,10 @@ function extensionInfoPlist(config, { group, keychain }) {
       NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService",
     },
   };
+  if (filtering) {
+    info[FILTERING_INFO_KEY] = true;
+  }
+  return info;
 }
 
 function writeExtensionFiles(config, ids, iosDir) {
@@ -150,7 +177,7 @@ function writeExtensionFiles(config, ids, iosDir) {
   writeExtensionFolder(iosDir, TARGET, {
     files,
     infoPlist: { name: INFO_PLIST, value: extensionInfoPlist(config, ids) },
-    entitlements: { name: ENTITLEMENTS, value: sharedEntitlements({}, ids) },
+    entitlements: { name: ENTITLEMENTS, value: extensionEntitlements(ids) },
     strings: localizableStrings(),
   });
 }
@@ -198,5 +225,9 @@ module.exports.localizableStrings = localizableStrings;
 module.exports.sharedEntitlements = sharedEntitlements;
 module.exports.extensionInfoPlist = extensionInfoPlist;
 module.exports.isEnabled = isEnabled;
+module.exports.isFilteringEnabled = isFilteringEnabled;
+module.exports.extensionEntitlements = extensionEntitlements;
+module.exports.FILTERING_ENTITLEMENT = FILTERING_ENTITLEMENT;
+module.exports.FILTERING_INFO_KEY = FILTERING_INFO_KEY;
 module.exports.TARGET = TARGET;
 module.exports.identifiers = identifiers;
