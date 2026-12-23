@@ -34,9 +34,10 @@ module.exports = defineConfig({
     // in WebKit alone also run here (#2128: unprefixed `user-select` is
     // ignored there, so a resize drag selected text Chromium never did). Following the newest
     // message runs here too (#2263: reported on Linux, whose WebView is WebKitGTK).
+    // The media spotlight too: its backdrop must cover every pane (reported on Linux).
     {
       name: "webkit",
-      testMatch: /(resize-no-select|message-follow)\.spec\.ts$/,
+      testMatch: /(resize-no-select|message-follow|media-spotlight)\.spec\.ts$/,
       use: { ...devices["Desktop Safari"] },
     },
   ],

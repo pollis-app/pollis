@@ -62,6 +62,7 @@ import { probeRender } from "../../utils/renderProbe";
 import { usePressActivation } from "../../hooks/usePressActivation";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
+import { WindowLayer } from "./WindowLayer";
 
 /** Where a queued attachment's bytes are: a user's own file (never delete) or bytes staged in backend memory (no temp file). */
 type AttachmentSource =
@@ -1050,45 +1051,47 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
       </div>
 
       {expandedPreview && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(0,0,0,0.92)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "zoom-out",
-          }}
-          onClick={() => setExpandedPreview(null)}
-        >
-          {expandedPreview.type === "video" ? (
-            <video
-              autoFocus
-              src={expandedPreview.url}
-              controls
-              className="rounded-panel"
-              style={{ maxWidth: "90vw", maxHeight: "85vh", cursor: "default" }}
-              onClick={(e) => e.stopPropagation()}
-            />
-          ) : (
-            <img
-              src={expandedPreview.url}
-              alt={t("composer.previewAlt")}
-              className="rounded-panel"
-              style={{ maxWidth: "90vw", maxHeight: "85vh", objectFit: "contain", cursor: "default" }}
-              onClick={(e) => e.stopPropagation()}
-            />
-          )}
-          <div className="mt-3">
-            <Button variant="ghost" size="sm" onClick={() => setExpandedPreview(null)}>
-              {/* The bracketed key is Terminal's (#1965); Modern names the action. */}
-              {skin === "terminal" ? `[${t("keys.escape")}]` : t("actions.close")}
-            </Button>
+        <WindowLayer>
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 9999,
+              background: "rgba(0,0,0,0.92)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "zoom-out",
+            }}
+            onClick={() => setExpandedPreview(null)}
+          >
+            {expandedPreview.type === "video" ? (
+              <video
+                autoFocus
+                src={expandedPreview.url}
+                controls
+                className="rounded-panel"
+                style={{ maxWidth: "90vw", maxHeight: "85vh", cursor: "default" }}
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <img
+                src={expandedPreview.url}
+                alt={t("composer.previewAlt")}
+                className="rounded-panel"
+                style={{ maxWidth: "90vw", maxHeight: "85vh", objectFit: "contain", cursor: "default" }}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+            <div className="mt-3">
+              <Button variant="ghost" size="sm" onClick={() => setExpandedPreview(null)}>
+                {/* The bracketed key is Terminal's (#1965); Modern names the action. */}
+                {skin === "terminal" ? `[${t("keys.escape")}]` : t("actions.close")}
+              </Button>
+            </div>
           </div>
-        </div>
+        </WindowLayer>
       )}
     </div>
   );
