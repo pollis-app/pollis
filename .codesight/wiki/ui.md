@@ -1154,6 +1154,8 @@ Coverage: `e2e/right-panel-persistence.spec.ts`, both skins.
 
 **The media grid is the message log's thumbnails.** `MediaGrid` renders `AttachmentDisplay` in its `tile` mode (a square that fills the cell instead of the fixed 96×96 thumb) — the same blurhash placeholder while bytes resolve, the same `0.5rem` corners, no border, click-to-lightbox — so a picture looks identical in the panel and in the chat. It used to be a separate `MediaTile` with none of that; the search page's `ResultThumbnails` used the same tile and now renders the same component. The grid is pictures and videos only (`isVisualMedia` in `MembersPanel`, the split `MessageItem` makes); audio and files stay in the log. Coverage: `e2e/right-panel-media.spec.ts`.
 
+**Full-window viewers draw through `ui/WindowLayer`.** The picture spotlight, the audio viewer, the media page's viewer and the composer's attachment preview portal into `#root` instead of rendering where they were opened. A log that faded in after its spinner, or a message that rose in live, keeps its `motion-*` animation filled, which makes it a stacking layer; a `position: fixed` viewer inside it stacked below the panes after it, so the right panel and composer painted over its backdrop. Coverage: `e2e/media-spotlight.spec.ts` ("covers every pane", Chromium and WebKit).
+
 ### Resizable side panels (#985)
 
 Both side columns — the left `Sidebar` and the right `RightPanel` — are dragged by a
@@ -1471,7 +1473,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**300 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**301 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1680,7 +1682,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (61)
+### `components/ui` (62)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
 - **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter, imageUrl — `frontend/src/components/ui/Avatar.tsx`
@@ -1743,6 +1745,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **TextArea** — props: label, value, onChange, placeholder, description, error, disabled, rows, className, id, onKeyDown — `frontend/src/components/ui/TextArea.tsx`
 - **TextInput** — props: label, ariaLabel, value, onChange, placeholder, description, error, disabled, type, className, id, required, autoFocus, autoComplete — `frontend/src/components/ui/TextInput.tsx`
 - **ThemedQr** — props: value, size, title — `frontend/src/components/ui/ThemedQr.tsx`
+- **WindowLayer** — props: children — `frontend/src/components/ui/WindowLayer.tsx`
 
 ### `components/Voice` (16)
 

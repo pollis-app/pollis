@@ -498,8 +498,8 @@ export const AttachmentDisplay = observer(({
               <div onClick={(e) => e.stopPropagation()}>
                 {renderLightboxBar()}
               </div>
+            </div>
           </WindowLayer>
-          </div>
         )}
       </>
     );

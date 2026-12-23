@@ -158,10 +158,12 @@ for (const skin of SKINS) {
       expect(await scrollbarColor()).not.toBe(CLEAR);
     });
 
-    // The backdrop covers the whole window, the right sidebar included: drawn inside the chat pane it
-    // stacked below the sidebar, which painted over it.
-    test("the spotlight covers every pane of the window", async ({ page }) => {
+    // The backdrop covers the whole window, the right sidebar and composer included. A log that faded in
+    // after its spinner (#2125), or a message that rose in live, keeps its animation filled, which makes
+    // it its own stacking layer: a viewer drawn inside it stacked below the panes after it.
+    test("the spotlight covers every pane of the window, even from a log that faded in", async ({ page }) => {
       await boot(page, skin);
+      await page.getByTestId("message-log-arrival").evaluate((el) => el.classList.add("motion-fade"));
       await thumb(page, PHOTO_A).click();
       await expectShowing(page, "first.jpg", "1 / 3");
       const uncovered = await page.evaluate(() => {
@@ -169,7 +171,7 @@ for (const skin of SKINS) {
         const w = window.innerWidth;
         const h = window.innerHeight;
         const points: Array<[number, number]> = [
-          [4, 4], [w - 4, 4], [4, h - 4], [w - 4, h - 4], [w - 60, h / 2], [w / 2, 4], [w / 2, h - 4],
+          [4, 4], [w - 4, 4], [4, h - 4], [w - 4, h - 4], [w - 60, h / 2], [w / 2, 4], [w / 2, h - 4], [w / 2, h - 60],
         ];
         return points.filter(([x, y]) => {
           const el = document.elementFromPoint(x, y);
