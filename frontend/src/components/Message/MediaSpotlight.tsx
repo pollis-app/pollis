@@ -20,6 +20,7 @@ import { PressButton } from "../ui/PressButton";
 import { SensitiveCover } from "../Media/SensitiveCover";
 import type { MessageAttachment } from "../../types";
 import { LightboxActions } from "./LightboxActions";
+import { WindowLayer } from "../ui/WindowLayer";
 
 const mediaBox: React.CSSProperties = {
   maxWidth: "90vw",
@@ -84,67 +85,69 @@ export const MediaSpotlight: React.FC<MediaSpotlightProps> = ({
   }
 
   return (
-    <div
-      ref={rootRef}
-      data-testid="media-spotlight"
-      data-window-viewer=""
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        background: "rgba(0,0,0,0.92)",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "zoom-out",
-      }}
-      onClick={onClose}
-    >
-      <SpotlightStage
-        key={current.id}
-        attachment={current}
-        initialUrl={current.id === openedId ? openedUrl : null}
-        position={
-          multiple ? t("media.position", { index: currentIndex + 1, total: items.length }) : null
-        }
-        onClose={onClose}
-      />
-      {multiple && (
-        <>
-          <div
-            className="absolute start-4 top-1/2 -translate-y-1/2"
-            style={{ cursor: "default" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              data-testid="media-spotlight-prev"
-              activateOn="press"
-              size="sm"
-              aria-label={t("media.previous")}
-              onClick={() => step(-1)}
+    <WindowLayer>
+      <div
+        ref={rootRef}
+        data-testid="media-spotlight"
+        data-window-viewer=""
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          background: "rgba(0,0,0,0.92)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          cursor: "zoom-out",
+        }}
+        onClick={onClose}
+      >
+        <SpotlightStage
+          key={current.id}
+          attachment={current}
+          initialUrl={current.id === openedId ? openedUrl : null}
+          position={
+            multiple ? t("media.position", { index: currentIndex + 1, total: items.length }) : null
+          }
+          onClose={onClose}
+        />
+        {multiple && (
+          <>
+            <div
+              className="absolute start-4 top-1/2 -translate-y-1/2"
+              style={{ cursor: "default" }}
+              onClick={(e) => e.stopPropagation()}
             >
-              <ChevronLeft size={20} aria-hidden="true" className="rtl-mirror" />
-            </Button>
-          </div>
-          <div
-            className="absolute end-4 top-1/2 -translate-y-1/2"
-            style={{ cursor: "default" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              data-testid="media-spotlight-next"
-              activateOn="press"
-              size="sm"
-              aria-label={t("media.next")}
-              onClick={() => step(1)}
+              <Button
+                data-testid="media-spotlight-prev"
+                activateOn="press"
+                size="sm"
+                aria-label={t("media.previous")}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft size={20} aria-hidden="true" className="rtl-mirror" />
+              </Button>
+            </div>
+            <div
+              className="absolute end-4 top-1/2 -translate-y-1/2"
+              style={{ cursor: "default" }}
+              onClick={(e) => e.stopPropagation()}
             >
-              <ChevronRight size={20} aria-hidden="true" className="rtl-mirror" />
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
+              <Button
+                data-testid="media-spotlight-next"
+                activateOn="press"
+                size="sm"
+                aria-label={t("media.next")}
+                onClick={() => step(1)}
+              >
+                <ChevronRight size={20} aria-hidden="true" className="rtl-mirror" />
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </WindowLayer>
   );
 };
 

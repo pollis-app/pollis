@@ -158,6 +158,27 @@ for (const skin of SKINS) {
       expect(await scrollbarColor()).not.toBe(CLEAR);
     });
 
+    // The backdrop covers the whole window, the right sidebar included: drawn inside the chat pane it
+    // stacked below the sidebar, which painted over it.
+    test("the spotlight covers every pane of the window", async ({ page }) => {
+      await boot(page, skin);
+      await thumb(page, PHOTO_A).click();
+      await expectShowing(page, "first.jpg", "1 / 3");
+      const uncovered = await page.evaluate(() => {
+        const spot = document.querySelector('[data-testid="media-spotlight"]');
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const points: Array<[number, number]> = [
+          [4, 4], [w - 4, 4], [4, h - 4], [w - 4, h - 4], [w - 60, h / 2], [w / 2, 4], [w / 2, h - 4],
+        ];
+        return points.filter(([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return !el || !spot || !spot.contains(el);
+        });
+      });
+      expect(uncovered).toEqual([]);
+    });
+
     test("opening the middle item starts there", async ({ page }) => {
       await boot(page, skin);
       await thumb(page, CLIP).click();
