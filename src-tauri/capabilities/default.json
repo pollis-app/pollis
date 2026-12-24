@@ -22,6 +22,7 @@
     "core:image:allow-from-bytes",
     "shell:allow-open",
     "fs:default",
+    "fs:allow-stat",
     "notification:default",
     "os:default",
     "process:allow-exit",
