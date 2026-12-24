@@ -26,6 +26,7 @@ Not scanned, each for a reason: `e2e/` (test code), `pollis-delivery/worker/` (o
   4. **The design source, `design/`** (repo root, outside both projects; Metro's second watch folder, `../design`). Pure, import-free modules only; nothing with a platform import may go in `design/`.
      - `design/theme.ts`, the colour source: derives every colour token from an accent and a background, plus the defaults, presets and synced preference keys. Desktop imports it from `frontend/src/utils/colorUtils.ts`, mobile from `mobile/theme/`; both platforms' contrast tests load it directly. Rules for using the tokens: `docs/design/README.md`.
      - `design/messageFormat.ts`, the message-formatting parser (#2142), with its case table `messageFormat.cases.json`. Both renderers build elements from its tree; `pollis-core/src/message_format.rs` is the Rust twin, held to the same table.
+     - `design/attachmentLimit.ts`, the 100 MB attachment limit both composers and mobile's share sheet check before a file is read.
 - **Parity twins, kept on purpose.** Small pure modules are copied, and a mobile test holds the copy to desktop's file. Edit both together; never "deduplicate" them with an import:
 
   | Mobile copy | Desktop original | Held by |
