@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "إضافة مرفق",
+    "attachmentTooLarge": "حجم {{name}} أكبر من 100 ميغابايت، لذا لا يمكن إرساله.",
     "allMentionHint": "يُرسل إشعارًا إلى كل من في هذه القناة",
     "filePickerTitle": "إضافة ملفات",
     "inputLabel": "حقل كتابة الرسالة",

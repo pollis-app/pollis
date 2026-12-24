@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Додати вкладення",
+    "attachmentTooLarge": "{{name}} більший за 100 МБ, тому його не можна надіслати.",
     "allMentionHint": "сповіщає всіх у цьому каналі",
     "filePickerTitle": "Додати файли",
     "inputLabel": "Поле введення повідомлення",

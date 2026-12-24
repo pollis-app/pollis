@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "添加附件",
+    "attachmentTooLarge": "{{name}} 超过 100 MB，无法发送。",
     "allMentionHint": "会通知此频道中的所有人",
     "filePickerTitle": "添加文件",
     "inputLabel": "消息输入框",

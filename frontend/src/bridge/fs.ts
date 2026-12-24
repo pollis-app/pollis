@@ -27,3 +27,12 @@ export async function stat(path: string): Promise<FileInfo> {
           : 0,
   };
 }
+
+/** Read a file only if it is at most `maxBytes`; null when it is larger, without reading it. */
+export async function readFileUpTo(
+  path: string,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const { size } = await stat(path);
+  return size > maxBytes ? null : readFile(path);
+}

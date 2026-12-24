@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Engeza okunamathiselwe",
+    "attachmentTooLarge": "I-{{name}} inkulu kune-100 MB, ngakho ayikwazi ukuthunyelwa.",
     "allMentionHint": "yazisa wonke umuntu kulesi siteshi",
     "filePickerTitle": "Engeza amafayela",
     "inputLabel": "Indawo yokubhala umlayezo",

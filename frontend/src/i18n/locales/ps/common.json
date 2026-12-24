@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "ضمیمه ورزیاته کړئ",
+    "attachmentTooLarge": "{{name}} له 100 MB څخه لوی دی، نو نه شي لېږل کېدای.",
     "allMentionHint": "په دې چینل کې هرچا ته خبرتیا لېږي",
     "filePickerTitle": "فایلونه ورزیات کړئ",
     "inputLabel": "د پیغام لیکلو ځای",

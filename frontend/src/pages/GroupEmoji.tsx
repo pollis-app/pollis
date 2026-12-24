@@ -3,7 +3,7 @@ import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { appStore } from "../stores/appStore";
-import { readFile } from "../bridge";
+import { readFileUpTo } from "../bridge";
 import { errorMessage } from "../utils/errorMessage";
 import {
   useGroupEmoji,
@@ -92,19 +92,20 @@ export const GroupEmoji: React.FC<GroupEmojiProps> = observer(({ groupId }) => {
       setPicked({ path, name: fileName(path), previewUrl: null, sizeBytes: null });
 
       // Only the preview; the upload reads the path itself.
-      let bytes: Uint8Array<ArrayBuffer>;
+      let bytes: Uint8Array<ArrayBuffer> | null;
       try {
-        bytes = await readFile(path);
+        bytes = await readFileUpTo(path, EMOJI_MAX_INPUT_BYTES);
       } catch {
         return;
       }
-      if (bytes.byteLength > EMOJI_MAX_INPUT_BYTES) {
+      if (!bytes) {
         setPicked(null);
         setError(
           t("manage.fileTooLarge", { size: formatBytes(EMOJI_MAX_INPUT_BYTES) }),
         );
         return;
       }
+      const sizeBytes = bytes.byteLength;
       const url = URL.createObjectURL(
         new Blob([bytes], { type: emojiMimeType(path) }),
       );
@@ -114,7 +115,7 @@ export const GroupEmoji: React.FC<GroupEmojiProps> = observer(({ groupId }) => {
           URL.revokeObjectURL(url);
           return current;
         }
-        return { ...current, previewUrl: url, sizeBytes: bytes.byteLength };
+        return { ...current, previewUrl: url, sizeBytes };
       });
     },
     [shortcodeEdited, t],

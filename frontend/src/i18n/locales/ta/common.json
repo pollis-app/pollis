@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "இணைப்பைச் சேர்",
+    "attachmentTooLarge": "{{name}} 100 MB-ஐ விடப் பெரியது, எனவே அதை அனுப்ப முடியாது.",
     "allMentionHint": "இந்தச் சேனலில் உள்ள அனைவருக்கும் அறிவிக்கும்",
     "filePickerTitle": "கோப்புகளைச் சேர்",
     "inputLabel": "செய்தி உள்ளீடு",

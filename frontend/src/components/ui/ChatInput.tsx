@@ -9,6 +9,9 @@ import {
   readClipboardImage,
   stageAttachment,
   discardStagedAttachment,
+  openFilePreview,
+  closeFilePreview,
+  noteAttachmentRefused,
   invoke,
 } from "../../bridge";
 import { ChevronRight, Plus, X, Film, Music, Eye, EyeOff } from "lucide-react";
@@ -28,6 +31,7 @@ import {
   type MentionCandidate,
 } from "../../utils/mentions";
 import { scanText } from "../../../../design/messageFormat";
+import { splitByAttachmentLimit } from "../../../../design/attachmentLimit";
 import { useMentionCandidates } from "../../hooks/queries/useMentionCandidates";
 import { useCommandCandidates } from "../../hooks/queries/useCommandCandidates";
 import {
@@ -234,6 +238,8 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     setMessage(getDraft(draftKey));
   }
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // Files the composer refused for their size, named until the next edit or attach.
+  const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [expandedPreview, setExpandedPreview] = useState<{ url: string; type: "image" | "video" } | null>(null);
   const inputRef = useRef<RichTextInputHandle>(null);
@@ -272,6 +278,20 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     prevAttachmentLengthRef.current = attachments.length;
   }, [attachments.length]);
 
+  /** Drops files over the limit, says so and logs it. Runs before any file is read. */
+  const withinLimit = useCallback(<T extends { name: string; size: number | null }>(files: T[]): T[] => {
+    const { fits, tooLarge } = splitByAttachmentLimit(files, (f) => f.size);
+    setAttachNotice(
+      tooLarge.length > 0
+        ? tooLarge.map((f) => t("composer.attachmentTooLarge", { name: f.name })).join(" ")
+        : null,
+    );
+    for (const f of tooLarge) {
+      void noteAttachmentRefused(f.size ?? 0);
+    }
+    return fits;
+  }, [t]);
+
   const handlePaths = useCallback(async (paths: string[]) => {
     const existingPaths = new Set(
       attachments
@@ -284,28 +304,28 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     if (candidates.length === 0) { return; }
 
     const checks = await Promise.all(
-      candidates.map(async (p) => {
+      candidates.map(async (path) => {
+        const name = path.split(/[\\/]/).pop() ?? path;
         try {
-          const info = await stat(p);
-          return info.isDirectory ? null : p;
+          const info = await stat(path);
+          return info.isDirectory ? null : { path, name, size: info.size };
         } catch {
-          return p;
+          return { path, name, size: null };
         }
       })
     );
-    const toProcess = checks.filter((p): p is string => p !== null);
+    const toProcess = withinLimit(checks.filter((f) => f !== null));
     if (toProcess.length === 0) { return; }
 
     type PathStub = Attachment & { source: { kind: "path"; path: string } };
-    const stubs: PathStub[] = toProcess.map((p) => {
-      const name = p.split(/[\\/]/).pop() ?? p;
+    const stubs: PathStub[] = toProcess.map(({ path, name, size }) => {
       const mime = mimeFromName(name);
       const type = typeFromMime(mime);
       return {
         id: `${Date.now()}-${Math.random()}`,
-        source: { kind: "path", path: p },
+        source: { kind: "path", path },
         name,
-        size: 0,
+        size: size ?? 0,
         mimeType: mime,
         type,
         loading: type === "image" || type === "video",
@@ -327,16 +347,15 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
             prev.map((a) => a.id === stub.id ? { ...a, preview, loading: false } : a)
           );
         }),
-      // Not convertFileSrc: it percent-encodes Linux paths WebKit can't serve.
+      // Streamed from disk, never read into the webview. Not convertFileSrc: it percent-encodes
+      // Linux paths WebKit can't serve.
       ...stubs
         .filter((s) => s.type === "video")
         .map(async (stub) => {
           let poster: CapturedPoster | null = null;
           try {
-            const bytes = await readFile(stub.source.path);
-            const blobSrc = URL.createObjectURL(new Blob([bytes], { type: stub.mimeType }));
-            poster = await captureVideoPoster(blobSrc);
-            URL.revokeObjectURL(blobSrc);
+            const file = await openFilePreview(stub.source.path);
+            poster = await captureVideoPoster(file.url).finally(() => closeFilePreview(file.id));
           } catch {
           }
           setAttachments((prev) =>
@@ -346,7 +365,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
           );
         }),
     ]);
-  }, [attachments, maxAttachments]);
+  }, [attachments, maxAttachments, withinLimit]);
 
   const handlePickFiles = useCallback(async () => {
     if (attachments.length >= maxAttachments) { return; }
@@ -368,6 +387,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     if (attachments.length >= maxAttachments) { return; }
     // De-dupe by name+size: pasted files have no path.
     if (attachments.some((a) => a.name === file.name && a.size === file.size)) { return; }
+    if (withinLimit([file]).length === 0) { return; }
 
     const id = `${Date.now()}-${Math.random()}`;
     const mime = file.type || mimeFromName(file.name);
@@ -428,7 +448,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
           }
         : a);
     });
-  }, [attachments, maxAttachments]);
+  }, [attachments, maxAttachments, withinLimit]);
 
   // Rebuilt every render, since `handleSend` reads the latest state.
   const sendRef = useRef<() => void>(() => {});
@@ -664,6 +684,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     clearAfterSend();
     // Don't revoke previews: optimistic stubs may still reference them.
     setAttachments([]);
+    setAttachNotice(null);
     inputRef.current?.focus();
   };
   sendRef.current = handleSend;
@@ -924,6 +945,16 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
         </div>
       )}
 
+      {attachNotice && (
+        <div
+          data-testid="attachment-notice"
+          role="alert"
+          className="px-3 py-1 text-secondary border-b border-line text-danger"
+        >
+          {attachNotice}
+        </div>
+      )}
+
       <ComposerLinkPreview state={linkPreview.state} onRemove={linkPreview.remove} />
 
       {/* @all hint — appears live while the message contains a standalone
@@ -981,6 +1012,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
               setEmojiDismissed(false);
               setCommandDismissed(false);
               setCommandNotice(null);
+              setAttachNotice(null);
               // Slack-style direct substitution on typing the closing ':' (single-char inserts only).
               if (next.length === message.length + 1 && next[nextCaret - 1] === ":") {
                 const closed = completedShortcodeAt(next, nextCaret);
