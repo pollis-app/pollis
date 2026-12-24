@@ -4,12 +4,14 @@
 //! Released on upload success, remove/unmount, `lock`/`logout`/wipe; bounded by the ceiling.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
+use crate::state::AppState;
 
 /// Ceiling on everything staged at once.
 /// Total, not per-file. Past it a stage is refused rather than evicting a visible card.
@@ -64,9 +66,58 @@ pub fn discard_staged(id: &str) -> bool {
     lock().remove(id).is_some()
 }
 
-/// Release everything staged. Called from `lock`, `logout` and `wipe_local_data`.
+/// Release everything staged, and every open preview. Called from `lock`, `logout` and
+/// `wipe_local_data`.
 pub fn discard_all_staged() {
     lock().clear();
+    previews().clear();
+}
+
+/// A file on disk the composer may stream over the loopback media server, by opaque id.
+/// The renderer never reads the file itself: a whole video in the webview's memory froze it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FilePreview {
+    pub id: String,
+    pub url: String,
+}
+
+fn previews() -> std::sync::MutexGuard<'static, HashMap<String, PathBuf>> {
+    static PREVIEWS: OnceLock<Mutex<HashMap<String, PathBuf>>> = OnceLock::new();
+    PREVIEWS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Let the media server stream `path` until [`close_file_preview`] or lock. The caller has
+/// already checked that the user chose this path. Refuses what could never be sent.
+pub async fn open_file_preview(path: &Path, state: &Arc<AppState>) -> Result<FilePreview> {
+    let meta = tokio::fs::metadata(path)
+        .await
+        .map_err(|e| Error::Other(anyhow::anyhow!("open preview: {e}")))?;
+    if !meta.is_file() {
+        return Err(Error::Other(anyhow::anyhow!("open preview: not a regular file")));
+    }
+    if meta.len() > pollis_api::broker::R2_MEDIA_MAX_BYTES {
+        return Err(Error::Other(anyhow::anyhow!(
+            "open preview: {} bytes is over the attachment limit",
+            meta.len()
+        )));
+    }
+    let id = ulid::Ulid::new().to_string();
+    let url = crate::media_server::file_preview_url(state, &id).await?;
+    previews().insert(id.clone(), path.to_path_buf());
+    Ok(FilePreview { id, url })
+}
+
+/// The file behind an open preview.
+pub(crate) fn preview_path(id: &str) -> Option<PathBuf> {
+    previews().get(id).cloned()
+}
+
+/// Stop serving one preview. Returns whether it was open.
+pub fn close_file_preview(id: &str) -> bool {
+    previews().remove(id).is_some()
 }
 
 /// Bytes currently staged.

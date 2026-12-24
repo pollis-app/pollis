@@ -848,6 +848,10 @@ drives all four through the real IPC pipeline with an empty scope.
 In-memory custody of attachment bytes that arrive through the webview with no filesystem path (#1000). The renderer used to manufacture one by writing the raw file into the OS temp directory as `pollis-<ts>-<original filename>`; nothing ever deleted it, so the plaintext of every file a user had ever pasted stayed there under its own name. There is no file now — bytes go into a process-global registry keyed by an opaque id, bounded by `STAGED_MAX_TOTAL_BYTES` (512 MiB, which refuses rather than evicting), and released on upload success, on removal, on composer unmount, and wholesale by `lock` / `logout` / `wipe_local_data`.
 - `stage_attachment(<raw IPC body>)` → `{ id, size_bytes }` — the payload is the `Uint8Array` itself (`tauri::ipc::Request`, same shape as `terminal_write`), not a JSON number array.
 - `discard_staged_attachment(staged_id)` → `bool` — release bytes the composer will not send.
+- `open_file_preview(path)` → `{ id, url }` — serve a user-chosen file over the loopback media server so the webview can take a video's poster frame without reading the file (`media-server.md`). Path-scoped; refuses anything over `R2_MEDIA_MAX_BYTES` or not a regular file. `close_file_preview(id)` → `bool` ends it, as do lock, logout and wipe.
+- `note_attachment_refused(size_bytes)` — one `[composer]` diagnostics line when the composer refuses a file for its size; the size only, never the name.
+
+The limit itself is `MAX_ATTACHMENT_BYTES` (100 MiB) in `design/attachmentLimit.ts`, shared by the desktop and mobile composers, and is checked from the file's size **before** any read: a 5 GB video read into the webview for its poster froze the window. The core checks again at send (`plan_attachments`).
 
 ## emoji (`commands/emoji.rs`)
 Custom per-group emoji (#848). Remote metadata lives in `custom_emoji_object` (content-addressed, one row per stored image) + `group_emoji` (one row per group that uses it); writes go through the DS (`POST /v1/emoji/{create,remove,gc}`). The objects are **unencrypted** in R2, deliberately — see the module docs and migration `000015_custom_emoji.sql`. `create` names its actor as `created_by` and `remove` as `actor_id` (both filled from `current_user_id`) — neither did before #875, so both 403'd on an unsigned deployment; see "Every DS write body must NAME ITS ACTOR" at the top of this page.
@@ -953,7 +957,7 @@ sed -n '/generate_handler!\[/,/^\s*\]) *$/p' src-tauri/src/lib.rs
 - **`pinned_messages`** — `list_pinned_messages`, `pin_message`, `unpin_message`
 - **`poster`** — `get_local_video_poster`, `save_local_video_poster` (#1894)
 - **`r2`** — `download_file`, `download_media`, `get_media_url`, `get_public_file_url`, `save_media_to_path`, `upload_media`, `upload_media_staged`, `upload_public_file`
-- **`staging`** — `discard_staged_attachment`, `stage_attachment`
+- **`staging`** — `close_file_preview`, `discard_staged_attachment`, `note_attachment_refused`, `open_file_preview`, `stage_attachment`
 - **`relay_serving`** — `get_relay_serving_status`, `set_relay_serving`
 - **`safety`** — `get_safety_number`, `list_key_change_notices`, `list_peer_verifications`, `refresh_verifications`, `set_contact_verified`
 - **`screenshare`** — `cancel_screen_share_picker`, `enumerate_screen_sources`, `screenshare_ws_url`, `set_screen_share_max_height`, `set_video_wants`, `start_screen_share`, `stop_screen_share`, `subscribe_screen_share_events`
@@ -1040,7 +1044,7 @@ than hand-edit.
 
 **`r2`** (8) — `download_file`, `download_media`, `get_media_url`, `get_public_file_url`, `save_media_to_path`, `upload_media`, `upload_media_staged`, `upload_public_file`
 
-**`staging`** (2) — `discard_staged_attachment`, `stage_attachment`
+**`staging`** (5) — `close_file_preview`, `discard_staged_attachment`, `note_attachment_refused`, `open_file_preview`, `stage_attachment`
 
 **`update`** (2) — `clear_update_required`, `mark_update_required`
 

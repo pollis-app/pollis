@@ -701,6 +701,7 @@ async fn path_taking_commands_refuse_a_path_the_user_never_chose() {
             "upload_group_emoji",
             json!({ "groupId": "g", "shortcode": "sneaky", "path": secret }),
         ),
+        ("open_file_preview", json!({ "path": secret })),
         (
             "export_archive",
             json!({ "path": elsewhere, "conversationId": null }),
