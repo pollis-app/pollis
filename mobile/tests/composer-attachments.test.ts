@@ -124,10 +124,11 @@ test("picker assets: a video the picker could not name stays a video", () => {
 
 test("both composers with attachments pick photos and videos", () => {
   for (const file of ["app/chat/[id].tsx", "app/vault.tsx"]) {
-    const src = read(file);
-    assert.match(src, /mediaTypes: \["images", "videos"\]/, file);
-    assert.match(src, /pickedFromAssets\(/, file);
+    assert.match(read(file), /useAttachmentPicker\(/, file);
   }
+  const hook = read("hooks/useAttachmentPicker.ts");
+  assert.match(hook, /mediaTypes: \["images", "videos"\]/);
+  assert.match(hook, /pickedFromAssets\(/);
 });
 
 test("the composer draws preview cards in a horizontal scroller, not name chips", () => {

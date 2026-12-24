@@ -96,6 +96,8 @@ export interface PickerAsset {
   type?: string | null;
   width?: number;
   height?: number;
+  /** Bytes, when the picker knows. */
+  fileSize?: number;
 }
 
 /** An untyped video gets `.mp4` / `video/mp4`, not the image fallback. */
