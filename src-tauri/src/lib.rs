@@ -16,6 +16,8 @@ pub mod single_instance;
 pub mod join_links;
 #[cfg(all(feature = "native-shell", target_os = "windows"))]
 mod webview_form_data;
+#[cfg(feature = "native-shell")]
+mod webview_health;
 
 #[cfg(feature = "test-harness")]
 pub mod test_harness;
@@ -397,7 +399,11 @@ pub fn run() {
         std::env::set_var("GST_AUDIO_SINK", "pulsesink");
     }
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(webview_health::on_terminated);
+
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -520,6 +526,7 @@ pub fn run() {
             if let Some(window) = main_window {
                 use webkit2gtk::{SettingsExt, WebViewExt};
                 let _ = window.with_webview(|webview| {
+                    webview_health::watch(&webview);
                     if let Some(settings) = webview.inner().settings() {
                         settings.set_enable_webrtc(true);
                         settings.set_enable_media_stream(true);
@@ -541,6 +548,9 @@ pub fn run() {
                 let _ = window.with_webview(|webview| {
                     if let Err(e) = webview_form_data::disable(&webview) {
                         pollis_core::diag!("[webview] could not turn off form history: {e}");
+                    }
+                    if let Err(e) = webview_health::watch(&webview) {
+                        pollis_core::diag!("[webview] could not watch the web process: {e}");
                     }
                 });
             }
