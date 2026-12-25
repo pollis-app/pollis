@@ -42,7 +42,7 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use quinn::crypto::rustls::QuicClientConfig;
@@ -61,6 +61,14 @@ const HANDSHAKE_TIMEOUT: Duration = pollis_relay::http::CONNECT_TIMEOUT;
 const READ_TIMEOUT: Duration = pollis_relay::http::READ_TIMEOUT;
 /// Idle connections close after this; no keep-alive pings (no polling, CLAUDE.md).
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A connection unused this long by the wall clock is not reused. The idle timer cannot be trusted
+/// for it: it runs on the monotonic clock, which stops while a phone sleeps, so the server has
+/// long forgotten a connection this side still thinks is fresh.
+const REUSE_WITHIN: Duration = Duration::from_secs(25);
+/// A server that is there acknowledges a request within a round trip, however long the answer
+/// takes. Nothing at all in this long means the connection is dead.
+const SILENCE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What a request may risk on the wire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,9 +214,26 @@ struct Live {
     confirmed: AtomicBool,
     /// The server rejected this connection's early data: nothing sent in it was processed.
     early_rejected: AtomicBool,
+    /// When a request last used it, by the wall clock.
+    last_used: StdMutex<SystemTime>,
 }
 
 impl Live {
+    fn touch(&self) {
+        *self.last_used.lock().expect("last used") = SystemTime::now();
+    }
+
+    /// Unused for too long to trust, time asleep included. A clock set backwards counts as stale:
+    /// all that costs is a handshake.
+    fn stale(&self) -> bool {
+        let last = *self.last_used.lock().expect("last used");
+        SystemTime::now().duration_since(last).map_or(true, |idle| idle > REUSE_WITHIN)
+    }
+
+    fn datagrams_received(&self) -> u64 {
+        self.conn.stats().udp_rx.datagrams
+    }
+
     fn confirmed(&self) -> bool {
         self.confirmed.load(Ordering::Acquire)
     }
@@ -558,7 +583,7 @@ impl Transport {
         if let Some(slot) = conns.get(&target.origin) {
             let alive = match &*slot.phase.borrow() {
                 Phase::Connecting => true,
-                Phase::Early(l) | Phase::Ready(l) => l.conn.close_reason().is_none(),
+                Phase::Early(l) | Phase::Ready(l) => l.conn.close_reason().is_none() && !l.stale(),
                 Phase::Failed => false,
             };
             if alive {
@@ -621,6 +646,7 @@ impl Transport {
             send,
             confirmed: AtomicBool::new(accepted.is_none()),
             early_rejected: AtomicBool::new(false),
+            last_used: StdMutex::new(SystemTime::now()),
         });
         match accepted {
             None => {
@@ -671,6 +697,16 @@ impl Transport {
         }
     }
 
+    /// Age every connection's last use, as a sleeping device does.
+    #[cfg(test)]
+    pub(crate) fn pretend_asleep(&self, slept: Duration) {
+        for slot in self.conns.lock().expect("connections").values() {
+            if let Phase::Early(l) | Phase::Ready(l) = &*slot.phase.borrow() {
+                *l.last_used.lock().expect("last used") -= slept;
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn verdict(&self, origin: &str) -> Option<memory::Verdict> {
         let net = (*self.last_network.lock().unwrap())?;
@@ -696,6 +732,8 @@ impl Transport {
         }
         let req = builder.body(()).map_err(|e| H3Error::sent(format!("request: {e}"), false))?;
 
+        live.touch();
+        let heard_before = live.datagrams_received();
         let mut send = live.send.clone();
         // Opening the stream failed: nothing left this device.
         let mut stream = send.send_request(req).await.map_err(|_| H3Error::NotSent)?;
@@ -707,7 +745,20 @@ impl Transport {
             stream.send_data(target.body.clone()).await.map_err(|e| H3Error::sent(e.to_string(), false))?;
         }
         stream.finish().await.map_err(|e| H3Error::sent(e.to_string(), false))?;
-        let head = match tokio::time::timeout(read_timeout, stream.recv_response()).await {
+        let silence = SILENCE_TIMEOUT.max(live.conn.rtt() * 4).min(read_timeout);
+        let mut response = Box::pin(stream.recv_response());
+        let head = match tokio::time::timeout(silence, &mut response).await {
+            Err(_) if live.datagrams_received() == heard_before => {
+                drop(response);
+                live.conn.close(0u32.into(), b"");
+                return Err(H3Error::sent("the connection went silent".into(), false));
+            }
+            Err(_) => tokio::time::timeout(read_timeout.saturating_sub(silence), &mut response).await,
+            answered => answered,
+        };
+        drop(response);
+        live.touch();
+        let head = match head {
             Ok(Ok(head)) => head,
             Ok(Err(e)) => return Err(H3Error::sent(e.to_string(), false)),
             Err(_) => return Err(H3Error::sent("response timed out".into(), true)),
