@@ -15,6 +15,12 @@ token-gated routes (same secret, 403 on anything else):
   first chunk is checked before the status line, so a damaged file is a 500; a later bad chunk
   ends the body early. Either way the file is evicted, and a file that is not valid v2 (a v1
   file, say) is a 404 and evicted, so the next `get_media_url` fetches and checks it again.
+  `?thumb` returns a small still instead (`commands/thumbnail.rs`: shorter side 512 px, EXIF
+  orientation applied, RGB colour profile kept, at most two rendered at once, nothing written
+  to disk). Chat and gallery tiles ask for it through `frontend/src/utils/thumbnailUrl.ts`,
+  because a webview keeps every drawn image decoded at the file's own size: a 4000x3000 photo
+  in a 96px tile holds 47 MB. GIFs, animated or small images, and anything Rust cannot decode
+  are served as they are. The viewer always loads the original.
 - **`GET /file/{token}/{id}`** (`serve_file_preview`) — a file the user has just attached,
   streamed from where it is on disk (Range supported, 256 KiB in memory at a time), so the
   composer can decode a video's poster without holding the video. `{id}` comes from

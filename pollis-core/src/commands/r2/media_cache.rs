@@ -113,14 +113,7 @@ pub fn cache_encrypt(plaintext: &[u8], db_key: &[u8], info: &[u8]) -> Result<Vec
 
 /// Decrypt a whole cache file, every chunk checked; for the readers that need all of it.
 pub fn cache_decrypt(file_bytes: &[u8], db_key: &[u8], info: &[u8]) -> Result<Vec<u8>> {
-    let mut reader = CacheReader::new(std::io::Cursor::new(file_bytes), file_bytes.len() as u64, db_key, info)?;
-    let mut out = Vec::with_capacity(reader.len() as usize);
-    let mut chunk = Zeroizing::new(Vec::with_capacity(CHUNK + TAG_LEN));
-    for i in 0..reader.chunks() {
-        reader.read_chunk(i, &mut chunk)?;
-        out.extend_from_slice(&chunk);
-    }
-    Ok(out)
+    CacheReader::new(std::io::Cursor::new(file_bytes), file_bytes.len() as u64, db_key, info)?.read_all()
 }
 
 /// Whether `path` is shaped like a v2 cache file (magic, chunk size, and a size that matches the
@@ -208,6 +201,17 @@ impl<R: Read + Seek> CacheReader<R> {
     /// The plaintext offset chunk `i` starts at.
     pub fn chunk_start(i: u64) -> u64 {
         i * CHUNK as u64
+    }
+
+    /// The whole plaintext, every chunk checked; for the readers that need all of it.
+    pub fn read_all(&mut self) -> Result<Vec<u8>> {
+        let mut out = Vec::with_capacity(self.len() as usize);
+        let mut chunk = Zeroizing::new(Vec::with_capacity(CHUNK + TAG_LEN));
+        for i in 0..self.chunks() {
+            self.read_chunk(i, &mut chunk)?;
+            out.extend_from_slice(&chunk);
+        }
+        Ok(out)
     }
 
     /// Read chunk `i` and check its tag; on success `buf` holds its plaintext and nothing else.

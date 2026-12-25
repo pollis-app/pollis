@@ -12,7 +12,7 @@ use axum::{
     body::Body,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Path, State,
+        Path, RawQuery, State,
     },
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
@@ -22,7 +22,7 @@ use axum::{
 use bytes::Bytes;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use crate::commands::r2 as r2cmd;
+use crate::commands::{r2 as r2cmd, thumbnail};
 use crate::state::AppState;
 use pollis_device_cert::constant_time_eq;
 
@@ -157,9 +157,12 @@ async fn token_ok(state: &Arc<AppState>, token: &str) -> bool {
 /// the status line, so a damaged file is a clean error; a later chunk that fails ends the body
 /// early (the connection resets) rather than send it. Either way the file is evicted, and the
 /// next `get_media_url` fetches and checks the object again.
+///
+/// `?thumb` asks for a small still ([`thumbnail`]); a file with none is served as it is.
 async fn serve_media(
     State(state): State<Arc<AppState>>,
     Path((token, hash)): Path<(String, String)>,
+    RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     if !token_ok(&state, &token).await {
@@ -187,13 +190,36 @@ async fn serve_media(
         let (path, hash) = (path.clone(), hash.clone());
         tokio::task::spawn_blocking(move || r2cmd::open_cache_file(&path, &db_key, hash.as_bytes())).await
     };
-    let reader = match opened {
+    let mut reader = match opened {
         Ok(Ok(r)) => r,
         _ => {
             evict(path).await;
             return StatusCode::NOT_FOUND.into_response();
         }
     };
+
+    if query.as_deref() == Some("thumb") && thumbnail::may_thumbnail(&ext) {
+        let (back, rendered) = match render_thumbnail(reader).await {
+            Some(r) => r,
+            None => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+        match rendered {
+            Ok(Some((bytes, content_type))) => {
+                return media_response(
+                    Response::builder()
+                        .status(StatusCode::OK)
+                        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+                        .header(header::CONTENT_TYPE, content_type),
+                    Body::from(bytes),
+                );
+            }
+            Ok(None) => reader = back,
+            Err(_) => {
+                evict(path).await;
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
+    }
 
     let content_type = r2cmd::content_type_for_ext(&ext);
     let total_len = reader.len();
@@ -293,6 +319,29 @@ async fn serve_file_preview(
     });
     let content_type = r2cmd::content_type_for_name(&path.to_string_lossy());
     ranged_response(range, total_len, content_type, Body::from_stream(stream))
+}
+
+type Thumbnail = crate::error::Result<Option<(Vec<u8>, &'static str)>>;
+
+/// Thumbnails rendered at once: each holds one full-size decode, tens of MB for a photo.
+static THUMBNAILS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+
+/// The thumbnail of the image behind `reader`, which is handed back for serving the original.
+/// `Err` when a chunk failed its check; the outer `None` when the render itself died.
+async fn render_thumbnail(
+    mut reader: r2cmd::CacheReader<std::fs::File>,
+) -> Option<(r2cmd::CacheReader<std::fs::File>, Thumbnail)> {
+    let _permit = THUMBNAILS.acquire().await.ok()?;
+    tokio::task::spawn_blocking(move || {
+        let plain = match reader.read_all() {
+            Ok(bytes) => zeroize::Zeroizing::new(bytes),
+            Err(e) => return (reader, Err(e)),
+        };
+        let rendered = thumbnail::render(&plain);
+        (reader, Ok(rendered))
+    })
+    .await
+    .ok()
 }
 
 /// Remove a cache file that failed to open or to check; the next view fetches it again.
@@ -859,6 +908,44 @@ mod tests {
             .expect("unsatisfiable range request");
         assert_eq!(unsatisfiable.status().as_u16(), 416);
         assert_no_store("416", unsatisfiable.headers());
+    }
+
+    /// `?thumb` shrinks a photo, leaves other files alone, and evicts a damaged one.
+    // See `decrypted_bytes_are_never_storable_by_the_webview` for the guard.
+    #[allow(clippy::await_holding_lock)]
+    #[tokio::test]
+    async fn a_thumbnail_is_small_unstorable_and_checked() {
+        let _serial = r2cmd::serialise_cache_tests();
+        let (base, not_an_image) = serving_one_cached_file().await;
+        let dir = r2cmd::test_cache_root().join("media-server-headers");
+        let mut photo = Vec::new();
+        image::RgbImage::from_fn(4000, 3000, |x, y| image::Rgb([x as u8, y as u8, 7]))
+            .write_to(&mut std::io::Cursor::new(&mut photo), image::ImageFormat::Jpeg)
+            .unwrap();
+        let hash = "c".repeat(64);
+        let path = dir.join(format!("{hash}.jpg.enc"));
+        let mut sealed = r2cmd::cache_encrypt(&photo, &[7u8; 32], hash.as_bytes()).unwrap();
+        std::fs::write(&path, &sealed).unwrap();
+
+        let resp = reqwest::get(format!("{base}/{hash}?thumb")).await.unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        assert_no_store("thumb", resp.headers());
+        let img = image::load_from_memory(&resp.bytes().await.unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), (683, 512));
+
+        // The viewer's URL still serves the original, byte for byte.
+        let full = reqwest::get(format!("{base}/{hash}")).await.unwrap();
+        assert_eq!(full.bytes().await.unwrap(), photo);
+
+        // Nothing to render: the file itself.
+        let same = reqwest::get(format!("{base}/{not_an_image}?thumb")).await.unwrap();
+        assert_eq!(same.bytes().await.unwrap(), vec![0xABu8; 4096]);
+
+        sealed[crate::commands::r2::CACHE_HEADER_LEN + 1] ^= 1;
+        std::fs::write(&path, &sealed).unwrap();
+        let bad = reqwest::get(format!("{base}/{hash}?thumb")).await.unwrap();
+        assert_eq!(bad.status().as_u16(), 500);
+        assert!(!path.exists(), "a damaged file is evicted");
     }
 
     /// Ranges read only what they cover, and no byte of a chunk that fails its check is ever
