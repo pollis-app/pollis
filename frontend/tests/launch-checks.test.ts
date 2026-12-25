@@ -62,11 +62,11 @@ test("with no update, a session read failure surfaces", async () => {
   );
 });
 
-test("an update check failure surfaces as before", async () => {
-  await assert.rejects(
-    updateWinsOverSession(async () => {
+test("an update check that failed or timed out does not cost the user the PIN screen", async () => {
+  assert.deepEqual(
+    await updateWinsOverSession(async () => {
       throw new Error("manifest");
     }, async () => "pin-entry"),
-    /manifest/,
+    { kind: "session", value: "pin-entry" },
   );
 });

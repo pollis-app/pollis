@@ -247,7 +247,7 @@ pub(crate) fn unlock_state_with_fresh_db_key(
 }
 
 /// Mirrors `commands::pin::ACCOUNT_ID_KEY_WRAPPED_SLOT`.
-const ACCOUNT_ID_KEY_WRAPPED_SLOT: &str = "account_id_key_wrapped";
+pub(crate) const ACCOUNT_ID_KEY_WRAPPED_SLOT: &str = "account_id_key_wrapped";
 
 /// True if this device holds `user_id`'s account key in any form, even if locked.
 pub async fn has_local_account_identity(state: &AppState, user_id: &str) -> Result<bool> {
