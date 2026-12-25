@@ -17,6 +17,7 @@ import {
   saveAttachmentAs,
   subscribeMediaResolved,
 } from "../../services/r2-upload";
+import { thumbnailUrl } from "../../utils/thumbnailUrl";
 import { AttachmentNotice } from "./AttachmentNotice";
 import { MediaSpotlight } from "./MediaSpotlight";
 import { DownloadStatusIcon } from "./DownloadStatusIcon";
@@ -403,7 +404,7 @@ export const AttachmentDisplay = observer(({
         >
           {downloadUrl ? (
             <img
-              src={downloadUrl}
+              src={thumbnailUrl(downloadUrl)}
               alt={attachment.filename}
               onLoad={() => {
                 // A drawn file wakes any other tile still failing on it (#1826).

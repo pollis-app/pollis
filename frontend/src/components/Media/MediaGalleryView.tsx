@@ -13,6 +13,7 @@ import { useSensitiveReveal } from "../../hooks/useSensitiveReveal";
 import { SensitiveCover } from "./SensitiveCover";
 import { BlurhashCanvas } from "./BlurhashCanvas";
 import { SensitiveHideButton } from "./SensitiveHideButton";
+import { thumbnailUrl } from "../../utils/thumbnailUrl";
 import { EmptyState } from "../ui/EmptyState";
 import { WindowLayer } from "../ui/WindowLayer";
 
@@ -183,7 +184,7 @@ const GalleryTile = observer(({
     >
       {url && !isVideo ? (
         <img
-          src={url}
+          src={thumbnailUrl(url)}
           alt={attachment.filename}
           loading="lazy"
           className="h-full w-full object-cover"
