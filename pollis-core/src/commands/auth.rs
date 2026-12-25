@@ -670,6 +670,28 @@ pub async fn get_device_id(state: &Arc<AppState>) -> Result<Option<String>> {
     Ok(state.device_id.lock().await.clone())
 }
 
+/// How long the PIN screen waits for the server on a device that is already set up.
+const LAUNCH_PROBE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The account probe, on [`LAUNCH_PROBE_LIMIT`] when this device holds the account's key: it can
+/// unlock without the answer, as it does offline. A device without the key waits for it, because
+/// the answer decides whether it must enroll.
+async fn launch_probe(
+    state: &Arc<AppState>,
+    user_id: &str,
+) -> Result<pollis_api::account_reads::AccountProbeResponse> {
+    let probe = crate::commands::ds_reads::account_probe(state, user_id);
+    let enrolled = crate::commands::account_identity::has_local_account_identity(state, user_id)
+        .await
+        .unwrap_or(false);
+    if !enrolled {
+        return probe.await;
+    }
+    tokio::time::timeout(LAUNCH_PROBE_LIMIT, probe)
+        .await
+        .unwrap_or_else(|_| Err(crate::error::Error::Other(anyhow::anyhow!("no answer in {LAUNCH_PROBE_LIMIT:?}"))))
+}
+
 pub async fn get_session(state: &Arc<AppState>) -> Result<Option<UserProfile>> {
     // Dev: DEV_EMAIL in .env.development auto-logs in on every startup.
     #[cfg(debug_assertions)]
@@ -710,7 +732,7 @@ pub async fn get_session(state: &Arc<AppState>) -> Result<Option<UserProfile>> {
 
     // One pre-PIN, unauthenticated probe (#987 §6.5). "exists" fails OPEN (#247): only a
     // confirmed `false` removes the account. "has identity" fails to `false`: no gate offline.
-    let probe = match crate::commands::ds_reads::account_probe(state, &profile.id).await {
+    let probe = match launch_probe(state, &profile.id).await {
         Ok(p) => Some(p),
         Err(e) => {
             crate::diag!("[session] account probe failed ({e}); proceeding from accounts.json");
@@ -1632,6 +1654,33 @@ mod server_user_id_is_not_a_path {
                 "{bad:?} must be refused"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod launch_probe_tests {
+    use super::*;
+    use crate::keystore::{InMemoryKeystore, Keystore};
+
+    /// A server that accepts and never answers must not hold the PIN screen of a set-up device.
+    #[tokio::test]
+    async fn a_silent_server_holds_a_set_up_device_for_two_seconds_only() {
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut config = crate::config::Config::for_test().unwrap();
+        config.pollis_delivery_url = Some(format!("http://{}", silent.local_addr().unwrap()));
+        let keystore: Arc<dyn Keystore> = Arc::new(InMemoryKeystore::new());
+        let state = Arc::new(AppState::new_with_parts(config, Arc::clone(&keystore)));
+        let past_the_limit = LAUNCH_PROBE_LIMIT + std::time::Duration::from_secs(1);
+
+        // No account key here yet: the answer decides on enrollment, so it is waited for.
+        assert!(tokio::time::timeout(past_the_limit, launch_probe(&state, "u1")).await.is_err());
+
+        keystore
+            .store_for_user(crate::commands::account_identity::ACCOUNT_ID_KEY_WRAPPED_SLOT, "u1", b"key")
+            .await
+            .unwrap();
+        let answer = tokio::time::timeout(past_the_limit, launch_probe(&state, "u1")).await;
+        assert!(answer.expect("bounded").is_err());
     }
 }
 

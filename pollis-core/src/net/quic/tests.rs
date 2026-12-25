@@ -32,7 +32,7 @@ fn rig(pki: &Pki, quic_to: Option<SocketAddr>, head_start: Duration) -> Rig {
     let opts = Options {
         head_start,
         handshake_timeout: Duration::from_secs(1),
-        read_timeout: Duration::from_secs(10),
+        read_timeout: super::READ_TIMEOUT,
         enabled: true,
         roots: pki.roots.clone(),
         verifier: None,
@@ -204,6 +204,62 @@ async fn udp_blocked_falls_back_to_tcp_and_the_network_remembers() {
     let (resp, _) = r.read(&url).await;
     assert_eq!(via(&resp), "tcp");
     assert_eq!(r.transport.stats().quic_handshakes, 2);
+}
+
+/// The phone's stuck launch: a push opens a connection, the device sleeps (so the idle timer
+/// never fires), the server forgets the connection, and the next request goes out on it.
+/// Takes up to a minute when it fails, so it is run by hand after a networking change:
+/// `cargo test -p pollis-core --lib stale_connection -- --ignored --nocapture`
+#[tokio::test]
+#[ignore]
+async fn stale_connection_does_not_hang_the_next_request() {
+    let pki = Pki::new();
+    let servers = Servers::start(&pki, true, true).await;
+    let proxy = UdpProxy::start(servers.udp.unwrap(), Impair::default()).await;
+    let r = rig(&pki, Some(proxy.addr), Duration::from_secs(1));
+    r.read(&servers.url("/v1/push/fetch")).await;
+    settle().await;
+
+    proxy.forgotten.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    let request = r.client.post(servers.url("/v1/auth/account-probe")).body("{}").build().unwrap();
+    let result = r.transport.execute(&r.client, request, Class::Write, DS).await;
+    let took = started.elapsed();
+    println!("silent connection: {} after {took:?}", result.map_or_else(|e| e.to_string(), |x| x.status().to_string()));
+    assert!(took < Duration::from_secs(5), "hung for {took:?}");
+}
+
+/// The same sleep, with the wall clock showing it: the old connection is never tried.
+#[tokio::test]
+#[ignore]
+async fn stale_connection_is_replaced_after_a_sleep() {
+    let pki = Pki::new();
+    let servers = Servers::start(&pki, true, true).await;
+    let proxy = UdpProxy::start(servers.udp.unwrap(), Impair::default()).await;
+    let r = rig(&pki, Some(proxy.addr), Duration::from_secs(1));
+    r.read(&servers.url("/v1/push/fetch")).await;
+    settle().await;
+
+    proxy.forgotten.store(true, Ordering::SeqCst);
+    r.transport.pretend_asleep(Duration::from_secs(61));
+    let (resp, took) = r.write(&servers.url("/v1/auth/account-probe")).await;
+    println!("after a sleep: {} over {} in {took:?}", resp.status(), via(&resp));
+    assert_eq!((resp.status().as_u16(), via(&resp).as_str()), (200, "h3"));
+    assert!(took < Duration::from_secs(1), "{took:?}");
+    assert_eq!(servers.h3_connections.load(Ordering::SeqCst), 2);
+}
+
+/// A slow answer is not a dead connection: the server acknowledged the request.
+#[tokio::test]
+#[ignore]
+async fn stale_connection_check_leaves_a_slow_answer_alone() {
+    let pki = Pki::new();
+    let servers = Servers::start(&pki, true, true).await;
+    servers.behaviour.lock().unwrap().delay = Duration::from_secs(6);
+    let r = rig(&pki, servers.udp, Duration::from_secs(1));
+    let (resp, took) = r.write(&servers.url("/v1/messages/send")).await;
+    println!("slow answer: {} over {} in {took:?}", resp.status(), via(&resp));
+    assert_eq!((resp.status().as_u16(), via(&resp).as_str()), (200, "h3"));
 }
 
 /// Reconnect budget (#2357): a Wi-Fi/cellular switch with a request in flight costs no failed

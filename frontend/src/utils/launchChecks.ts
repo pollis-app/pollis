@@ -5,7 +5,8 @@
 export type LaunchOutcome<S> = { kind: "update" } | { kind: "session"; value: S };
 
 /** Run `checkUpdate` and `readSession` together. Resolves `update` when an update is available,
- *  whatever the session reads did; otherwise the session reads' result (or their error). */
+ *  whatever the session reads did; otherwise the session reads' result (or their error). A check
+ *  that failed is no update: offline, the PIN screen still opens (the update poller asks again). */
 export async function updateWinsOverSession<S>(
   checkUpdate: () => Promise<boolean>,
   readSession: () => Promise<S>,
@@ -13,7 +14,11 @@ export async function updateWinsOverSession<S>(
   const session = readSession();
   // Taken below or dropped when an update wins; never an unhandled rejection meanwhile.
   session.catch(() => {});
-  if (await checkUpdate()) {
+  const update = await checkUpdate().catch((e) => {
+    console.warn("[App] update check failed:", e);
+    return false;
+  });
+  if (update) {
     return { kind: "update" };
   }
   return { kind: "session", value: await session };

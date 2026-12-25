@@ -604,7 +604,10 @@ By hand (`TMPDIR` on the external drive as usual):
 ```bash
 cargo test -p pollis-core --release --lib net::quic::tests::bench -- --ignored --nocapture   # session replay, TCP vs HTTP/3, 5 network profiles (BENCH_RUNS=7)
 cargo test -p pollis-core --release --lib net::quic::tests::live -- --ignored --nocapture    # dev DS: h3 + X25519MLKEM768 via /cdn-cgi/trace, UDP-blocked fallback, migration, latency
+cargo test -p pollis-core --lib stale_connection -- --ignored --nocapture                    # a connection the server forgot: after a sleep, silently, and a merely slow server
 ```
+
+Run the last one after any change to networking. It takes about 6 s and needs no account or network. It covers the launch stall where a phone woke, reused a connection the server had already dropped, and waited 30 s at the PIN screen.
 
 ## Extending the harness
 
