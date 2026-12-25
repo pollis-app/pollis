@@ -104,6 +104,8 @@ await runMessageWake({
 });
 ```
 
+**After an outage (desktop).** Wake-ups are not replayed, so `realtime_reconnected` runs the same wake for its room (`wakeMessages`), after the read cursors are refreshed, so a message already read on the phone stays silent. Every room reconnects at once, so these alerts share one cooldown bucket: one sound and banner per category, and the badges show the rest. The sender's half: a sent message's wake-up goes through the DS when the sender's own room connection is down (`publish_sent_message_to_room`), and a signal through the DS is tried once more after a transient failure (`ds_livekit_send_data_twice`). A missed @mention alerts as an ordinary message, because its inbox ping is not replayed.
+
 Mobile's wake (`useInboxRealtime`) only ingests: the ingest re-reads `get_unread_counts` (#1422, `mobile/hooks/queries/useUnread.ts`), and nothing is bumped locally, so a receipt or a message read elsewhere never badges; alerts on a phone are push notifications.
 
 **Reads made on another device (#1628).** A running app learns them on window focus (desktop) / return to the foreground (mobile), on `realtime_reconnected`, and on the DS's `read_cursors_changed` nudge, which follows every cursor push: all run `refresh_read_cursors` (see `commands.md` → "Read state"), refetch the counts, and for each conversation that moved clear a status-bar message alert whose conversation is now read (desktop, `appStore.clearAlertIfRead`) or call `dismissConversationNotifications` (mobile). Playwright: `e2e/cross-device-unread.spec.ts`.

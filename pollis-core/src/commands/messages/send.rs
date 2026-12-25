@@ -606,7 +606,7 @@ pub(super) async fn deliver_queued(
             // Notify via LiveKit (non-fatal); the wake-up carries routing only, no sender.
             if is_channel {
                 // One room per group; receivers filter by channel_id.
-                if let Err(e) = crate::commands::livekit::publish_new_message_to_room(
+                if let Err(e) = crate::commands::livekit::publish_sent_message_to_room(
                     state,
                     &mls_group_id,
                     Some(&conversation_id),
@@ -616,7 +616,7 @@ pub(super) async fn deliver_queued(
                 }
             } else {
                 // DM: publish to the shared DM room.
-                if let Err(e) = crate::commands::livekit::publish_new_message_to_room(
+                if let Err(e) = crate::commands::livekit::publish_sent_message_to_room(
                     state,
                     &conversation_id,
                     None,
