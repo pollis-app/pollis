@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "ਅਟੈਚਮੈਂਟ ਜੋੜੋ",
+    "attachmentTooLarge": "{{name}} 100 MB ਤੋਂ ਵੱਡੀ ਹੈ, ਇਸ ਲਈ ਇਸਨੂੰ ਭੇਜਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।",
     "allMentionHint": "ਇਸ ਚੈਨਲ ਵਿੱਚ ਹਰ ਕਿਸੇ ਨੂੰ ਸੂਚਿਤ ਕਰਦਾ ਹੈ",
     "filePickerTitle": "ਫ਼ਾਈਲਾਂ ਜੋੜੋ",
     "inputLabel": "ਸੁਨੇਹਾ ਲਿਖਣ ਵਾਲੀ ਥਾਂ",

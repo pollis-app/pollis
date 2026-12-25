@@ -4458,6 +4458,25 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'discard_staged_attachment':
       return true;
 
+    // No bytes behind it: the poster grab fails and the card shows the film icon.
+    case 'open_file_preview':
+      return { id: 'mock-preview', url: 'http://127.0.0.1:9/file/mock/mock-preview' };
+
+    case 'close_file_preview':
+      return true;
+
+    case 'note_attachment_refused':
+      return null;
+
+    // `fileSizes` maps a path to its size on disk; any other path cannot be read.
+    case 'plugin:fs|stat': {
+      const size = ((preload.fileSizes ?? {}) as Record<string, number>)[args.path as string];
+      if (size === undefined) {
+        throw `no such file: ${args.path}`;
+      }
+      return { isFile: true, isDirectory: false, isSymlink: false, size, mtime: null, atime: null, birthtime: null };
+    }
+
     // Link previews (#1987): `linkPreviews` maps a URL to the draft the core would build, after
     // `linkPreviewDelayMs`; any other URL has none. Every call lands in `window.__linkPreviewFetches`.
     case 'fetch_link_preview': {

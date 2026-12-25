@@ -152,6 +152,11 @@ mobile/components/Media.tsx                    media-viewer media-recovery messa
 mobile/lib/media/*                             media-viewer media-recovery vault-media-instant message-media-grid
 mobile/lib/attachments*                        composer-attachments media-viewer outbox
 mobile/hooks/useVideoPoster.ts                 composer-attachments
+mobile/hooks/useAttachmentPicker.ts            composer-attachments vault
+# The refusal itself runs by hand (scripts/maestro-oversized-attachment.sh): the video is made there.
+design/attachmentLimit.ts                      composer-attachments vault
+mobile/.maestro/scripted/oversized-attachment/* composer-attachments
+mobile/scripts/maestro-oversized-attachment.sh composer-attachments
 
 # --- Vault ---
 mobile/app/vault.tsx                           vault vault-media-instant vault-swipe vault-retry theme-live-switch

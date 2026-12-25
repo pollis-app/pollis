@@ -158,6 +158,8 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             // For the vault soak suite (#1491).
             crate::commands::r2::get_media_url,
             crate::commands::r2::save_media_to_path,
+            crate::commands::staging::open_file_preview,
+            crate::commands::staging::close_file_preview,
             crate::commands::pinned_messages::pin_message,
             crate::commands::pinned_messages::unpin_message,
             crate::commands::pinned_messages::list_pinned_messages,

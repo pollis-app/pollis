@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Добавить вложение",
+    "attachmentTooLarge": "{{name}} больше 100 МБ, поэтому его нельзя отправить.",
     "allMentionHint": "уведомит всех в этом канале",
     "filePickerTitle": "Добавить файлы",
     "inputLabel": "Поле ввода сообщения",

@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Ongeza kiambatisho",
+    "attachmentTooLarge": "{{name}} ni kubwa kuliko MB 100, kwa hivyo haiwezi kutumwa.",
     "allMentionHint": "inamjulisha kila mtu kwenye chaneli hii",
     "filePickerTitle": "Ongeza faili",
     "inputLabel": "Sehemu ya kuandika ujumbe",

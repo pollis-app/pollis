@@ -20,6 +20,7 @@ use axum::{
     Router,
 };
 use bytes::Bytes;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::commands::r2 as r2cmd;
 use crate::state::AppState;
@@ -85,6 +86,8 @@ pub async fn spawn(state: Arc<AppState>) -> std::io::Result<u16> {
     let shutdown_signal = state.shutdown_signal.clone();
     let app = Router::new()
         .route("/{token}/{hash}", get(serve_media))
+        // A file the composer is previewing, straight from the user's disk.
+        .route("/file/{token}/{id}", get(serve_file_preview))
         // Decoded screenshare frames for the WebGL path. 3 segments so matchit can't collide with `/{token}/{hash}`.
         .route("/ws/screenshare/{token}", get(ws_screenshare))
         .with_state(state);
@@ -108,6 +111,18 @@ pub(crate) async fn loopback_url(
     state: &Arc<AppState>,
     content_hash: &str,
 ) -> crate::error::Result<String> {
+    let (port, token) = endpoint(state).await?;
+    Ok(format!("http://127.0.0.1:{port}/{token}/{content_hash}"))
+}
+
+/// The loopback URL of an open file preview (`commands::staging::open_file_preview`).
+pub(crate) async fn file_preview_url(state: &Arc<AppState>, id: &str) -> crate::error::Result<String> {
+    let (port, token) = endpoint(state).await?;
+    Ok(format!("http://127.0.0.1:{port}/file/{token}/{id}"))
+}
+
+/// The server's port and this unlock's token.
+async fn endpoint(state: &Arc<AppState>) -> crate::error::Result<(u16, String)> {
     use crate::error::Error;
     let port = state
         .media_server_port
@@ -120,7 +135,7 @@ pub(crate) async fn loopback_url(
         .await
         .clone()
         .ok_or_else(|| Error::Other(anyhow::anyhow!("media server token not set; not unlocked")))?;
-    Ok(format!("http://127.0.0.1:{port}/{token}/{content_hash}"))
+    Ok((port, token))
 }
 
 /// The loopback server's only gate: the caller's path token must equal the
@@ -183,28 +198,40 @@ async fn serve_media(
     let content_type = r2cmd::content_type_for_ext(&ext);
     let total_len = reader.len();
 
-    // Single range only; players never request multi-range.
-    let mut range = None;
-    if let Some(range_hdr) = headers.get(header::RANGE) {
-        if let Ok(range_str) = range_hdr.to_str() {
-            match parse_single_range(range_str, total_len) {
-                Ok(r) => range = r,
-                Err(()) => {
-                    return media_response(
-                        Response::builder()
-                            .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                            .header(header::CONTENT_RANGE, format!("bytes */{total_len}")),
-                        Body::empty(),
-                    );
-                }
-            }
-        }
-    }
-
+    let range = match requested_range(&headers, total_len) {
+        Ok(r) => r,
+        Err(unsatisfiable) => return *unsatisfiable,
+    };
     let (start, end) = range.unwrap_or((0, total_len.saturating_sub(1)));
     let Some(body) = stream_chunks(reader, path, start, end, total_len).await else {
         return media_response(Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR), Body::empty());
     };
+    ranged_response(range, total_len, content_type, body)
+}
+
+/// The single range a request asks for, `None` for the whole file, or the 416 to answer with.
+/// Single range only; players never request multi-range.
+fn requested_range(headers: &HeaderMap, total_len: u64) -> Result<Option<(u64, u64)>, Box<Response>> {
+    let Some(range) = headers.get(header::RANGE).and_then(|h| h.to_str().ok()) else {
+        return Ok(None);
+    };
+    parse_single_range(range, total_len).map_err(|()| {
+        Box::new(media_response(
+            Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{total_len}")),
+            Body::empty(),
+        ))
+    })
+}
+
+/// A 206 for `range`, or a 200 for the whole file.
+fn ranged_response(
+    range: Option<(u64, u64)>,
+    total_len: u64,
+    content_type: &str,
+    body: Body,
+) -> Response {
     let builder = match range {
         Some((start, end)) => Response::builder()
             .status(StatusCode::PARTIAL_CONTENT)
@@ -220,6 +247,52 @@ async fn serve_media(
             .header(header::ACCEPT_RANGES, "bytes"),
         body,
     )
+}
+
+/// How much of a previewed file is in memory at a time.
+const FILE_PREVIEW_CHUNK: u64 = 256 * 1024;
+
+/// `GET /file/<token>/<id>`: a file the user attached, streamed from where it is on disk so the
+/// webview can decode a poster frame without holding the file. Only ids opened with
+/// `open_file_preview` exist; the URL never carries a path.
+async fn serve_file_preview(
+    State(state): State<Arc<AppState>>,
+    Path((token, id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if !token_ok(&state, &token).await {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(path) = crate::commands::staging::preview_path(&id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(mut file) = tokio::fs::File::open(&path).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let total_len = match file.metadata().await {
+        Ok(m) if m.is_file() => m.len(),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let range = match requested_range(&headers, total_len) {
+        Ok(r) => r,
+        Err(unsatisfiable) => return *unsatisfiable,
+    };
+    let (start, len) = range.map_or((0, total_len), |(start, end)| (start, end - start + 1));
+    if file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let stream = futures_util::stream::try_unfold((file, len), |(mut file, left)| async move {
+        if left == 0 {
+            return Ok::<_, std::io::Error>(None);
+        }
+        let mut buf = vec![0u8; left.min(FILE_PREVIEW_CHUNK) as usize];
+        // A file truncated under us ends the body early, as an error.
+        file.read_exact(&mut buf).await?;
+        let left = left - buf.len() as u64;
+        Ok(Some((Bytes::from(buf), (file, left))))
+    });
+    let content_type = r2cmd::content_type_for_name(&path.to_string_lossy());
+    ranged_response(range, total_len, content_type, Body::from_stream(stream))
 }
 
 /// Remove a cache file that failed to open or to check; the next view fetches it again.
@@ -667,6 +740,81 @@ mod tests {
 
         let port = spawn(state).await.expect("spawn media server");
         (format!("http://127.0.0.1:{port}/{token}"), content_hash)
+    }
+
+    /// The composer's poster grabber streams the user's own file: ranges and the whole body are
+    /// right, only an open id under the right token is served, and closing or locking ends it.
+    #[tokio::test]
+    async fn a_file_preview_streams_until_it_is_closed_or_locked() {
+        use crate::commands::staging;
+
+        let state = Arc::new(AppState::new_with_parts(
+            crate::config::Config::for_test().expect("test config"),
+            Arc::new(crate::keystore::InMemoryKeystore::new()),
+        ));
+        *state.media_server_token.lock().await = Some(fresh_token());
+        let port = spawn(state.clone()).await.expect("spawn media server");
+        *state.media_server_port.lock().await = Some(port);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a clip #1 100%.MP4");
+        let bytes: Vec<u8> = (0..FILE_PREVIEW_CHUNK * 2 + 77).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let client = reqwest::Client::new();
+        let get = |url: String, range: Option<&'static str>| {
+            let mut req = client.get(url);
+            if let Some(r) = range {
+                req = req.header(reqwest::header::RANGE, r);
+            }
+            async move { req.send().await.expect("request") }
+        };
+
+        let open = staging::open_file_preview(&path, &state).await.unwrap();
+        assert!(!open.url.contains("clip"), "the URL must not carry the file's name");
+
+        let full = get(open.url.clone(), None).await;
+        assert_eq!(full.status().as_u16(), 200);
+        assert_no_store("preview 200", full.headers());
+        assert_eq!(full.headers()["content-type"], "video/mp4");
+        // Without this the poster's canvas is tainted and `toBlob` throws.
+        assert_eq!(full.headers()["access-control-allow-origin"], "*");
+        assert_eq!(full.bytes().await.unwrap(), bytes);
+
+        // Across a chunk boundary.
+        let ranged = get(open.url.clone(), Some("bytes=262100-262200")).await;
+        assert_eq!(ranged.status().as_u16(), 206);
+        assert_eq!(ranged.bytes().await.unwrap(), bytes[262100..=262200]);
+        assert_eq!(get(open.url.clone(), Some("bytes=9999999-")).await.status().as_u16(), 416);
+
+        let wrong_token = format!("http://127.0.0.1:{port}/file/nope/{}", open.id);
+        assert_eq!(get(wrong_token, None).await.status().as_u16(), 403);
+
+        assert!(staging::close_file_preview(&open.id));
+        assert_eq!(get(open.url, None).await.status().as_u16(), 404);
+
+        let again = staging::open_file_preview(&path, &state).await.unwrap();
+        staging::discard_all_staged();
+        assert_eq!(get(again.url, None).await.status().as_u16(), 404);
+    }
+
+    /// A file no message could carry is refused before anything serves it. Sparse, so 5 GB costs
+    /// no disk.
+    #[tokio::test]
+    async fn a_file_preview_refuses_an_oversized_file_and_a_directory() {
+        use crate::commands::staging;
+
+        let state = Arc::new(AppState::new_with_parts(
+            crate::config::Config::for_test().expect("test config"),
+            Arc::new(crate::keystore::InMemoryKeystore::new()),
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("huge.mp4");
+        std::fs::File::create(&path).unwrap().set_len(5 * 1024 * 1024 * 1024).unwrap();
+
+        let err = staging::open_file_preview(&path, &state).await.unwrap_err().to_string();
+        assert!(err.contains("over the attachment limit"), "{err}");
+        let err = staging::open_file_preview(dir.path(), &state).await.unwrap_err().to_string();
+        assert!(err.contains("not a regular file"), "{err}");
     }
 
     /// The webview must not keep a copy: both the 200 and the 206 (video seek) carry `no-store`.

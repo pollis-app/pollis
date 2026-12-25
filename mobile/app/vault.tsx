@@ -6,7 +6,6 @@ import { FlatList, View } from "react-native";
 import { Text } from "../components/Text";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import * as ImagePicker from "expo-image-picker";
 import { observer } from "mobx-react-lite";
 import { Screen, Header, Field, Chip, Button, EmptyState } from "../components/ui";
 import { Icon } from "../components/icons";
@@ -40,13 +39,12 @@ import {
 } from "../lib/vault";
 import { outgoingText } from "../lib/messageText";
 import type { PickedAttachment } from "../lib/attachments";
-import { pickedFromAssets } from "../lib/composerAttachments";
 import { haptic } from "../lib/haptics";
 import { appStore } from "../stores/appStore";
 import { semantic, type as ty, space } from "../theme/tokens";
 import type { MessageAttachment } from "../types";
 import { useTheme } from "../components/theme";
-import { COMPATIBLE_PICK } from "../lib/pickerOptions";
+import { useAttachmentPicker } from "../hooks/useAttachmentPicker";
 import { useDraft } from "../hooks/useDraft";
 
 type VaultView = "chat" | "media";
@@ -73,6 +71,11 @@ function VaultScreen() {
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useDraft("vault");
   const [pendingAttachments, setPendingAttachments] = useState<PickedAttachment[]>([]);
+  const addPicked = useCallback(
+    (picked: PickedAttachment[]) => setPendingAttachments((prev) => [...prev, ...picked]),
+    [],
+  );
+  const { onAttach, attachNotice, clearAttachNotice } = useAttachmentPicker(addPicked);
   const [actionTarget, setActionTarget] = useState<VaultMessage | null>(null);
   const [editTarget, setEditTarget] = useState<VaultMessage | null>(null);
   const [editDraft, setEditDraft] = useState("");
@@ -124,6 +127,7 @@ function VaultScreen() {
       return false;
     }
     setDraft("");
+    clearAttachNotice();
     setPendingAttachments([]);
     send.mutate(
       { text, attachments },
@@ -137,20 +141,6 @@ function VaultScreen() {
     );
     return true;
   };
-
-  const onAttach = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      allowsMultipleSelection: true,
-      quality: 1,
-      ...COMPATIBLE_PICK,
-    });
-    if (result.canceled) {
-      return;
-    }
-    const picked = pickedFromAssets(result.assets, Date.now());
-    setPendingAttachments((prev) => [...prev, ...picked]);
-  }, []);
 
   const startEdit = useCallback((entry: VaultMessage) => {
     setPendingDeleteId(null);
@@ -364,7 +354,11 @@ function VaultScreen() {
           ) : (
             <Composer
               draft={draft}
-              onChangeDraft={setDraft}
+              onChangeDraft={(text) => {
+                setDraft(text);
+                clearAttachNotice();
+              }}
+              attachNotice={attachNotice}
               onSend={onSend}
               sendPending={send.isPending}
               editable={signedIn}

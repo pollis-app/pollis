@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "افزودن پیوست",
+    "attachmentTooLarge": "{{name}} بزرگ‌تر از 100 MB است، پس نمی‌توان آن را ارسال کرد.",
     "allMentionHint": "به همه افراد این کانال اعلان می‌دهد",
     "filePickerTitle": "افزودن فایل",
     "inputLabel": "ورودی پیام",

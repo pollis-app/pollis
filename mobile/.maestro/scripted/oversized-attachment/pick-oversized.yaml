@@ -1,0 +1,34 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Pick the seeded oversized video and expect the composer to refuse it.
+- tapOn:
+    id: "btn-attach"
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Sort and Filter"
+      - tapOn: "Added"
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      text: "Video(,| taken on) .*"
+    timeout: 20000
+- tapOn:
+    text: "Video(,| taken on) .*"
+    index: 0
+- tapOn:
+    text: "(?i)(add|done).*"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "text-attachment-notice"
+    timeout: 60000
+- assertVisible:
+    id: "text-attachment-notice"
+    text: ".*100 MB.*"
+- assertNotVisible:
+    id: "strip-attachments"

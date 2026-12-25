@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Ƙara abin haɗawa",
+    "attachmentTooLarge": "{{name}} ya fi 100 MB girma, don haka ba za a iya aika shi ba.",
     "allMentionHint": "yana sanar da kowa a wannan tasha",
     "filePickerTitle": "Ƙara fayiloli",
     "inputLabel": "Wurin rubuta saƙo",

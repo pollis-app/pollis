@@ -59,6 +59,7 @@ export function Composer({
   commands,
   channelId = null,
   commandNotice = null,
+  attachNotice = null,
   customEmoji,
   onAttach,
   pendingAttachments,
@@ -85,6 +86,8 @@ export function Composer({
   channelId?: string | null;
   /** Why the last send was held back (a shared command name, a request that failed). */
   commandNotice?: string | null;
+  /** Why a picked file was left out (over the size limit). */
+  attachNotice?: string | null;
   customEmoji?: CustomEmoji[];
   onAttach?: () => void;
   pendingAttachments?: PickedAttachment[];
@@ -275,6 +278,15 @@ export function Composer({
           ]}
         >
           {commandNotice ?? t("composer.commandRequestHint", { app: requestCommand!.appName })}
+        </Text>
+      ) : null}
+      {attachNotice ? (
+        <Text
+          testID="text-attachment-notice"
+          accessibilityLiveRegion="polite"
+          style={[ty.meta, { marginHorizontal: 16, marginBottom: 6, color: semantic.danger }]}
+        >
+          {attachNotice}
         </Text>
       ) : null}
       {suggestions.length > 0 ? (

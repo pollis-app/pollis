@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "अटैचमेंट जोड़ें",
+    "attachmentTooLarge": "{{name}} 100 MB से बड़ी है, इसलिए इसे भेजा नहीं जा सकता।",
     "allMentionHint": "इस चैनल में सभी को सूचना भेजता है",
     "filePickerTitle": "फ़ाइलें जोड़ें",
     "inputLabel": "मैसेज लिखने की जगह",

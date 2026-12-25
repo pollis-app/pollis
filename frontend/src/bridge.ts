@@ -22,7 +22,7 @@ export { Image } from "./bridge/image";
 
 export { dialogOpen, dialogSave } from "./bridge/dialog";
 
-export { readFile, stat } from "./bridge/fs";
+export { readFile, readFileUpTo, stat } from "./bridge/fs";
 
 export { shellOpen } from "./bridge/shell";
 
@@ -42,7 +42,13 @@ export {
   writeClipboardText,
 } from "./bridge/clipboard";
 
-export { stageAttachment, discardStagedAttachment } from "./bridge/staging";
+export {
+  stageAttachment,
+  discardStagedAttachment,
+  openFilePreview,
+  closeFilePreview,
+  noteAttachmentRefused,
+} from "./bridge/staging";
 
 export { check } from "./bridge/updater";
 

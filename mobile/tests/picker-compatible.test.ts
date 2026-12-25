@@ -27,5 +27,5 @@ test("every launchImageLibraryAsync call uses COMPATIBLE_PICK", () => {
     calls.push(file);
     assert.ok(text.includes("COMPATIBLE_PICK"), `${relative(root, file)} picks photos without COMPATIBLE_PICK`);
   }
-  assert.ok(calls.length >= 4, `expected the chat, Vault, emoji and profile pickers, found ${calls.length}`);
+  assert.ok(calls.length >= 3, `expected the composer (chat and Vault), emoji and profile pickers, found ${calls.length}`);
 });

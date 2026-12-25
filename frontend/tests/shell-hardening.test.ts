@@ -124,3 +124,22 @@ test("the renderer cannot reach the dialog plugin directly", () => {
     );
   }
 });
+
+test("every fs command the bridge calls is granted to the renderer", () => {
+  const { permissions } = readJson("src-tauri/capabilities/default.json") as {
+    permissions: string[];
+  };
+  // Of the commands the bridge may call, those `fs:default` already carries.
+  const inDefault = ["readFile", "readTextFile", "readDir", "exists"];
+  const source = readFileSync(join(SRC, "bridge/fs.ts"), "utf8");
+  const called = [...new Set([...source.matchAll(/\bmod\.(\w+)\(/g)].map((m) => m[1]))];
+  assert.ok(called.includes("stat"), "expected bridge/fs.ts to call the plugin's stat");
+  for (const name of called) {
+    const granted = `fs:allow-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    assert.ok(
+      inDefault.includes(name) || permissions.includes(granted),
+      `bridge/fs.ts calls ${name}, which needs ${granted}: without it the call fails in the ` +
+        "real app and passes in the browser mock",
+    );
+  }
+});

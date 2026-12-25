@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "అటాచ్‌మెంట్ జోడించు",
+    "attachmentTooLarge": "{{name}} 100 MB కంటే పెద్దది, కాబట్టి దాన్ని పంపలేము.",
     "allMentionHint": "ఈ ఛానెల్‌లోని అందరికీ తెలియజేస్తుంది",
     "filePickerTitle": "ఫైల్‌లను జోడించు",
     "inputLabel": "మెసేజ్ ఇన్‌పుట్",

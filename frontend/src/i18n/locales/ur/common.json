@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "اٹیچمنٹ شامل کریں",
+    "attachmentTooLarge": "{{name}} کا سائز 100 MB سے زیادہ ہے، اس لیے اسے بھیجا نہیں جا سکتا۔",
     "allMentionHint": "اس چینل میں سب کو مطلع کرتا ہے",
     "filePickerTitle": "فائلیں شامل کریں",
     "inputLabel": "پیغام کا ان پٹ",
