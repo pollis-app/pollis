@@ -1,4 +1,4 @@
-use crate::harness::{await_wake_up, enroll_second_device, wipe, TestClient};
+use crate::harness::{await_nth_wake_up, await_wake_up, enroll_second_device, wipe, TestClient};
 use serde_json::json;
 use serial_test::serial;
 
@@ -627,6 +627,24 @@ async fn group_structure_wake_ups_leave_a_core_without_a_room() {
 
     drop(alice);
     drop(bob);
+}
+
+/// A message sent while the sender's own realtime connection is down still wakes its readers,
+/// through the DS, and a signal the DS could not pass on is tried once more.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_message_sent_with_realtime_down_still_wakes_the_room() {
+    wipe().await;
+    let mut alice = TestClient::new_with_realtime_down().await;
+    alice.sign_up("alice@test.local").await;
+    let group = alice.create_group("Offline realtime").await;
+    let channel = alice.general_channel_id(&group).await;
+    alice.send_channel_message(&channel, "anyone there?").await;
+
+    // No LiveKit behind this DS, so the first try is a 503 and the second must follow.
+    let is_wake = |p: &serde_json::Value| p["type"] == "new_message" && p["channel_id"] == channel.as_str();
+    let wake = await_nth_wake_up(&group, is_wake, 2).await.expect("the wake-up, tried twice");
+    assert_eq!(wake.status, 503, "accepted, then nowhere to send it: {wake:?}");
 }
 
 /// A new group reaches the creator's other devices via a wake-up on the account inbox.

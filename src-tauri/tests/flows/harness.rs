@@ -1522,6 +1522,13 @@ impl TestClient {
         Self::new_with_config(world().await.config.clone()).await
     }
 
+    /// A client that has LiveKit configured but no connection to any room: realtime is down for it.
+    pub(crate) async fn new_with_realtime_down() -> Self {
+        let mut config = world().await.config.clone();
+        config.livekit_url = "ws://127.0.0.1:9".to_string();
+        Self::new_with_config(config).await
+    }
+
     /// Sealed sender is unconditional (#607); there is no toggle.
     async fn new_with_config(config: Config) -> Self {
         let keystore: Arc<dyn Keystore> = Arc::new(InMemoryKeystore::new());

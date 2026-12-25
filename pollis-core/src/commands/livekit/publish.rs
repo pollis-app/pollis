@@ -16,7 +16,7 @@ pub async fn publish_to_user_inbox(
     let room_name = format!("inbox-{user_id}");
     let state = Arc::clone(state);
     tokio::spawn(async move {
-        if let Err(e) = crate::commands::mls::ds_livekit_send_data(&state, &room_name, payload).await {
+        if let Err(e) = crate::commands::mls::ds_livekit_send_data_twice(&state, &room_name, payload).await {
             crate::diag!("[inbox] SendData error (non-fatal): {e}");
         }
     });
@@ -32,7 +32,7 @@ pub async fn publish_to_room_server(
     let room_name = room_name.to_owned();
     let state = Arc::clone(state);
     tokio::spawn(async move {
-        if let Err(e) = crate::commands::mls::ds_livekit_send_data(&state, &room_name, payload).await {
+        if let Err(e) = crate::commands::mls::ds_livekit_send_data_twice(&state, &room_name, payload).await {
             crate::diag!("[room-server] SendData to {room_name} error (non-fatal): {e}");
         }
     });
@@ -86,6 +86,30 @@ pub async fn publish_new_message_to_room(
     let event =
         crate::commands::livekit_signalling::new_message_payload(channel_id, conversation_id);
     publish_reliable_to_room(&state.livekit, room_id, &event, "publish_new_message").await
+}
+
+/// The wake-up for a message this device just sent. Through the DS when our own connection to the
+/// room is down or refuses it: the message was delivered, so its readers must still hear of it.
+pub async fn publish_sent_message_to_room(
+    state: &Arc<AppState>,
+    room_id: &str,
+    channel_id: Option<&str>,
+    conversation_id: Option<&str>,
+) -> Result<()> {
+    let connected = connected_room(&state.livekit, room_id)
+        .await
+        .is_some_and(|room| room.connection_state() == ConnectionState::Connected);
+    if connected {
+        match publish_new_message_to_room(state, room_id, channel_id, conversation_id).await {
+            Ok(()) => return Ok(()),
+            Err(e) => crate::diag!("[realtime] wake-up for room {room_id} goes through the DS: {e}"),
+        }
+    }
+    if state.config.livekit_url.is_empty() {
+        return Ok(());
+    }
+    let event = crate::commands::livekit_signalling::new_message_payload(channel_id, conversation_id);
+    publish_to_room_server(state, room_id, event).await
 }
 
 /// Broadcast `edited_message` so clients invalidate their cache.
@@ -354,15 +378,7 @@ pub async fn cancel_call(
     });
 
     let inbox = format!("inbox-{other_user_id}");
-    match crate::commands::mls::ds_livekit_send_data(state, &inbox, payload.clone()).await {
-        Ok(()) => Ok(()),
-        Err(first) if crate::commands::mls::ds_client::is_transient(&first) => {
-            crate::diag!("[call] cancel_call: transient DS failure, retrying once: {first}");
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-            crate::commands::mls::ds_livekit_send_data(state, &inbox, payload).await
-        }
-        Err(e) => Err(e),
-    }
+    crate::commands::mls::ds_livekit_send_data_twice(state, &inbox, payload).await
 }
 
 /// Tell this user's other devices to stop ringing (`call_canceled` to own inbox).

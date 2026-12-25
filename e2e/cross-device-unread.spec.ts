@@ -158,3 +158,63 @@ test("a read made elsewhere is learned on window focus and on a realtime reconne
   await emit(page, { type: "realtime_reconnected", room_id: `inbox-${ME.id}` });
   await expect.poll(() => count(page, "refresh_read_cursors")).toBe(2);
 });
+
+// Wake-ups are not replayed, so a reconnect has to alert for what was sent during the outage.
+// Every room reconnects at once: together they make one banner, not one each.
+test("messages sent while realtime was down alert once on reconnect, and read ones never", async ({ page }) => {
+  const other = "dm_ann";
+  await page.addInitScript((data) => {
+    (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = data;
+  }, {
+    ...PRELOAD,
+    dmChannels: [
+      ...PRELOAD.dmChannels,
+      {
+        id: other,
+        created_by: "u_ann",
+        created_at: "2026-01-01T00:00:00Z",
+        members: [member(ME.id, "mia"), member("u_ann", "ann")],
+      },
+    ],
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("app-ready")).toBeAttached();
+  await page.evaluate(() => {
+    (window as unknown as { __resetTauriInvokeCounts: () => void }).__resetTauriInvokeCounts();
+  });
+  const send = (dm: string, id: string, from: string) =>
+    page.evaluate(([dm, id, from]) => {
+      const { messages } = (window as unknown as { __tauriMock: { messages: Record<string, unknown[]> } }).__tauriMock;
+      (messages[dm] ??= []).push({
+        id,
+        conversation_id: dm,
+        sender_id: `u_${from}`,
+        sender_username: from,
+        content: "sent during the outage",
+        sent_at: new Date().toISOString(),
+      });
+    }, [dm, id, from]);
+
+  await send(DM_ID, "m_missed_1", "bob");
+  await send(other, "m_missed_2", "ann");
+  await emit(page, { type: "realtime_reconnected", room_id: DM_ID });
+  await emit(page, { type: "realtime_reconnected", room_id: other });
+  await expect.poll(() => count(page, "ingest_dm_envelopes")).toBe(2);
+  await expect(page.getByTestId("status-bar-alert")).toBeVisible();
+  await expect(page.getByTestId("status-bar-dms-unread")).toHaveText("2");
+  await page.waitForTimeout(500);
+  expect(await count(page, "plugin:notification|notify")).toBe(1);
+
+  // Sent during a second outage and already read on the phone: silent.
+  await page.waitForTimeout(2600);
+  await send(DM_ID, "m_missed_3", "bob");
+  await page.evaluate((dm) => {
+    (window as unknown as { __tauriMock: { readElsewhere: Record<string, string> } }).__tauriMock.readElsewhere = {
+      [dm]: "m_missed_3",
+    };
+  }, DM_ID);
+  await emit(page, { type: "realtime_reconnected", room_id: DM_ID });
+  await expect.poll(() => count(page, "ingest_dm_envelopes")).toBe(3);
+  await page.waitForTimeout(500);
+  expect(await count(page, "plugin:notification|notify")).toBe(1);
+});

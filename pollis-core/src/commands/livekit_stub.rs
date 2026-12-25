@@ -24,7 +24,7 @@ async fn send_data_to_room(
 ) -> Result<()> {
     let state = Arc::clone(state);
     crate::notify::scope::spawn_in_tail(async move {
-        if let Err(e) = crate::commands::mls::ds_livekit_send_data(&state, &room_name, payload).await {
+        if let Err(e) = crate::commands::mls::ds_livekit_send_data_twice(&state, &room_name, payload).await {
             crate::diag!("[realtime] SendData -> {room_name} error (non-fatal): {e}");
         }
     });
@@ -62,6 +62,9 @@ pub async fn publish_new_message_to_room(
         crate::commands::livekit_signalling::new_message_payload(channel_id, conversation_id);
     send_data_to_room(state, room_id.to_string(), payload).await
 }
+
+/// Every wake-up already goes through the DS here, so a sent message's is no different.
+pub use publish_new_message_to_room as publish_sent_message_to_room;
 
 // Connected-room pushes: no-ops on mobile (edits/deletes arrive on ingest, #185).
 
