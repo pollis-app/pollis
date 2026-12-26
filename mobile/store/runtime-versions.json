@@ -761,6 +761,14 @@
       "commit": "0b9b207b2ae8fe7071db7060255f4cefed81828b",
       "runtimeVersion": "7940dff366df476db86663d0fff86ffd75a1466f",
       "otaKeyId": "ota-2026"
+    },
+    {
+      "platform": "android",
+      "channel": "sideload",
+      "version": "1.0.51",
+      "commit": "0b9b207b2ae8fe7071db7060255f4cefed81828b",
+      "runtimeVersion": "7940dff366df476db86663d0fff86ffd75a1466f",
+      "otaKeyId": "ota-2026"
     }
   ]
 }
