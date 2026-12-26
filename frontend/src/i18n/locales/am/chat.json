@@ -96,6 +96,10 @@
     "allTabLabel_one": "ሁሉም፣ {{count}} ምላሽ",
     "allTabLabel_other": "ሁሉም፣ {{count}} ምላሾች",
     "contextHint": "ማን ምላሽ እንደሰጠ ለማየት በቀኝ ጠቅ ያድርጉ",
+    "fromDiscord_one": "ከDiscord {{count}} ምላሽ",
+    "fromDiscord_other": "ከDiscord {{count}} ምላሾች",
+    "hoverDiscord_one": "{{count}} ሰው በDiscord ላይ በ{{emoji}} ምላሽ ሰጥቷል",
+    "hoverDiscord_other": "{{count}} ሰዎች በDiscord ላይ በ{{emoji}} ምላሽ ሰጥተዋል",
     "hoverMore_one": "{{names}} እና {{count}} ሌላ ሰው በ{{emoji}} ምላሽ ሰጥተዋል",
     "hoverMore_other": "{{names}} እና {{count}} ሌሎች ሰዎች በ{{emoji}} ምላሽ ሰጥተዋል",
     "hoverNames": "{{names}} በ{{emoji}} ምላሽ ሰጥተዋል",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}፦ አዲስ መልዕክት",
     "mentionTitle": "አዲስ ጥቀሳ",
     "allMentionBody": "{{name}} @allን ጠቅሷል",
-    "userMentionBody": "{{name}} እርስዎን ጠቅሷል"
+    "userMentionBody": "{{name}} እርስዎን ጠቅሷል",
+    "reactionTitleChannel": "{{name}} በ#{{channel}}",
+    "reactionBody": "ለ“{{text}}” በ{{emoji}} ምላሽ ሰጥቷል",
+    "reactionBodyNoText": "ለመልዕክትዎ በ{{emoji}} ምላሽ ሰጥቷል"
   },
   "fileSize": {
     "bytes": "{{size}}B",

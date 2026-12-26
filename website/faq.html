@@ -308,7 +308,7 @@
           <div class="faq-answer">
             <div class="plain">
               <p>Yes, for what you say. Messages and calls are encrypted on your device, and your private keys never leave your devices unencrypted.</p>
-              <p>What the server can still see: your email and username, which groups, secret channels and DMs you're in and what they're called, when each message was sent and to which conversation, and emoji reactions, avatars and group icons. Stored messages don't record who sent them, but at the moment you hit send the server does know it's you (see <a href="#sealed-sender">who sent a message</a>).</p>
+              <p>What the server can still see: your email and username, which groups, secret channels and DMs you're in and what they're called, your roles in them, when each message was sent and to which conversation, and emoji reactions, avatars and group icons. Stored messages don't record who sent them, but at the moment you hit send the server does know it's you (see <a href="#sealed-sender">who sent a message</a>).</p>
             </div>
             <div class="dev">
               <p>Client-side MLS encryption (RFC 9420) via <code>openmls</code>. On desktop, private keys live in the OS keystore (macOS Keychain / Windows Credential Manager / Linux Secret Service) via the <code>keyring</code> crate. On mobile they sit in an encrypted file whose key is held by the iOS Keychain (this-device-only) or a non-exportable Android Keystore key. Where no keystore is available, they go in an encrypted file bound to the machine, never in plaintext. They are never sent anywhere.</p>
@@ -347,7 +347,7 @@
           <h3 class="faq-question"><a href="#sealed-sender">Does the server record who sent a message?</a></h3>
           <div class="faq-answer">
             <div class="plain">
-              <p>No. The stored message does not say who sent it; only people in the conversation can tell, from the sealed contents. A database breach or a legal demand for stored data can't reveal who said what.</p>
+              <p>No. The stored message does not say who sent it; only people in the conversation can tell, from the sealed contents. A database breach or a legal demand for stored messages can't reveal who said what.</p>
               <p>The server does see which account is sending at the moment a message goes out, because every request is signed by your device. It doesn't keep that with the message.</p>
             </div>
             <div class="dev">
@@ -440,7 +440,7 @@
               <p>If you need a permanent archive of everything you've ever said, Pollis isn't the right tool.</p>
             </div>
             <div class="dev">
-              <p>A new device joining an MLS group gets keys for the current epoch only, so MLS gives it no history. The one backfill is device to device (#1735): a sibling device the user approves with the PIN sends its decrypted message rows in chunks sealed end to end through the Delivery Service; no MLS state or keys move. Identity reset wipes local message storage. There is no encrypted cloud backup (no Megolm-style key backup), and none is planned: no key escrow, smaller attack surface.</p>
+              <p>A new device joining an MLS group gets keys for the current epoch only, so MLS gives it no history. The one backfill of Pollis messages is device to device (#1735; history moved in from Discord is read again from the group's sealed records): a sibling device the user approves with the PIN sends its decrypted message rows in chunks sealed end to end through the Delivery Service; no MLS state or keys move. Identity reset wipes local message storage. There is no encrypted cloud backup (no Megolm-style key backup), and none is planned: no key escrow, smaller attack surface.</p>
             </div>
           </div>
         </div>
@@ -545,7 +545,7 @@
               <p>Yes. A group admin opens the group and chooses <strong>Bring in history</strong>. From Discord, Pollis copies the server's channels, messages, pins and files, and keeps new messages coming until you finish the move; members connect their Discord account to show their old messages as theirs. From Slack, Telegram or Element, you choose an export file in the desktop app. See <a href="migrate.html">Move a group to Pollis</a>.</p>
             </div>
             <div class="dev">
-              <p>Discord: an admin adds the Pollis bot to the server (owner, Administrator or Manage Server), maps each Discord channel to a Pollis channel (a private one becomes a secret channel), and the copy runs until Finish; Undo removes everything brought in. Slack, Telegram and Element: an on-device import of the platform's export. See <a href="migrate.html">Move a group to Pollis</a>.</p>
+              <p>Discord: an admin adds the Pollis bot to the server (owner, Administrator or Manage Server), maps each Discord channel to a Pollis channel (a private one becomes a secret channel), and the copy runs until Finish; Undo removes every message, pin and file brought in, and the channels, emoji and roles stay. Slack, Telegram and Element: an on-device import of the platform's export. See <a href="migrate.html">Move a group to Pollis</a>.</p>
             </div>
           </div>
         </div>

@@ -22,6 +22,7 @@
     "inviteMember": "Alika watu",
     "joinRequests": "Maombi ya kujiunga",
     "bots": "Boti",
+    "roles": "Majukumu",
     "leave": "Ondoka kwenye kikundi",
     "inCall_one": "{{count}} yuko kwenye simu",
     "inCall_other": "{{count}} wako kwenye simu"
@@ -119,7 +120,8 @@
       "revokeLabel": "Batilisha mwaliko wa {{name}}",
       "revokeFailed": "Imeshindwa kubatilisha mwaliko."
     },
-    "resetAlias": "Rejesha jina bandia"
+    "resetAlias": "Rejesha jina bandia",
+    "roleFailed": "Imeshindwa kubadilisha jukumu lake."
   },
   "kickMember": {
     "pageTitle": "Ondoa mwanachama",
@@ -244,10 +246,13 @@
     },
     "pairing": {
       "commandLabel": "Endesha hii kwenye mashine ya boti",
-      "machineNotice": "Boti huendeshwa kwenye mashine hiyo na huhifadhi funguo zake huko. Inaweza kusoma kila kitu inachopokea, kwa hivyo tumia mashine unayoidhibiti."
+      "machineNotice": "Boti huendeshwa kwenye mashine hiyo na huhifadhi funguo zake huko. Inaweza kusoma kila kitu inachopokea, kwa hivyo tumia mashine unayoidhibiti.",
+      "codeLabel": "Msimbo uliochapishwa na App"
     },
     "create": {
       "pageTitle": "Ongeza boti — {{group}}",
+      "leadTitle": "Ongeza boti",
+      "lead": "Endesha App ya boti kwenye mashine itakayoiendesha: ibofye mara mbili, au ianzishe kwenye terminal. Mara ya kwanza inapoendeshwa huchapisha msimbo; andika msimbo huo hapa.",
       "nameLabel": "Jina la boti",
       "submit": "Ongeza boti",
       "submitting": "Inaongeza…",
@@ -262,12 +267,14 @@
     "addHost": {
       "pageTitle": "Ongeza mashine — {{bot}}",
       "leadTitle": "Ongeza mashine",
+      "lead": "Mashine ya pili huifanya {{bot}} iendelee kufanya kazi nyingine ikizimika. Endesha App ya boti huko kwa amri iliyo hapa chini; itachapisha msimbo wa kuandika hapa. Mojawapo ya mashine za sasa za boti itaikabidhi funguo za boti.",
       "submit": "Ongeza mashine",
       "submitting": "Inaongeza…",
       "failed": "Imeshindwa kuongeza mashine."
     },
     "detail": {
       "hostsHeading": "Mashine",
+      "hostsDescription": "Hizi ni kompyuta zinazoendesha boti hii. Kila mashine huhifadhi funguo za boti na inaweza kusoma kile boti inachopokea.",
       "hostsEmpty": "Boti hii haina mashine yoyote.",
       "lastSeen": "Ilionekana mara ya mwisho {{time}}",
       "neverSeen": "Bado haijaonekana",
@@ -346,6 +353,7 @@
       "seq": "Idhini {{seq}}",
       "marks": {
         "development": "Toleo la majaribio",
+        "noEgress": "Haina ufikiaji wa intaneti nje ya Pollis",
         "autoUpdate": "Masasisho hujiidhinisha yenyewe"
       },
       "triggers": {
@@ -520,6 +528,7 @@
       "fixed": "Huwezi kubadilisha hili baadaye.",
       "membersLabel": "Watu wa kuongeza",
       "membersHint": "Uko ndani yake. Unaweza kuongeza watu zaidi baadaye.",
+      "membersHintRoles": "Uko ndani yake. Jukumu huongeza kila aliye nalo, sasa na baadaye.",
       "membersNone": "Bado hakuna mtu mwingine katika kikundi. Unaweza kuongeza watu baadaye."
     },
     "members": {
@@ -578,6 +587,82 @@
       "deleteFailed": "Imeshindwa kufuta chaneli.",
       "memberCount_one": "Mwanachama {{count}}",
       "memberCount_other": "Wanachama {{count}}"
+    }
+  },
+  "roles": {
+    "pageTitle": "Majukumu — {{group}}",
+    "intro": "Jukumu hutaja baadhi ya watu katika kikundi hiki, kama @moderators. Kuliandika kwenye chaneli humwarifu kila mwenye jukumu hilo anayeweza kuona chaneli hiyo. Msimamizi ni jukumu la mfumo: wasimamizi husimamia kikundi. Majukumu mengine hayatoi ruhusa za ziada.",
+    "adminOnly": "Wasimamizi wa kikundi hiki pekee ndio wanaosimamia majukumu yake.",
+    "new": "Jukumu jipya",
+    "loadFailed": "Imeshindwa kupakia majukumu.",
+    "notFound": "Jukumu hili halipo tena.",
+    "people_one": "Mtu {{count}}",
+    "people_other": "Watu {{count}}",
+    "adminsOnlyMark": "Wasimamizi pekee wanaweza kulitaja",
+    "fromDiscord": "Kutoka Discord",
+    "builtIn": "La mfumo",
+    "name": {
+      "label": "Jina",
+      "placeholder": "moderators",
+      "hint": "Herufi, nambari, - na _. Nafasi hubadilishwa kuwa -."
+    },
+    "mention": {
+      "label": "Nani anaweza kulitaja",
+      "anyone": "Yeyote katika kikundi",
+      "anyoneDetail": "Kila mwenye jukumu hili anayeweza kuona chaneli huarifiwa.",
+      "admins": "Wasimamizi pekee",
+      "adminsDetail": "Mtu mwingine yeyote akiliandika, huonekana kama maandishi ya kawaida na halimwarifu yeyote.",
+      "failed": "Imeshindwa kuhifadhi hilo."
+    },
+    "create": {
+      "pageTitle": "Jukumu jipya — {{group}}",
+      "membersLabel": "Watu walio nalo",
+      "membersHint": "Unaweza kuongeza watu zaidi baadaye.",
+      "membersNone": "Bado hakuna mtu katika kikundi. Unaweza kuongeza watu baadaye.",
+      "submit": "Unda jukumu",
+      "submitting": "Inaunda…",
+      "failed": "Imeshindwa kuunda jukumu."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Hifadhi jina",
+      "renaming": "Inahifadhi…",
+      "renameFailed": "Imeshindwa kubadilisha jina la jukumu.",
+      "fromDiscordLead": "Limetokana na jukumu la Discord. Walio nalo huingia wanapounganisha akaunti zao za Discord.",
+      "membersEmpty": "Bado hakuna mwenye jukumu hili.",
+      "addPeople": "Ongeza watu",
+      "remove": "Ondoa",
+      "removeLabel": "Ondoa {{name}} kwenye @{{role}}",
+      "removing": "Inaondoa…",
+      "removeFailed": "Imeshindwa kumwondoa.",
+      "adminLead": "Wasimamizi husimamia kikundi: mipangilio, chaneli, watu na majukumu yake. Wasimamizi pekee wanaweza kuongeza au kuondoa wasimamizi."
+    },
+    "delete": {
+      "heading": "Futa jukumu",
+      "question": "Futa @{{name}}?",
+      "consequence": "Watu wake wanabaki kwenye kikundi, na ujumbe unaolitaja unabaki kama ulivyo.",
+      "confirm": "Futa jukumu",
+      "deleting": "Inafuta…",
+      "failed": "Imeshindwa kufuta jukumu."
+    },
+    "add": {
+      "pageTitle": "Ongeza watu — @{{name}}",
+      "lead": "Nani awe na @{{name}}?",
+      "nobody": "Kila mtu katika kikundi tayari analo.",
+      "submit": "Ongeza",
+      "adding": "Inaongeza…",
+      "failed": "Imeshindwa kuwaongeza."
+    },
+    "picker": {
+      "option_one": "@{{name}} · mtu {{count}}",
+      "option_other": "@{{name}} · watu {{count}}"
+    },
+    "adminName": "Msimamizi",
+    "profile": {
+      "heading": "Majukumu",
+      "lead": "Chagua majukumu ya {{name}}. Wasimamizi husimamia kikundi; majukumu mengine ni ya kutajwa na ya chaneli za siri.",
+      "none": "Hakuna majukumu",
+      "failed": "Imeshindwa kubadilisha majukumu yake."
     }
   }
 }

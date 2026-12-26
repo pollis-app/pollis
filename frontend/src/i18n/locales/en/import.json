@@ -329,7 +329,7 @@
     },
     "prompt": {
       "title": "Connect Discord to show your old messages as yours",
-      "lead": "This group moved from {{server}}. Pollis checks your Discord account once, then forgets the link.",
+      "lead": "This group moved from {{server}}. Pollis checks your Discord account once.",
       "connect": "Connect Discord",
       "connecting": "Waiting for Discord…",
       "dismiss": "Not now",
@@ -337,7 +337,7 @@
       "failed": "Couldn't connect Discord."
     },
     "claim": {
-      "lead": "Connect Discord to show your name on the messages you wrote there. Pollis checks your Discord account once, then forgets the link.",
+      "lead": "Connect Discord to show your name on the messages you wrote there. Pollis checks your Discord account once.",
       "waiting": "Finish signing in on Discord's page. If it didn't open, copy the link into any browser.",
       "claimed": "Done. Your Discord messages now show your name."
     },
@@ -355,7 +355,7 @@
     },
     "accounts": {
       "pageTitle": "Connected accounts",
-      "lead": "Claim the messages you wrote before a group moved to Pollis. Pollis checks your account once, then forgets the link.",
+      "lead": "Claim the messages you wrote before a group moved to Pollis. Pollis checks your account once.",
       "discord": "Discord",
       "empty": "None of your groups moved from another app.",
       "movedFrom": "Moved from {{server}}",

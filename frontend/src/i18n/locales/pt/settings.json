@@ -82,7 +82,12 @@
     "desktopLabel": "Notificações no ambiente de trabalho",
     "soundEffectsLabel": "Efeitos sonoros",
     "callTakeoverLabel": "Chamadas recebidas em ecrã inteiro",
-    "callTakeoverDescription": "Quando alguém lhe liga numa mensagem direta, a chamada ocupa o ecrã com Aceitar e Recusar e depois volta para onde estava. Desativado: o alerta na barra de estado, o toque e a notificação continuam a chegar normalmente."
+    "callTakeoverDescription": "Quando alguém lhe liga numa mensagem direta, a chamada ocupa o ecrã com Aceitar e Recusar e depois volta para onde estava. Desativado: o alerta na barra de estado, o toque e a notificação continuam a chegar normalmente.",
+    "reactionsLabel": "Reações às minhas mensagens",
+    "reactionsDescription": "Escolha que reações às suas mensagens geram notificações, neste computador e no telemóvel.",
+    "reactionsOff": "Desativadas",
+    "reactionsDms": "Só mensagens diretas",
+    "reactionsAll": "Mensagens diretas e canais"
   },
   "readReceipts": {
     "heading": "Confirmações de leitura",

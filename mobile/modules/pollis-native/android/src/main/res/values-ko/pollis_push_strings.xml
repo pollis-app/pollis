@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s님이 메시지를 보내려고 합니다</string>
     <string name="pollis_push_fetching_channel">메시지 수신</string>
     <string name="pollis_push_fetching_body">새 메시지를 확인하는 중</string>
+    <string name="pollis_push_channel_reactions">반응</string>
+    <string name="pollis_push_reaction_group_title">%1$s(#%2$s)</string>
+    <string name="pollis_push_reaction_body">\"%2$s\"에 %1$s(으)로 반응했습니다</string>
+    <string name="pollis_push_reaction_body_no_text">내 메시지에 %1$s(으)로 반응했습니다</string>
 </resources>

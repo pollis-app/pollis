@@ -145,7 +145,9 @@
       "requestPending": "Ìbéèrè ń dúró",
       "title": "Wá ẹgbẹ́",
       "slugLabel": "Orúkọ àdírẹ́sì ẹgbẹ́",
-      "requestAccess": "Béèrè fún àyè"
+      "requestAccess": "Béèrè fún àyè",
+      "inviteHint": "Ṣé o ní líǹkì ìkésíni? Lẹ̀ ẹ́ mọ́ ibí dípò rẹ̀.",
+      "openInvite": "Ṣí ìkésíni"
     },
     "emoji": {
       "loadFailed": "A kò lè gbé èmójì ẹgbẹ́ yìí wọlé.",
@@ -323,6 +325,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Ìbéèrè ìfiránṣẹ́",
     "requestBody": "{{sender}} fẹ́ fi ìfiránṣẹ́ ránṣẹ́ sí ọ",
+    "channelReactions": "Àmì ìmọ̀lára",
+    "reactionGroupTitle": "{{sender}} nínú #{{channel}}",
+    "reactionBody": "Fi àmì ìmọ̀lára {{emoji}} sí “{{text}}”",
+    "reactionBodyNoText": "Fi àmì ìmọ̀lára {{emoji}} sí ìfiránṣẹ́ rẹ",
     "fetchingChannel": "Ìfijíṣẹ́ ìfiránṣẹ́",
     "fetchingBody": "Ń ṣàyẹ̀wò fún àwọn ìfiránṣẹ́ tuntun"
   },
@@ -418,6 +424,9 @@
       "notificationsOffSettings": "Pípa. Tàn án nínú Ètò ẹ̀rọ",
       "notificationsOffTap": "Pípa. Tẹ̀ ẹ́ láti tàn án",
       "notificationsOn": "Títàn",
+      "reactionNotifications": {
+        "description": "Àwọn ìkànnì tí a pa ohùn wọn àti àwọn ènìyàn tí a dènà kì í fi ìfitónilétí ránṣẹ́ sí ọ."
+      },
       "readReceiptsSub": "Tí o bá pa á, ìwọ náà kò ní rí ti àwọn ẹlòmíì",
       "swatch": {
         "amber": "Ìyeyè",
@@ -506,7 +515,6 @@
     "withRequests_other": "{{label}}, ìbéèrè ìfiránṣẹ́ {{count}}",
     "withUnread_other": "{{label}}, {{count}} tí a kò kà"
   },
-  "thread": {},
   "ui": {
     "backTo": "Padà sí {{name}}",
     "imageUnavailable": "Àwòrán kò sí",
@@ -668,10 +676,12 @@
     "addTitle": "Fi bọ́ọ̀tì kún",
     "addHostTitle": "Fi ẹ̀rọ agbàlejò kún",
     "addHostSub": "Ṣiṣẹ́ bọ́ọ̀tì yìí lórí ẹ̀rọ mìíràn pẹ̀lú",
+    "stepRunHost": "Lórí ẹ̀rọ agbàlejò tuntun, ṣiṣẹ́ App bọ́ọ̀tì náà pẹ̀lú:",
     "machineNote": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ tí o ń darí. Ó lè ka gbogbo ohun tí ó bá gbà nínú {{group}}, nítorí náà ṣiṣẹ́ rẹ̀ níbi tí o fọkàn tán nìkan.",
     "nameLabel": "Orúkọ bọ́ọ̀tì",
     "nameHint": "Àwọn ọmọ ẹgbẹ́ ń rí orúkọ yìí lórí ìfiránṣẹ́ bọ́ọ̀tì náà.",
     "codeLabel": "Kóòdù ìsopọ̀",
+    "codeHint": "Tẹ kóòdù oníhóró mẹ́jọ tí App náà tẹ̀ jáde. Kà á láti ojú ẹ̀rọ yẹn; a kì í bá ọ kọ ọ́ sínú rẹ̀ láé.",
     "submitCreate": "Fi bọ́ọ̀tì kún",
     "submittingCreate": "Ó ń fi bọ́ọ̀tì kún…",
     "submitHost": "Fi ẹ̀rọ agbàlejò kún",
@@ -679,6 +689,7 @@
     "errors": {
       "codeMismatch": "Kóòdù yẹn kò bá a mu. Ṣàyẹ̀wò rẹ̀ lórí ẹ̀rọ bọ́ọ̀tì náà kí o sì tún un tẹ̀.",
       "capReached": "Ẹgbẹ́ yìí ti ní iye bọ́ọ̀tì tí ó lè gbà. Pa ọ̀kan rẹ́ ná.",
+      "expired": "Kóòdù ìsopọ̀ yẹn ti parí àkókò. Tún App náà ṣiṣẹ́ láti gba tuntun.",
       "failed": "A kò lè fi bọ́ọ̀tì náà kún.",
       "hostFailed": "A kò lè fi ẹ̀rọ agbàlejò náà kún.",
       "needsApp": "Ètò bọ́ọ̀tì yẹn ti pẹ́ jù láti sọ App tí ó ń ṣiṣẹ́. Mú un dójú ìwọ̀n, lẹ́yìn náà tún un ṣiṣẹ́ láti gba kóòdù tuntun.",
@@ -852,6 +863,18 @@
     "retry": "Tún gbìyànjú",
     "retrying": "Ó ń tún so pọ̀…"
   },
+  "move": {
+    "historyRowSub": "Kó àwọn ìfiránṣẹ́ ẹgbẹ́ kan wá síbí láti Discord",
+    "noSources": "Kò sí ohun tí a lè mú wá báyìí. Tún gbìyànjú lẹ́yìn náà.",
+    "review": {
+      "targetA11y": "Yí ibi tí #{{name}} ń lọ padà",
+      "mergeHeading": "Dà á pọ̀ mọ́ ìkànnì kan níbí"
+    },
+    "accountsRowSub": "Gba àwọn ìfiránṣẹ́ tí o kọ kí ẹgbẹ́ kan tó ṣí wá síbí",
+    "authors": {
+      "change": "Yí i padà"
+    }
+  },
   "secretChannel": {
     "a11y": "Ìkànnì àṣírí",
     "picker": {
@@ -886,5 +909,36 @@
       "deleteHint": "Pípa ìkànnì àṣírí rẹ́ yóò yọ ọ́ kúrò pẹ̀lú ìtàn rẹ̀ fún gbogbo ẹni tó wà nínú rẹ̀.",
       "deleteFailed": "A kò lè pa ìkànnì náà rẹ́. Gbìyànjú lẹ́ẹ̀kan sí i."
     }
+  },
+  "roles": {
+    "title": "Ipò",
+    "settingsRowSub": "Àwọn alábòójútó, àti àwọn ènìyàn láti dárúkọ lẹ́ẹ̀kan náà",
+    "intro": "Ipò kan ń tọ́ka sí àkójọpọ̀ àwọn ènìyàn, bíi @moderators. Kíkọ @ àti orúkọ rẹ̀ sínú ìkànnì kan máa fi tó gbogbo ẹni tó ní ipò náà tó lè rí ìkànnì yẹn létí. Alábòójútó jẹ́ ipò tó ti wà tẹ́lẹ̀: àwọn alábòójútó ló ń ṣàkóso ẹgbẹ́. Àwọn ipò yòókù kì í fúnni ní àṣẹ àfikún.",
+    "adminsOnly": "Àwọn alábòójútó ẹgbẹ́ nìkan ló lè ṣàkóso àwọn ipò.",
+    "loadFailed": "A kò lè gbé àwọn ipò wọlé. Tún gbìyànjú.",
+    "fromDiscord": "Láti Discord",
+    "add": "Ipò tuntun",
+    "newTitle": "Ipò tuntun",
+    "nameLabel": "Orúkọ",
+    "namePlaceholder": "moderators",
+    "nameHint": "Àwọn ènìyàn ń kọ @ àti orúkọ yìí. Lẹ́tà, nọ́mbà àti àmì -.",
+    "whoLabel": "Ta ló lè dárúkọ rẹ̀",
+    "whoAnyone": "Ẹnikẹ́ni nínú ẹgbẹ́",
+    "whoAdmins": "Alábòójútó nìkan",
+    "whoAdminsSub": "Tí ẹlòmíràn bá kọ ọ́, yóò hàn bí ọ̀rọ̀ lásán, kò sì ní fi tó ẹnikẹ́ni létí.",
+    "membersLabel": "Àwọn ènìyàn",
+    "membersNone": "Kò tíì sí ẹni tí o lè fi kún un nínú ẹgbẹ́ yìí.",
+    "create": "Ṣẹ̀dá ipò",
+    "creating": "Ó ń ṣẹ̀dá…",
+    "createFailed": "A kò lè ṣẹ̀dá ipò náà. Tún gbìyànjú.",
+    "save": "Fi pamọ́",
+    "saving": "Ó ń fi pamọ́…",
+    "saveFailed": "A kò lè fi ipò náà pamọ́. Tún gbìyànjú.",
+    "delete": "Pa ipò rẹ́",
+    "deleteConfirm": "Tẹ̀ ẹ́ lẹ́ẹ̀kan sí i láti pa @{{name}} rẹ́",
+    "deleting": "Ó ń pa á rẹ́…",
+    "deleteHint": "Àwọn tó ní in yóò ṣì wà nínú ẹgbẹ́ náà.",
+    "deleteFailed": "A kò lè pa ipò náà rẹ́. Tún gbìyànjú.",
+    "gone": "A ti pa ipò yìí rẹ́."
   }
 }

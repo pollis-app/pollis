@@ -15,6 +15,8 @@
   "pages": {
     "userName": "ਪ੍ਰੋਫਾਈਲ",
     "userKeywords": "ਖਾਤਾ ਪ੍ਰੋਫਾਈਲ ਵਰਤੋਂਕਾਰ ਨਾਮ ਈਮੇਲ ਅਵਤਾਰ ਸੈਟਿੰਗਾਂ account profile username email avatar settings",
+    "connectedAccountsName": "ਕਨੈਕਟ ਕੀਤੇ ਖਾਤੇ",
+    "connectedAccountsKeywords": "ਕਨੈਕਟ ਕੀਤੇ ਖਾਤੇ ਦਾਅਵਾ ਪੁਰਾਣੇ ਸੁਨੇਹੇ ਮੂਵ ਗਰੁੱਪ ਇੰਪੋਰਟ ਇਤਿਹਾਸ ਲਿੰਕ connected accounts discord claim old messages moved group import history link",
     "settingsName": "ਖਾਤਾ",
     "settingsKeywords": "ਤਰਜੀਹਾਂ ਵਰਤੋਂਕਾਰ ਸੁਰੱਖਿਆ preferences user security",
     "preferencesName": "ਤਰਜੀਹਾਂ",

@@ -22,6 +22,7 @@
     "inviteMember": "Convidar pessoas",
     "joinRequests": "Pedidos de adesão",
     "bots": "Bots",
+    "roles": "Cargos",
     "leave": "Sair do grupo",
     "inCall_one": "{{count}} na chamada",
     "inCall_other": "{{count}} na chamada"
@@ -119,7 +120,8 @@
       "revokeLabel": "Revogar o convite de {{name}}",
       "revokeFailed": "Não foi possível revogar o convite."
     },
-    "resetAlias": "Redefinir apelido"
+    "resetAlias": "Redefinir apelido",
+    "roleFailed": "Não foi possível alterar o cargo."
   },
   "kickMember": {
     "pageTitle": "Remover membro",
@@ -244,10 +246,13 @@
     },
     "pairing": {
       "commandLabel": "Execute isto na máquina do bot",
-      "machineNotice": "O bot funciona nessa máquina e guarda lá as suas chaves. Pode ler tudo o que recebe, por isso use uma máquina que controla."
+      "machineNotice": "O bot funciona nessa máquina e guarda lá as suas chaves. Pode ler tudo o que recebe, por isso use uma máquina que controla.",
+      "codeLabel": "Código mostrado pela App"
     },
     "create": {
       "pageTitle": "Adicionar um bot — {{group}}",
+      "leadTitle": "Adicionar um bot",
+      "lead": "Execute a App do bot na máquina que vai ser a sua anfitriã: faça duplo clique nela ou inicie-a num terminal. Na primeira execução, mostra um código; escreva-o aqui.",
       "nameLabel": "Nome do bot",
       "submit": "Adicionar bot",
       "submitting": "A adicionar…",
@@ -262,12 +267,14 @@
     "addHost": {
       "pageTitle": "Adicionar um anfitrião — {{bot}}",
       "leadTitle": "Adicionar um anfitrião",
+      "lead": "Uma segunda máquina mantém {{bot}} em funcionamento quando a outra falha. Execute lá a App do bot com o comando abaixo; ela mostra um código para escrever aqui. Um dos anfitriões atuais do bot entrega-lhe as chaves do bot.",
       "submit": "Adicionar anfitrião",
       "submitting": "A adicionar…",
       "failed": "Não foi possível adicionar o anfitrião."
     },
     "detail": {
       "hostsHeading": "Anfitriões",
+      "hostsDescription": "Um anfitrião é um computador que executa este bot. Cada um guarda as chaves do bot e pode ler o que ele recebe.",
       "hostsEmpty": "Este bot não tem anfitriões.",
       "lastSeen": "Visto pela última vez {{time}}",
       "neverSeen": "Ainda não visto",
@@ -346,6 +353,7 @@
       "seq": "Aprovação {{seq}}",
       "marks": {
         "development": "Versão de desenvolvimento",
+        "noEgress": "Sem acesso à internet fora do Pollis",
         "autoUpdate": "As atualizações se aprovam sozinhas"
       },
       "triggers": {
@@ -520,6 +528,7 @@
       "fixed": "Não é possível mudar isso depois.",
       "membersLabel": "Pessoas para adicionar",
       "membersHint": "Você já está nele. Pode adicionar mais pessoas depois.",
+      "membersHintRoles": "Já está nele. Um cargo adiciona todas as pessoas que o têm, agora e mais tarde.",
       "membersNone": "Ainda não há mais ninguém no grupo. Pode adicionar pessoas depois."
     },
     "members": {
@@ -578,6 +587,84 @@
       "deleteFailed": "Não foi possível apagar o canal.",
       "memberCount_one": "{{count}} membro",
       "memberCount_other": "{{count}} membros"
+    }
+  },
+  "roles": {
+    "pageTitle": "Cargos — {{group}}",
+    "intro": "Um cargo dá nome a algumas pessoas deste grupo, como @moderators. Escrevê-lo num canal notifica todas as pessoas com o cargo que podem ver esse canal. O cargo Administrador já vem incluído: os administradores gerem o grupo. Os outros cargos não dão permissões adicionais.",
+    "adminOnly": "Só os administradores deste grupo gerem os seus cargos.",
+    "new": "Novo cargo",
+    "loadFailed": "Não foi possível carregar os cargos.",
+    "notFound": "Este cargo já não existe.",
+    "people_one": "{{count}} pessoa",
+    "people_many": "{{count}} pessoas",
+    "people_other": "{{count}} pessoas",
+    "adminsOnlyMark": "Só administradores podem mencionar",
+    "fromDiscord": "Do Discord",
+    "builtIn": "Incluído",
+    "name": {
+      "label": "Nome",
+      "placeholder": "moderadores",
+      "hint": "Letras, números, - e _. Os espaços passam a -."
+    },
+    "mention": {
+      "label": "Quem o pode mencionar",
+      "anyone": "Qualquer pessoa do grupo",
+      "anyoneDetail": "Todas as pessoas com o cargo que podem ver o canal são notificadas.",
+      "admins": "Só administradores",
+      "adminsDetail": "Quando outra pessoa o escreve, aparece como texto simples e não notifica ninguém.",
+      "failed": "Não foi possível guardar."
+    },
+    "create": {
+      "pageTitle": "Novo cargo — {{group}}",
+      "membersLabel": "Pessoas com este cargo",
+      "membersHint": "Pode adicionar mais pessoas depois.",
+      "membersNone": "Ainda não há ninguém no grupo. Pode adicionar pessoas depois.",
+      "submit": "Criar cargo",
+      "submitting": "A criar…",
+      "failed": "Não foi possível criar o cargo."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Guardar nome",
+      "renaming": "A guardar…",
+      "renameFailed": "Não foi possível mudar o nome do cargo.",
+      "fromDiscordLead": "Criado a partir de um cargo do Discord. As pessoas que o têm entram à medida que ligam a sua conta do Discord.",
+      "membersEmpty": "Ainda ninguém tem este cargo.",
+      "addPeople": "Adicionar pessoas",
+      "remove": "Remover",
+      "removeLabel": "Remover {{name}} de @{{role}}",
+      "removing": "A remover…",
+      "removeFailed": "Não foi possível remover essa pessoa.",
+      "adminLead": "Os administradores gerem o grupo: as definições, os canais, as pessoas e os cargos. Só os administradores podem adicionar ou remover administradores."
+    },
+    "delete": {
+      "heading": "Eliminar cargo",
+      "question": "Eliminar @{{name}}?",
+      "consequence": "As pessoas que o têm continuam no grupo e as mensagens que o mencionam ficam como estão.",
+      "confirm": "Eliminar cargo",
+      "deleting": "A eliminar…",
+      "failed": "Não foi possível eliminar o cargo."
+    },
+    "add": {
+      "pageTitle": "Adicionar pessoas — @{{name}}",
+      "lead": "Quem deve ter @{{name}}?",
+      "nobody": "Todas as pessoas do grupo já o têm.",
+      "submit": "Adicionar",
+      "adding": "A adicionar…",
+      "failed": "Não foi possível adicionar essas pessoas."
+    },
+    "picker": {
+      "option_one": "@{{name}} · {{count}} pessoa",
+      "option_many": "@{{name}} · {{count}} pessoas",
+      "option_other": "@{{name}} · {{count}} pessoas"
+    },
+    "adminName": "Administrador",
+    "profile": {
+      "heading": "Cargos",
+      "lead": "Escolha os cargos de {{name}}. Os administradores gerem o grupo; os outros cargos servem para menções e canais secretos.",
+      "none": "Sem cargos",
+      "failed": "Não foi possível alterar os cargos."
     }
   }
 }

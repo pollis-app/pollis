@@ -145,7 +145,9 @@
       "requestPending": "申请待处理",
       "title": "查找群组",
       "slugLabel": "群组标识",
-      "requestAccess": "申请加入"
+      "requestAccess": "申请加入",
+      "inviteHint": "有邀请链接？可以改为粘贴到这里。",
+      "openInvite": "打开邀请"
     },
     "emoji": {
       "loadFailed": "无法加载此群组的表情。",
@@ -323,6 +325,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "消息请求",
     "requestBody": "{{sender}} 想给你发消息",
+    "channelReactions": "回应",
+    "reactionGroupTitle": "{{sender}}（#{{channel}}）",
+    "reactionBody": "对“{{text}}”回应了 {{emoji}}",
+    "reactionBodyNoText": "对你的消息回应了 {{emoji}}",
     "fetchingChannel": "消息接收",
     "fetchingBody": "正在检查新消息"
   },
@@ -418,6 +424,9 @@
       "notificationsOffSettings": "已关闭。请在系统设置中开启",
       "notificationsOffTap": "已关闭。点按开启",
       "notificationsOn": "已开启",
+      "reactionNotifications": {
+        "description": "免打扰的频道和已屏蔽的人永远不会通知你。"
+      },
       "readReceiptsSub": "关闭后，你也看不到别人的已读回执",
       "swatch": {
         "amber": "琥珀",
@@ -506,7 +515,6 @@
     "withRequests_other": "{{label}}，{{count}} 条消息请求",
     "withUnread_other": "{{label}}，{{count}} 条未读"
   },
-  "thread": {},
   "ui": {
     "backTo": "返回{{name}}",
     "imageUnavailable": "图片不可用",
@@ -668,10 +676,12 @@
     "addTitle": "添加机器人",
     "addHostTitle": "添加主机",
     "addHostSub": "也在另一台机器上运行此机器人",
+    "stepRunHost": "在新主机上，使用以下命令运行机器人的应用：",
     "machineNote": "机器人运行在你控制的机器上。它能读取在 {{group}} 中收到的一切，因此只在你信任的地方运行它。",
     "nameLabel": "机器人名称",
     "nameHint": "成员会在机器人的消息上看到这个名称。",
     "codeLabel": "配对码",
+    "codeHint": "输入应用显示的八位配对码。请从那台机器的屏幕上读取；它绝不会自动为你填写。",
     "submitCreate": "添加机器人",
     "submittingCreate": "正在添加机器人…",
     "submitHost": "添加主机",
@@ -679,6 +689,7 @@
     "errors": {
       "codeMismatch": "配对码不匹配。请在机器人所在的机器上核对后重新输入。",
       "capReached": "本群组的机器人数量已达上限。请先删除一个。",
+      "expired": "该配对码已过期。请重新运行应用以获取新的配对码。",
       "failed": "无法添加机器人。",
       "hostFailed": "无法添加主机。",
       "needsApp": "该机器人程序版本过旧，无法说明它运行哪个应用。请更新它，然后重新运行以获取新的配对码。",
@@ -852,6 +863,18 @@
     "retry": "重试",
     "retrying": "正在重新连接…"
   },
+  "move": {
+    "historyRowSub": "将群组的消息从 Discord 迁移到这里",
+    "noSources": "目前没有可导入的内容。请稍后再试。",
+    "review": {
+      "targetA11y": "更改 #{{name}} 的去向",
+      "mergeHeading": "合并到此处的频道"
+    },
+    "accountsRowSub": "认领你在群组迁移到这里之前写的消息",
+    "authors": {
+      "change": "更改"
+    }
+  },
   "secretChannel": {
     "a11y": "私密频道",
     "picker": {
@@ -886,5 +909,36 @@
       "deleteHint": "删除私密频道会为其中所有成员移除该频道及其历史记录。",
       "deleteFailed": "无法删除频道。请重试。"
     }
+  },
+  "roles": {
+    "title": "角色",
+    "settingsRowSub": "管理员，以及可一次性提及的成员组合",
+    "intro": "角色代表一组人，例如 @moderators。在频道中写下 @ 和角色名称，会通知拥有该角色且能看到该频道的所有人。“管理员”是内置角色：管理员负责管理群组。其他角色不会带来额外权限。",
+    "adminsOnly": "只有群组管理员才能管理角色。",
+    "loadFailed": "无法加载角色，请重试。",
+    "fromDiscord": "来自 Discord",
+    "add": "新建角色",
+    "newTitle": "新建角色",
+    "nameLabel": "名称",
+    "namePlaceholder": "moderators",
+    "nameHint": "大家写下 @ 和此名称即可提及。可使用字母、数字和连字符。",
+    "whoLabel": "谁可以提及它",
+    "whoAnyone": "群组中的任何人",
+    "whoAdmins": "仅管理员",
+    "whoAdminsSub": "其他人写下它时，只会显示为普通文字，不会通知任何人。",
+    "membersLabel": "成员",
+    "membersNone": "此群组里还没有可添加的人。",
+    "create": "创建角色",
+    "creating": "正在创建…",
+    "createFailed": "无法创建角色，请重试。",
+    "save": "保存",
+    "saving": "正在保存…",
+    "saveFailed": "无法保存角色，请重试。",
+    "delete": "删除角色",
+    "deleteConfirm": "再次点按以删除 @{{name}}",
+    "deleting": "正在删除…",
+    "deleteHint": "拥有此角色的人仍留在群组中。",
+    "deleteFailed": "无法删除角色，请重试。",
+    "gone": "此角色已被删除。"
   }
 }

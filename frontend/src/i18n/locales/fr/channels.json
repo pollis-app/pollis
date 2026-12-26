@@ -22,6 +22,7 @@
     "inviteMember": "Inviter des personnes",
     "joinRequests": "Demandes d'adhésion",
     "bots": "Bots",
+    "roles": "Rôles",
     "leave": "Quitter le groupe",
     "inCall_one": "{{count}} en appel",
     "inCall_other": "{{count}} en appel"
@@ -119,7 +120,8 @@
       "revokeLabel": "Révoquer l’invitation de {{name}}",
       "revokeFailed": "Impossible de révoquer l’invitation."
     },
-    "resetAlias": "Réinitialiser l'alias"
+    "resetAlias": "Réinitialiser l'alias",
+    "roleFailed": "Impossible de changer son rôle."
   },
   "kickMember": {
     "pageTitle": "Retirer un membre",
@@ -244,10 +246,13 @@
     },
     "pairing": {
       "commandLabel": "Lancez ceci sur la machine du bot",
-      "machineNotice": "Le bot fonctionne sur cette machine et y conserve ses clés. Il peut lire tout ce qu'il reçoit : utilisez une machine que vous contrôlez."
+      "machineNotice": "Le bot fonctionne sur cette machine et y conserve ses clés. Il peut lire tout ce qu'il reçoit : utilisez une machine que vous contrôlez.",
+      "codeLabel": "Code affiché par l'App"
     },
     "create": {
       "pageTitle": "Ajouter un bot — {{group}}",
+      "leadTitle": "Ajouter un bot",
+      "lead": "Lancez l'App du bot sur la machine qui en sera l'hôte : double-cliquez dessus ou démarrez-la dans un terminal. À son premier lancement, elle affiche un code ; saisissez-le ici.",
       "nameLabel": "Nom du bot",
       "submit": "Ajouter le bot",
       "submitting": "Ajout…",
@@ -262,12 +267,14 @@
     "addHost": {
       "pageTitle": "Ajouter un hôte — {{bot}}",
       "leadTitle": "Ajouter un hôte",
+      "lead": "Une deuxième machine permet à {{bot}} de continuer à fonctionner quand l'autre tombe en panne. Lancez-y l'App du bot avec la commande ci-dessous ; elle affiche un code à saisir ici. L'un des hôtes actuels du bot lui transmet les clés du bot.",
       "submit": "Ajouter l'hôte",
       "submitting": "Ajout…",
       "failed": "Impossible d'ajouter l'hôte."
     },
     "detail": {
       "hostsHeading": "Hôtes",
+      "hostsDescription": "Un hôte est un ordinateur qui exécute ce bot. Chacun détient les clés du bot et peut lire ce qu'il reçoit.",
       "hostsEmpty": "Ce bot n'a aucun hôte.",
       "lastSeen": "Dernière activité : {{time}}",
       "neverSeen": "Pas encore vu",
@@ -346,6 +353,7 @@
       "seq": "Approbation {{seq}}",
       "marks": {
         "development": "Version de développement",
+        "noEgress": "Aucun accès à Internet en dehors de Pollis",
         "autoUpdate": "Les mises à jour s'approuvent seules"
       },
       "triggers": {
@@ -520,6 +528,7 @@
       "fixed": "Vous ne pourrez pas changer ce choix plus tard.",
       "membersLabel": "Personnes à ajouter",
       "membersHint": "Vous en faites partie. Vous pourrez ajouter d'autres personnes plus tard.",
+      "membersHintRoles": "Vous en faites partie. Un rôle ajoute tous ceux qui l'ont, maintenant et plus tard.",
       "membersNone": "Personne d'autre n'est encore dans le groupe. Vous pourrez ajouter des personnes plus tard."
     },
     "members": {
@@ -578,6 +587,84 @@
       "deleteFailed": "Impossible de supprimer le canal.",
       "memberCount_one": "{{count}} membre",
       "memberCount_other": "{{count}} membres"
+    }
+  },
+  "roles": {
+    "pageTitle": "Rôles — {{group}}",
+    "intro": "Un rôle désigne certaines personnes de ce groupe, comme @moderators. L'écrire dans un canal avertit toutes les personnes qui ont le rôle et peuvent voir ce canal. Le rôle Admin est intégré : les admins gèrent le groupe. Les autres rôles ne donnent aucune autorisation supplémentaire.",
+    "adminOnly": "Seuls les admins de ce groupe gèrent ses rôles.",
+    "new": "Nouveau rôle",
+    "loadFailed": "Impossible de charger les rôles.",
+    "notFound": "Ce rôle n'existe plus.",
+    "people_one": "{{count}} personne",
+    "people_many": "{{count}} personnes",
+    "people_other": "{{count}} personnes",
+    "adminsOnlyMark": "Mention réservée aux admins",
+    "fromDiscord": "De Discord",
+    "builtIn": "Intégré",
+    "name": {
+      "label": "Nom",
+      "placeholder": "modérateurs",
+      "hint": "Lettres, chiffres, - et _. Les espaces deviennent des -."
+    },
+    "mention": {
+      "label": "Qui peut le mentionner",
+      "anyone": "Tout le groupe",
+      "anyoneDetail": "Toutes les personnes qui ont le rôle et peuvent voir le canal sont averties.",
+      "admins": "Admins uniquement",
+      "adminsDetail": "Si quelqu'un d'autre l'écrit, il s'affiche comme du texte simple et n'avertit personne.",
+      "failed": "Impossible d'enregistrer ce choix."
+    },
+    "create": {
+      "pageTitle": "Nouveau rôle — {{group}}",
+      "membersLabel": "Personnes qui l'ont",
+      "membersHint": "Vous pourrez ajouter d'autres personnes plus tard.",
+      "membersNone": "Personne n'est encore dans le groupe. Vous pourrez ajouter des personnes plus tard.",
+      "submit": "Créer le rôle",
+      "submitting": "Création…",
+      "failed": "Impossible de créer le rôle."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Enregistrer le nom",
+      "renaming": "Enregistrement…",
+      "renameFailed": "Impossible de renommer le rôle.",
+      "fromDiscordLead": "Créé à partir d'un rôle Discord. Les personnes qui l'ont le rejoignent en connectant leur compte Discord.",
+      "membersEmpty": "Personne n'a encore ce rôle.",
+      "addPeople": "Ajouter des personnes",
+      "remove": "Retirer",
+      "removeLabel": "Retirer {{name}} de @{{role}}",
+      "removing": "Retrait…",
+      "removeFailed": "Impossible de retirer cette personne.",
+      "adminLead": "Les admins gèrent le groupe : ses paramètres, ses canaux, ses membres et ses rôles. Seuls les admins peuvent ajouter ou retirer des admins."
+    },
+    "delete": {
+      "heading": "Supprimer le rôle",
+      "question": "Supprimer @{{name}} ?",
+      "consequence": "Les personnes qui l'ont restent dans le groupe, et les messages qui le mentionnent restent tels quels.",
+      "confirm": "Supprimer le rôle",
+      "deleting": "Suppression…",
+      "failed": "Impossible de supprimer le rôle."
+    },
+    "add": {
+      "pageTitle": "Ajouter des personnes — @{{name}}",
+      "lead": "Qui doit avoir @{{name}} ?",
+      "nobody": "Tout le monde dans le groupe l'a déjà.",
+      "submit": "Ajouter",
+      "adding": "Ajout…",
+      "failed": "Impossible de les ajouter."
+    },
+    "picker": {
+      "option_one": "@{{name}} · {{count}} personne",
+      "option_many": "@{{name}} · {{count}} personnes",
+      "option_other": "@{{name}} · {{count}} personnes"
+    },
+    "adminName": "Admin",
+    "profile": {
+      "heading": "Rôles",
+      "lead": "Choisissez les rôles de {{name}}. Les admins gèrent le groupe ; les autres rôles servent aux mentions et aux canaux secrets.",
+      "none": "Aucun rôle",
+      "failed": "Impossible de changer ses rôles."
     }
   }
 }

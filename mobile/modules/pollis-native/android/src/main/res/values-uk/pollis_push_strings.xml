@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s хоче написати вам</string>
     <string name="pollis_push_fetching_channel">Отримання повідомлень</string>
     <string name="pollis_push_fetching_body">Перевірка нових повідомлень</string>
+    <string name="pollis_push_channel_reactions">Реакції</string>
+    <string name="pollis_push_reaction_group_title">%1$s у #%2$s</string>
+    <string name="pollis_push_reaction_body">Реакція %1$s на «%2$s»</string>
+    <string name="pollis_push_reaction_body_no_text">Реакція %1$s на ваше повідомлення</string>
 </resources>

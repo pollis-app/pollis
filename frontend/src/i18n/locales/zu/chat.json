@@ -96,6 +96,10 @@
     "allTabLabel_one": "Konke, ukusabela okungu-{{count}}",
     "allTabLabel_other": "Konke, ukusabela okungu-{{count}}",
     "contextHint": "Chofoza kwesokudla ukuze ubone ukuthi ubani osabele",
+    "fromDiscord_one": "Ukusabela okungu-{{count}} okuvela ku-Discord",
+    "fromDiscord_other": "Ukusabela okungu-{{count}} okuvela ku-Discord",
+    "hoverDiscord_one": "Umuntu ongu-{{count}} usabele nge-{{emoji}} ku-Discord",
+    "hoverDiscord_other": "Abantu abangu-{{count}} basabele nge-{{emoji}} ku-Discord",
     "hoverMore_one": "{{names}} nomunye ongu-{{count}} basabele nge-{{emoji}}",
     "hoverMore_other": "{{names}} nabanye abangu-{{count}} basabele nge-{{emoji}}",
     "hoverNames": "{{names}} basabele nge-{{emoji}}",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: Umlayezo omusha",
     "mentionTitle": "Ukubalulwa okusha",
     "allMentionBody": "{{name}} ubalule @all",
-    "userMentionBody": "{{name}} ukubalulile"
+    "userMentionBody": "{{name}} ukubalulile",
+    "reactionTitleChannel": "{{name}} ku-#{{channel}}",
+    "reactionBody": "Usabele nge-{{emoji}} kokuthi “{{text}}”",
+    "reactionBodyNoText": "Usabele nge-{{emoji}} emlayezweni wakho"
   },
   "fileSize": {
     "bytes": "{{size}}B",

@@ -96,6 +96,10 @@
     "allTabLabel_one": "সব, {{count}}টি প্রতিক্রিয়া",
     "allTabLabel_other": "সব, {{count}}টি প্রতিক্রিয়া",
     "contextHint": "কে কী প্রতিক্রিয়া দিয়েছেন দেখতে রাইট-ক্লিক করুন",
+    "fromDiscord_one": "Discord থেকে {{count}}টি প্রতিক্রিয়া",
+    "fromDiscord_other": "Discord থেকে {{count}}টি প্রতিক্রিয়া",
+    "hoverDiscord_one": "Discord-এ {{count}} জন {{emoji}} দিয়ে প্রতিক্রিয়া জানিয়েছেন",
+    "hoverDiscord_other": "Discord-এ {{count}} জন {{emoji}} দিয়ে প্রতিক্রিয়া জানিয়েছেন",
     "hoverMore_one": "{{names}} এবং আরও {{count}} জন {{emoji}} দিয়ে প্রতিক্রিয়া জানিয়েছেন",
     "hoverMore_other": "{{names}} এবং আরও {{count}} জন {{emoji}} দিয়ে প্রতিক্রিয়া জানিয়েছেন",
     "hoverNames": "{{names}} {{emoji}} দিয়ে প্রতিক্রিয়া জানিয়েছেন",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: নতুন মেসেজ",
     "mentionTitle": "নতুন মেনশন",
     "allMentionBody": "{{name}} @all মেনশন করেছেন",
-    "userMentionBody": "{{name}} আপনাকে মেনশন করেছেন"
+    "userMentionBody": "{{name}} আপনাকে মেনশন করেছেন",
+    "reactionTitleChannel": "#{{channel}}-এ {{name}}",
+    "reactionBody": "“{{text}}”-এ {{emoji}} প্রতিক্রিয়া জানিয়েছেন",
+    "reactionBodyNoText": "আপনার মেসেজে {{emoji}} প্রতিক্রিয়া জানিয়েছেন"
   },
   "fileSize": {
     "bytes": "{{size}}B",

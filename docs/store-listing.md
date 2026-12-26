@@ -50,15 +50,15 @@ Exactly 30 characters.
 > messages, encrypted on your device with MLS, the IETF standard for secure group messaging
 > (RFC 9420).
 >
-> Your messages, files and reactions are encrypted before they leave your device. Our servers
-> only ever relay data they can't read, and that's guaranteed by the protocol, not by a policy.
+> Your messages and files are encrypted before they leave your device. Our servers can't read
+> either, and that's guaranteed by the protocol, not by a policy.
 >
 > WHAT YOU GET
 > • Groups with channels, plus direct messages
-> • Encryption on every message, file and reaction, always on, with no special mode to switch on
+> • Encryption on every message and file, always on, with no special mode to switch on
 > • Post-quantum protection (ML-KEM and ML-DSA) on top of MLS
 > • Your phone and your computer together: add a device by scanning a QR code
-> • Notifications built on your phone: our servers never see your message or who sent it
+> • Notifications built on your phone: the push we send never says what was written, by whom or where
 > • Safety numbers to confirm who you're talking to, backed by a public transparency log
 >
 > WHAT YOU DON'T GET
@@ -287,8 +287,7 @@ names, or codes.
 
 1. **Groups tab** — the channel/group list. Caption: "Groups and channels, end-to-end
    encrypted."
-2. **A channel conversation** — messages with reactions and the composer. Caption: "The server
-   only ever sees ciphertext."
+2. **A channel conversation** — messages with reactions and the composer. Caption: "The server can't read your messages."
 3. **Direct messages** — a DM thread. Caption: "Private DMs. No phone number required."
 4. **Security screen** — device list + safety-number/key verification (the E2EE proof point;
    `mobile/app/self/security.tsx`). Caption: "Verify who you're talking to."
@@ -393,8 +392,7 @@ complete on a throwaway account). There is no paid content.
 **2. Purpose and audience.** Pollis is an end-to-end encrypted group messenger, organised like
 Slack (groups with channels, plus direct messages), for people and small teams who want group
 chat where the service operator cannot read their messages. It uses the MLS standard (RFC
-9420) with post-quantum signatures, so messages, attachments and reactions are encrypted on
-the device and our servers store only ciphertext. The value: team-style chat with the privacy
+9420) with post-quantum signatures, so messages and attachments are encrypted on the device and our servers store them only as ciphertext. The value: team-style chat with the privacy
 of Signal, with public source code, no ads, tracking or data sale.
 
 **3. Setup and main features.** Sign in with the review account below (email + fixed code; no
@@ -404,7 +402,8 @@ message; Account → search, Preferences / Security (devices, export, account
 deletion); a DM's info → "You & <name>" (safety numbers). Report: long-press another person's message → Report, or their profile → Report;
 Block from the same places. Nothing else (sample files, hardware) is needed.
 
-**4. External services** (none sees message content):
+**4. External services** (none sees the content of messages sent in Pollis):
+- Our own Discord relay (on Cloudflare Workers) with Discord's API — used only when a group admin moves a Discord server into Pollis, or a member connects their Discord account: it reads the server's messages from Discord and encrypts them for the group.
 - Turso (libSQL) — database for account metadata and encrypted message envelopes.
 - Our own Delivery Service (pollis-delivery, on Cloudflare Containers) — the server the
   app talks to for all account and message data; routes encrypted messages, checks device signatures, and issues the short-lived links the app uses to fetch encrypted attachments from R2.

@@ -96,6 +96,10 @@
     "allTabLabel_one": "همه، {{count}} واکنش",
     "allTabLabel_other": "همه، {{count}} واکنش",
     "contextHint": "برای دیدن واکنش‌دهندگان، راست‌کلیک کنید",
+    "fromDiscord_one": "{{count}} واکنش از Discord",
+    "fromDiscord_other": "{{count}} واکنش از Discord",
+    "hoverDiscord_one": "{{count}} نفر در Discord با {{emoji}} واکنش نشان داد",
+    "hoverDiscord_other": "{{count}} نفر در Discord با {{emoji}} واکنش نشان دادند",
     "hoverMore_one": "{{names}} و {{count}} نفر دیگر با {{emoji}} واکنش نشان دادند",
     "hoverMore_other": "{{names}} و {{count}} نفر دیگر با {{emoji}} واکنش نشان دادند",
     "hoverNames": "واکنش {{names}} با {{emoji}}",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: پیام جدید",
     "mentionTitle": "اشاره جدید",
     "allMentionBody": "{{name}} به @all اشاره کرد",
-    "userMentionBody": "{{name}} به شما اشاره کرد"
+    "userMentionBody": "{{name}} به شما اشاره کرد",
+    "reactionTitleChannel": "{{name}} در #{{channel}}",
+    "reactionBody": "با {{emoji}} به «{{text}}» واکنش نشان داد",
+    "reactionBodyNoText": "با {{emoji}} به پیام شما واکنش نشان داد"
   },
   "fileSize": {
     "bytes": "{{size}}B",

@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s आपको मैसेज भेजना चाहते हैं</string>
     <string name="pollis_push_fetching_channel">मैसेज डिलीवरी</string>
     <string name="pollis_push_fetching_body">नए मैसेज देखे जा रहे हैं</string>
+    <string name="pollis_push_channel_reactions">प्रतिक्रियाएं</string>
+    <string name="pollis_push_reaction_group_title">#%2$s में %1$s</string>
+    <string name="pollis_push_reaction_body">“%2$s” पर %1$s प्रतिक्रिया दी</string>
+    <string name="pollis_push_reaction_body_no_text">आपके मैसेज पर %1$s प्रतिक्रिया दी</string>
 </resources>

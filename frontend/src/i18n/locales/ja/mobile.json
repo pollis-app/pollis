@@ -145,7 +145,9 @@
       "requestPending": "リクエスト保留中",
       "title": "グループを探す",
       "slugLabel": "グループのスラッグ",
-      "requestAccess": "参加をリクエスト"
+      "requestAccess": "参加をリクエスト",
+      "inviteHint": "招待リンクをお持ちですか？代わりにここに貼り付けてください。",
+      "openInvite": "招待を開く"
     },
     "emoji": {
       "loadFailed": "このグループの絵文字を読み込めませんでした。",
@@ -323,6 +325,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "メッセージリクエスト",
     "requestBody": "{{sender}} があなたにメッセージを送ろうとしています",
+    "channelReactions": "リアクション",
+    "reactionGroupTitle": "{{sender}}（#{{channel}}）",
+    "reactionBody": "「{{text}}」に {{emoji}} でリアクションしました",
+    "reactionBodyNoText": "あなたのメッセージに {{emoji}} でリアクションしました",
     "fetchingChannel": "メッセージの受信",
     "fetchingBody": "新しいメッセージを確認しています"
   },
@@ -418,6 +424,9 @@
       "notificationsOffSettings": "オフ。システムの「設定」でオンにしてください",
       "notificationsOffTap": "オフ。タップしてオンにする",
       "notificationsOn": "オン",
+      "reactionNotifications": {
+        "description": "ミュートしたチャンネルやブロックした人から通知が届くことはありません。"
+      },
       "readReceiptsSub": "オフにすると、ほかの人の既読も表示されなくなります",
       "swatch": {
         "amber": "アンバー",
@@ -506,7 +515,6 @@
     "withRequests_other": "{{label}}、メッセージリクエスト {{count}} 件",
     "withUnread_other": "{{label}}、未読 {{count}} 件"
   },
-  "thread": {},
   "ui": {
     "backTo": "{{name}} に戻る",
     "imageUnavailable": "画像を表示できません",
@@ -668,10 +676,12 @@
     "addTitle": "ボットを追加",
     "addHostTitle": "ホストを追加",
     "addHostSub": "このボットを別のマシンでも動かす",
+    "stepRunHost": "新しいホストで、次のコマンドを使ってボットのアプリを実行します：",
     "machineNote": "ボットは自分が管理するマシンで動作します。{{group}} で受信したものはすべて読めるため、信頼できる場所でのみ動かしてください。",
     "nameLabel": "ボット名",
     "nameHint": "メンバーにはボットのメッセージにこの名前が表示されます。",
     "codeLabel": "ペアリングコード",
+    "codeHint": "アプリに表示された 8 文字のコードを入力してください。そのマシンの画面で確認します。自動で入力されることはありません。",
     "submitCreate": "ボットを追加",
     "submittingCreate": "ボットを追加しています…",
     "submitHost": "ホストを追加",
@@ -679,6 +689,7 @@
     "errors": {
       "codeMismatch": "コードが一致しません。ボットのマシンで確認して、もう一度入力してください。",
       "capReached": "このグループのボットは上限に達しています。先に 1 つ削除してください。",
+      "expired": "ペアリングコードの有効期限が切れました。アプリをもう一度実行して新しいコードを取得してください。",
       "failed": "ボットを追加できませんでした。",
       "hostFailed": "ホストを追加できませんでした。",
       "needsApp": "このボットプログラムは古いため、実行するアプリを伝えられません。更新してから再度実行し、新しいコードを取得してください。",
@@ -852,6 +863,18 @@
     "retry": "再試行",
     "retrying": "再接続中…"
   },
+  "move": {
+    "historyRowSub": "グループのメッセージを Discord からここに移行します",
+    "noSources": "現在取り込めるものはありません。後でもう一度お試しください。",
+    "review": {
+      "targetA11y": "#{{name}} の移行先を変更",
+      "mergeHeading": "ここのチャンネルに統合"
+    },
+    "accountsRowSub": "グループがここに移行する前に書いたメッセージを引き継ぎます",
+    "authors": {
+      "change": "変更"
+    }
+  },
   "secretChannel": {
     "a11y": "シークレットチャンネル",
     "picker": {
@@ -886,5 +909,36 @@
       "deleteHint": "シークレットチャンネルを削除すると、参加者全員からチャンネルと履歴が削除されます。",
       "deleteFailed": "チャンネルを削除できませんでした。もう一度お試しください。"
     }
+  },
+  "roles": {
+    "title": "ロール",
+    "settingsRowSub": "管理者と、まとめてメンションできる人たち",
+    "intro": "ロールは、@moderators のように複数の人をまとめて呼ぶ名前です。チャンネルに @ とロール名を書くと、そのロールを持ち、チャンネルを見られる人全員に通知が届きます。「管理者」は最初からあるロールで、グループを管理します。ほかのロールに追加の権限はありません。",
+    "adminsOnly": "ロールを管理できるのはグループの管理者だけです。",
+    "loadFailed": "ロールを読み込めませんでした。もう一度お試しください。",
+    "fromDiscord": "Discord から",
+    "add": "新しいロール",
+    "newTitle": "新しいロール",
+    "nameLabel": "名前",
+    "namePlaceholder": "moderators",
+    "nameHint": "@ とこの名前を書いてメンションします。文字、数字、ハイフンが使えます。",
+    "whoLabel": "メンションできる人",
+    "whoAnyone": "グループの全員",
+    "whoAdmins": "管理者のみ",
+    "whoAdminsSub": "ほかの人が書いた場合は普通のテキストとして表示され、誰にも通知されません。",
+    "membersLabel": "メンバー",
+    "membersNone": "このグループには、追加できる人がまだいません。",
+    "create": "ロールを作成",
+    "creating": "作成しています…",
+    "createFailed": "ロールを作成できませんでした。もう一度お試しください。",
+    "save": "保存",
+    "saving": "保存しています…",
+    "saveFailed": "ロールを保存できませんでした。もう一度お試しください。",
+    "delete": "ロールを削除",
+    "deleteConfirm": "もう一度タップすると @{{name}} を削除します",
+    "deleting": "削除しています…",
+    "deleteHint": "このロールを持つ人はグループに残ります。",
+    "deleteFailed": "ロールを削除できませんでした。もう一度お試しください。",
+    "gone": "このロールは削除されました。"
   }
 }

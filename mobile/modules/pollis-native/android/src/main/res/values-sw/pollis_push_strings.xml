@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s anataka kukutumia ujumbe</string>
     <string name="pollis_push_fetching_channel">Uwasilishaji wa ujumbe</string>
     <string name="pollis_push_fetching_body">Inakagua ujumbe mpya</string>
+    <string name="pollis_push_channel_reactions">Miitikio</string>
+    <string name="pollis_push_reaction_group_title">%1$s katika #%2$s</string>
+    <string name="pollis_push_reaction_body">Ameitikia “%2$s” kwa %1$s</string>
+    <string name="pollis_push_reaction_body_no_text">Ameitikia ujumbe wako kwa %1$s</string>
 </resources>

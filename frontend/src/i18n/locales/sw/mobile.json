@@ -151,7 +151,9 @@
       "requestPending": "Ombi linasubiri",
       "title": "Tafuta kikundi",
       "slugLabel": "Kitambulisho cha URL cha kikundi",
-      "requestAccess": "Omba ufikiaji"
+      "requestAccess": "Omba ufikiaji",
+      "inviteHint": "Una kiungo cha mwaliko? Kibandike hapa badala yake.",
+      "openInvite": "Fungua mwaliko"
     },
     "emoji": {
       "loadFailed": "Imeshindwa kupakia emoji za kikundi hiki.",
@@ -331,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Ombi la ujumbe",
     "requestBody": "{{sender}} anataka kukutumia ujumbe",
+    "channelReactions": "Miitikio",
+    "reactionGroupTitle": "{{sender}} katika #{{channel}}",
+    "reactionBody": "Ameitikia “{{text}}” kwa {{emoji}}",
+    "reactionBodyNoText": "Ameitikia ujumbe wako kwa {{emoji}}",
     "fetchingChannel": "Uwasilishaji wa ujumbe",
     "fetchingBody": "Inakagua ujumbe mpya"
   },
@@ -428,6 +434,9 @@
       "notificationsOffSettings": "Imezimwa. Iwashe kwenye Mipangilio ya mfumo",
       "notificationsOffTap": "Imezimwa. Gusa ili kuwasha",
       "notificationsOn": "Imewashwa",
+      "reactionNotifications": {
+        "description": "Chaneli zilizonyamazishwa na watu waliozuiwa hawakuarifu kamwe."
+      },
       "readReceiptsSub": "Ukizima, hutaona za watu wengine pia",
       "swatch": {
         "amber": "Kaharabu",
@@ -522,7 +531,6 @@
     "withUnread_one": "{{label}}, {{count}} haujasomwa",
     "withUnread_other": "{{label}}, {{count}} haijasomwa"
   },
-  "thread": {},
   "ui": {
     "backTo": "Rudi kwenye {{name}}",
     "imageUnavailable": "Picha haipatikani",
@@ -689,10 +697,12 @@
     "addTitle": "Ongeza boti",
     "addHostTitle": "Ongeza mashine",
     "addHostSub": "Endesha boti hii kwenye mashine nyingine pia",
+    "stepRunHost": "Kwenye mashine mpya, endesha App ya boti kwa:",
     "machineNote": "Boti huendeshwa kwenye mashine unayoidhibiti. Inaweza kusoma kila kitu inachopokea katika {{group}}, kwa hivyo iendeshe tu mahali unapopaamini.",
     "nameLabel": "Jina la boti",
     "nameHint": "Wanachama huona jina hili kwenye jumbe za boti.",
     "codeLabel": "Msimbo wa kuoanisha",
+    "codeHint": "Andika msimbo wa herufi nane uliochapishwa na App. Usome kwenye skrini ya mashine hiyo; haujazwi kamwe kwa niaba yako.",
     "submitCreate": "Ongeza boti",
     "submittingCreate": "Inaongeza boti…",
     "submitHost": "Ongeza mashine",
@@ -700,6 +710,7 @@
     "errors": {
       "codeMismatch": "Msimbo huo haulingani. Uangalie kwenye mashine ya boti na uuandike tena.",
       "capReached": "Kikundi hiki tayari kina boti nyingi kadri kinavyoweza. Futa moja kwanza.",
+      "expired": "Msimbo huo wa kuoanisha umeisha muda. Endesha App tena upate mpya.",
       "failed": "Imeshindwa kuongeza boti.",
       "hostFailed": "Imeshindwa kuongeza mashine.",
       "needsApp": "Programu hiyo ya boti ni ya zamani mno kusema inaendesha App gani. Isasishe, kisha iendeshe tena upate msimbo mpya.",
@@ -877,6 +888,18 @@
     "retry": "Jaribu tena",
     "retrying": "Inaunganisha upya…"
   },
+  "move": {
+    "historyRowSub": "Hamishia hapa ujumbe wa kikundi kutoka Discord",
+    "noSources": "Hakuna kinachoweza kuletwa kwa sasa. Jaribu tena baadaye.",
+    "review": {
+      "targetA11y": "Badilisha mahali #{{name}} inakwenda",
+      "mergeHeading": "Unganisha na chaneli ya hapa"
+    },
+    "accountsRowSub": "Dai ujumbe ulioandika kabla kikundi hakijahamia hapa",
+    "authors": {
+      "change": "Badilisha"
+    }
+  },
   "secretChannel": {
     "a11y": "Chaneli ya siri",
     "picker": {
@@ -912,5 +935,36 @@
       "deleteHint": "Kufuta chaneli ya siri kunaiondoa pamoja na historia yake kwa kila mtu aliye ndani yake.",
       "deleteFailed": "Imeshindwa kufuta chaneli. Jaribu tena."
     }
+  },
+  "roles": {
+    "title": "Majukumu",
+    "settingsRowSub": "Wasimamizi, na makundi ya watu wa kutaja kwa pamoja",
+    "intro": "Jukumu hutaja kundi la watu, kama @moderators. Kuandika @ na jina lake kwenye chaneli humwarifu kila mwenye jukumu hilo anayeweza kuona chaneli hiyo. Msimamizi ni jukumu la mfumo: wasimamizi husimamia kikundi. Majukumu mengine hayatoi ruhusa za ziada.",
+    "adminsOnly": "Wasimamizi wa kikundi pekee wanaweza kusimamia majukumu.",
+    "loadFailed": "Imeshindwa kupakia majukumu. Jaribu tena.",
+    "fromDiscord": "Kutoka Discord",
+    "add": "Jukumu jipya",
+    "newTitle": "Jukumu jipya",
+    "nameLabel": "Jina",
+    "namePlaceholder": "moderators",
+    "nameHint": "Watu huandika @ na jina hili. Herufi, nambari na vistari.",
+    "whoLabel": "Nani anaweza kulitaja",
+    "whoAnyone": "Yeyote katika kikundi",
+    "whoAdmins": "Wasimamizi pekee",
+    "whoAdminsSub": "Mtu mwingine yeyote akiliandika, huonekana kama maandishi ya kawaida na halimwarifu yeyote.",
+    "membersLabel": "Watu",
+    "membersNone": "Bado hakuna mtu wa kuongeza katika kikundi hiki.",
+    "create": "Unda jukumu",
+    "creating": "Inaunda…",
+    "createFailed": "Imeshindwa kuunda jukumu. Jaribu tena.",
+    "save": "Hifadhi",
+    "saving": "Inahifadhi…",
+    "saveFailed": "Imeshindwa kuhifadhi jukumu. Jaribu tena.",
+    "delete": "Futa jukumu",
+    "deleteConfirm": "Gusa tena ili kufuta @{{name}}",
+    "deleting": "Inafuta…",
+    "deleteHint": "Watu walio nalo wanabaki kwenye kikundi.",
+    "deleteFailed": "Imeshindwa kufuta jukumu. Jaribu tena.",
+    "gone": "Jukumu hili limefutwa."
   }
 }

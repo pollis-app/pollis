@@ -15,6 +15,8 @@
   "pages": {
     "userName": "프로필",
     "userKeywords": "계정 프로필 사용자 이름 이메일 아바타 설정 account profile username email avatar settings",
+    "connectedAccountsName": "연결된 계정",
+    "connectedAccountsKeywords": "연결된 계정 내 메시지 예전 메시지 옮기기 이전 그룹 가져오기 기록 링크 connected accounts discord claim old messages moved group import history link",
     "settingsName": "계정",
     "settingsKeywords": "환경설정 사용자 보안 preferences user security",
     "preferencesName": "환경설정",

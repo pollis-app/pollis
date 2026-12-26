@@ -15,6 +15,8 @@
   "pages": {
     "userName": "ప్రొఫైల్",
     "userKeywords": "ఖాతా ప్రొఫైల్ యూజర్‌నేమ్ ఈమెయిల్ అవతార్ సెట్టింగ్‌లు account profile username email avatar settings",
+    "connectedAccountsName": "కనెక్ట్ చేసిన ఖాతాలు",
+    "connectedAccountsKeywords": "కనెక్ట్ చేసిన ఖాతాలు క్లెయిమ్ పాత మెసేజ్‌లు మారిన గ్రూప్ దిగుమతి చరిత్ర లింక్ connected accounts discord claim old messages moved group import history link",
     "settingsName": "ఖాతా",
     "settingsKeywords": "ప్రాధాన్యతలు యూజర్ భద్రత preferences user security",
     "preferencesName": "ప్రాధాన్యతలు",

@@ -112,6 +112,14 @@
     "allTabLabel_many": "Все, {{count}} реакций",
     "allTabLabel_other": "Все, {{count}} реакции",
     "contextHint": "Нажмите правой кнопкой, чтобы увидеть, кто отреагировал",
+    "fromDiscord_one": "{{count}} реакция из Discord",
+    "fromDiscord_few": "{{count}} реакции из Discord",
+    "fromDiscord_many": "{{count}} реакций из Discord",
+    "fromDiscord_other": "{{count}} реакции из Discord",
+    "hoverDiscord_one": "{{count}} реакция {{emoji}} в Discord",
+    "hoverDiscord_few": "{{count}} реакции {{emoji}} в Discord",
+    "hoverDiscord_many": "{{count}} реакций {{emoji}} в Discord",
+    "hoverDiscord_other": "{{count}} реакции {{emoji}} в Discord",
     "hoverMore_one": "{{names}} и ещё {{count}}: реакция {{emoji}}",
     "hoverMore_few": "{{names}} и ещё {{count}}: реакция {{emoji}}",
     "hoverMore_many": "{{names}} и ещё {{count}}: реакция {{emoji}}",
@@ -218,7 +226,10 @@
     "newMessageBody": "{{name}}: новое сообщение",
     "mentionTitle": "Новое упоминание",
     "allMentionBody": "{{name}}: упоминание @all",
-    "userMentionBody": "{{name}}: вас упомянули"
+    "userMentionBody": "{{name}}: вас упомянули",
+    "reactionTitleChannel": "{{name}} в #{{channel}}",
+    "reactionBody": "Реакция {{emoji}} на «{{text}}»",
+    "reactionBodyNoText": "Реакция {{emoji}} на ваше сообщение"
   },
   "fileSize": {
     "bytes": "{{size}} Б",

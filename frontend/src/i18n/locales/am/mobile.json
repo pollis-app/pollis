@@ -151,7 +151,9 @@
       "requestPending": "ጥያቄው በመጠባበቅ ላይ",
       "title": "ቡድን ፈልግ",
       "slugLabel": "የቡድን መለያ ስም",
-      "requestAccess": "መዳረሻ ጠይቅ"
+      "requestAccess": "መዳረሻ ጠይቅ",
+      "inviteHint": "የግብዣ አገናኝ አለዎት? በምትኩ እዚህ ይለጥፉት።",
+      "openInvite": "ግብዣ ክፈት"
     },
     "emoji": {
       "loadFailed": "የዚህን ቡድን ኢሞጂ መጫን አልተቻለም።",
@@ -331,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "የመልዕክት ጥያቄ",
     "requestBody": "{{sender}} መልዕክት ሊልክልዎ ይፈልጋል",
+    "channelReactions": "ምላሾች",
+    "reactionGroupTitle": "{{sender}} በ#{{channel}}",
+    "reactionBody": "ለ“{{text}}” በ{{emoji}} ምላሽ ሰጥቷል",
+    "reactionBodyNoText": "ለመልዕክትዎ በ{{emoji}} ምላሽ ሰጥቷል",
     "fetchingChannel": "የመልዕክት ማድረስ",
     "fetchingBody": "አዲስ መልዕክቶችን በመፈለግ ላይ"
   },
@@ -428,6 +434,9 @@
       "notificationsOffSettings": "ጠፍቷል። በሲስተም ቅንብሮች ውስጥ ያብሩት",
       "notificationsOffTap": "ጠፍቷል። ለማብራት ይንኩ",
       "notificationsOn": "በርቷል",
+      "reactionNotifications": {
+        "description": "ድምፃቸው ከጠፋ ቻናሎች እና ከታገዱ ሰዎች ማሳወቂያ በጭራሽ አይደርስዎትም።"
+      },
       "readReceiptsSub": "ካጠፉት የሌሎችንም አያዩም",
       "swatch": {
         "amber": "አምበር",
@@ -522,7 +531,6 @@
     "withUnread_one": "{{label}}፣ {{count}} ያልተነበበ",
     "withUnread_other": "{{label}}፣ {{count}} ያልተነበቡ"
   },
-  "thread": {},
   "ui": {
     "backTo": "ወደ {{name}} ተመለስ",
     "imageUnavailable": "ምስሉ አይገኝም",
@@ -689,10 +697,12 @@
     "addTitle": "ቦት ያክሉ",
     "addHostTitle": "አስተናጋጅ ያክሉ",
     "addHostSub": "ይህን ቦት በሌላ ማሽን ላይም ያስኪዱ",
+    "stepRunHost": "በአዲሱ አስተናጋጅ ላይ የቦቱን መተግበሪያ በዚህ ያስኪዱ፦",
     "machineNote": "ቦቱ እርስዎ በሚቆጣጠሩት ማሽን ላይ ይሰራል። በ{{group}} የሚቀበለውን ሁሉ ማንበብ ይችላል፣ ስለዚህ በሚያምኑት ቦታ ብቻ ያስኪዱት።",
     "nameLabel": "የቦት ስም",
     "nameHint": "አባላት ይህን ስም በቦቱ መልዕክቶች ላይ ያያሉ።",
     "codeLabel": "የማጣመሪያ ኮድ",
+    "codeHint": "መተግበሪያው ያተመውን ባለ ስምንት ቁምፊ ኮድ ይተይቡ። ከዚያ ማሽን ስክሪን ላይ ያንብቡት፤ በጭራሽ በራሱ አይሞላም።",
     "submitCreate": "ቦት ያክሉ",
     "submittingCreate": "ቦት በማከል ላይ…",
     "submitHost": "አስተናጋጅ ያክሉ",
@@ -700,6 +710,7 @@
     "errors": {
       "codeMismatch": "ያ ኮድ አይዛመድም። በቦቱ ማሽን ላይ አረጋግጠው እንደገና ይተይቡት።",
       "capReached": "ይህ ቡድን የሚችለውን ያህል ቦቶች አሉት። መጀመሪያ አንዱን ይሰርዙ።",
+      "expired": "የዚያ የማጣመሪያ ኮድ ጊዜ አልፏል። ለአዲስ ኮድ መተግበሪያውን እንደገና ያስኪዱ።",
       "failed": "ቦቱን ማከል አልተቻለም።",
       "hostFailed": "አስተናጋጁን ማከል አልተቻለም።",
       "needsApp": "ያ የቦት ፕሮግራም የትኛውን መተግበሪያ እንደሚያሄድ ለመናገር በጣም ያረጀ ነው። ያዘምኑት፣ ከዚያ ለአዲስ ኮድ እንደገና ያስኪዱት።",
@@ -877,6 +888,18 @@
     "retry": "እንደገና ይሞክሩ",
     "retrying": "እንደገና በመገናኘት ላይ…"
   },
+  "move": {
+    "historyRowSub": "የቡድን መልዕክቶችን ከDiscord ወደዚህ ያዛውሩ",
+    "noSources": "አሁን ምንም ማምጣት አይቻልም። በኋላ እንደገና ይሞክሩ።",
+    "review": {
+      "targetA11y": "#{{name}} የሚሄድበትን ቀይር",
+      "mergeHeading": "እዚህ ካለ ቻናል ጋር አዋህድ"
+    },
+    "accountsRowSub": "ቡድን ወደዚህ ከመዛወሩ በፊት የጻፏቸው መልዕክቶች የእርስዎ መሆናቸውን ይጠይቁ",
+    "authors": {
+      "change": "ቀይር"
+    }
+  },
   "secretChannel": {
     "a11y": "ሚስጥራዊ ቻናል",
     "picker": {
@@ -912,5 +935,36 @@
       "deleteHint": "ሚስጥራዊ ቻናልን መሰረዝ ከታሪኩ ጋር ለሁሉም አባላቱ ያስወግደዋል።",
       "deleteFailed": "ቻናሉን መሰረዝ አልተቻለም። እንደገና ይሞክሩ።"
     }
+  },
+  "roles": {
+    "title": "ሚናዎች",
+    "settingsRowSub": "አስተዳዳሪዎች፣ እና በአንድ ጊዜ የሚጠቀሱ የሰዎች ስብስቦች",
+    "intro": "ሚና ለተወሰኑ ሰዎች የጋራ ስም ነው፣ ለምሳሌ @moderators። በቻናል ውስጥ @ እና ስሙን ሲጽፉ ሚናው ላላቸውና ያንን ቻናል ማየት ለሚችሉ ሁሉ ማሳወቂያ ይደርሳቸዋል። አስተዳዳሪ አብሮ የተሰራ ሚና ነው፦ አስተዳዳሪዎች ቡድኑን ያስተዳድራሉ። ሌሎች ሚናዎች ተጨማሪ ፈቃድ አይሰጡም።",
+    "adminsOnly": "ሚናዎችን ማስተዳደር የሚችሉት የቡድን አስተዳዳሪዎች ብቻ ናቸው።",
+    "loadFailed": "ሚናዎችን መጫን አልተቻለም። እንደገና ይሞክሩ።",
+    "fromDiscord": "ከDiscord",
+    "add": "አዲስ ሚና",
+    "newTitle": "አዲስ ሚና",
+    "nameLabel": "ስም",
+    "namePlaceholder": "moderators",
+    "nameHint": "ሰዎች @ እና ይህን ስም ይጽፋሉ። ፊደሎች፣ ቁጥሮች እና ሰረዞች።",
+    "whoLabel": "ማን ሊጠቅሰው ይችላል",
+    "whoAnyone": "በቡድኑ ውስጥ ያለ ማንኛውም ሰው",
+    "whoAdmins": "አስተዳዳሪዎች ብቻ",
+    "whoAdminsSub": "ሌላ ሰው ሲጽፈው እንደ ተራ ጽሑፍ ይታያል፣ ለማንም ማሳወቂያ አይልክም።",
+    "membersLabel": "ሰዎች",
+    "membersNone": "በዚህ ቡድን ውስጥ የሚታከል ሰው ገና የለም።",
+    "create": "ሚና ፍጠር",
+    "creating": "በመፍጠር ላይ…",
+    "createFailed": "ሚናውን መፍጠር አልተቻለም። እንደገና ይሞክሩ።",
+    "save": "አስቀምጥ",
+    "saving": "በማስቀመጥ ላይ…",
+    "saveFailed": "ሚናውን ማስቀመጥ አልተቻለም። እንደገና ይሞክሩ።",
+    "delete": "ሚና ሰርዝ",
+    "deleteConfirm": "@{{name}}ን ለመሰረዝ እንደገና ይንኩ",
+    "deleting": "በመሰረዝ ላይ…",
+    "deleteHint": "ሚናው ያላቸው ሰዎች በቡድኑ ውስጥ ይቆያሉ።",
+    "deleteFailed": "ሚናውን መሰረዝ አልተቻለም። እንደገና ይሞክሩ።",
+    "gone": "ይህ ሚና ተሰርዟል።"
   }
 }

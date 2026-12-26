@@ -88,6 +88,8 @@
     "all": "全部",
     "allTabLabel_other": "全部，{{count}} 个回应",
     "contextHint": "右键点击查看谁回应了",
+    "fromDiscord_other": "{{count}} 个来自 Discord 的回应",
+    "hoverDiscord_other": "{{count}} 人在 Discord 上回应了 {{emoji}}",
     "hoverMore_other": "{{names}} 和另外 {{count}} 人回应了 {{emoji}}",
     "hoverNames": "{{names}} 回应了 {{emoji}}",
     "pillLabel_other": "{{emoji}} {{count}} 个回应",
@@ -179,7 +181,10 @@
     "newMessageBody": "{{name}}：新消息",
     "mentionTitle": "新的提及",
     "allMentionBody": "{{name}} 提及了 @all",
-    "userMentionBody": "{{name}} 提及了你"
+    "userMentionBody": "{{name}} 提及了你",
+    "reactionTitleChannel": "{{name}}（#{{channel}}）",
+    "reactionBody": "对“{{text}}”回应了 {{emoji}}",
+    "reactionBodyNoText": "对你的消息回应了 {{emoji}}"
   },
   "fileSize": {
     "bytes": "{{size}}B",

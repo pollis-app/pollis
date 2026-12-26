@@ -96,6 +96,10 @@
     "allTabLabel_one": "सभी, {{count}} प्रतिक्रिया",
     "allTabLabel_other": "सभी, {{count}} प्रतिक्रियाएं",
     "contextHint": "किसने प्रतिक्रिया दी, यह देखने के लिए राइट-क्लिक करें",
+    "fromDiscord_one": "Discord से {{count}} प्रतिक्रिया",
+    "fromDiscord_other": "Discord से {{count}} प्रतिक्रियाएं",
+    "hoverDiscord_one": "Discord पर {{count}} व्यक्ति ने {{emoji}} से प्रतिक्रिया दी",
+    "hoverDiscord_other": "Discord पर {{count}} लोगों ने {{emoji}} से प्रतिक्रिया दी",
     "hoverMore_one": "{{names}} और {{count}} अन्य ने {{emoji}} से प्रतिक्रिया दी",
     "hoverMore_other": "{{names}} और {{count}} अन्य ने {{emoji}} से प्रतिक्रिया दी",
     "hoverNames": "{{names}} ने {{emoji}} से प्रतिक्रिया दी",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: नया मैसेज",
     "mentionTitle": "नया मेंशन",
     "allMentionBody": "{{name}} ने @all को मेंशन किया",
-    "userMentionBody": "{{name}} ने आपको मेंशन किया"
+    "userMentionBody": "{{name}} ने आपको मेंशन किया",
+    "reactionTitleChannel": "#{{channel}} में {{name}}",
+    "reactionBody": "“{{text}}” पर {{emoji}} प्रतिक्रिया दी",
+    "reactionBodyNoText": "आपके मैसेज पर {{emoji}} प्रतिक्रिया दी"
   },
   "fileSize": {
     "bytes": "{{size}}B",

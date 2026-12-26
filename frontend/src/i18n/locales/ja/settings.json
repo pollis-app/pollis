@@ -82,7 +82,12 @@
     "desktopLabel": "デスクトップ通知",
     "soundEffectsLabel": "効果音",
     "callTakeoverLabel": "着信を全画面で表示",
-    "callTakeoverDescription": "DMで通話の着信があると、「応答」と「拒否」を含む画面が全画面で表示され、終了後は元の画面に戻ります。オフの場合も、ステータスバーのアラート、着信音、通知はいつもどおり届きます。"
+    "callTakeoverDescription": "DMで通話の着信があると、「応答」と「拒否」を含む画面が全画面で表示され、終了後は元の画面に戻ります。オフの場合も、ステータスバーのアラート、着信音、通知はいつもどおり届きます。",
+    "reactionsLabel": "自分のメッセージへのリアクション",
+    "reactionsDescription": "自分のメッセージへのどのリアクションを、このパソコンとスマートフォンで通知するかを選びます。",
+    "reactionsOff": "オフ",
+    "reactionsDms": "ダイレクトメッセージのみ",
+    "reactionsAll": "ダイレクトメッセージとチャンネル"
   },
   "readReceipts": {
     "heading": "既読通知",

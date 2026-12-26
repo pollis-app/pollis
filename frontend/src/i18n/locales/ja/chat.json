@@ -88,6 +88,8 @@
     "all": "すべて",
     "allTabLabel_other": "すべて、{{count}}件のリアクション",
     "contextHint": "右クリックでリアクションした人を表示",
+    "fromDiscord_other": "Discord からの{{count}}件のリアクション",
+    "hoverDiscord_other": "{{count}}人がDiscordで{{emoji}}でリアクションしました",
     "hoverMore_other": "{{names}}と他{{count}}人が{{emoji}}でリアクションしました",
     "hoverNames": "{{names}}が{{emoji}}でリアクションしました",
     "pillLabel_other": "{{emoji}} {{count}}件のリアクション",
@@ -179,7 +181,10 @@
     "newMessageBody": "{{name}}：新しいメッセージ",
     "mentionTitle": "新しいメンション",
     "allMentionBody": "{{name}}が@allをメンションしました",
-    "userMentionBody": "{{name}}があなたをメンションしました"
+    "userMentionBody": "{{name}}があなたをメンションしました",
+    "reactionTitleChannel": "{{name}}（#{{channel}}）",
+    "reactionBody": "「{{text}}」に{{emoji}}でリアクションしました",
+    "reactionBodyNoText": "あなたのメッセージに{{emoji}}でリアクションしました"
   },
   "fileSize": {
     "bytes": "{{size}}B",

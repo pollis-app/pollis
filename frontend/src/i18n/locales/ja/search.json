@@ -15,6 +15,8 @@
   "pages": {
     "userName": "プロフィール",
     "userKeywords": "アカウント プロフィール ユーザー名 メール メールアドレス アバター 設定 account profile username email avatar settings",
+    "connectedAccountsName": "連携済みアカウント",
+    "connectedAccountsKeywords": "連携 アカウント 引き継ぎ 以前のメッセージ 移行 グループ インポート 履歴 リンク connected accounts discord claim old messages moved group import history link",
     "settingsName": "アカウント",
     "settingsKeywords": "環境設定 ユーザー セキュリティ preferences user security",
     "preferencesName": "環境設定",

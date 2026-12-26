@@ -96,6 +96,10 @@
     "allTabLabel_one": "سب، {{count}} ردعمل",
     "allTabLabel_other": "سب، {{count}} ردعمل",
     "contextHint": "کس نے ردعمل دیا یہ دیکھنے کے لیے رائٹ کلک کریں",
+    "fromDiscord_one": "Discord سے {{count}} ردعمل",
+    "fromDiscord_other": "Discord سے {{count}} ردعمل",
+    "hoverDiscord_one": "Discord پر {{count}} شخص نے {{emoji}} سے ردعمل دیا",
+    "hoverDiscord_other": "Discord پر {{count}} لوگوں نے {{emoji}} سے ردعمل دیا",
     "hoverMore_one": "{{names}} اور {{count}} مزید نے {{emoji}} سے ردعمل دیا",
     "hoverMore_other": "{{names}} اور {{count}} مزید نے {{emoji}} سے ردعمل دیا",
     "hoverNames": "{{names}} نے {{emoji}} سے ردعمل دیا",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: نیا پیغام",
     "mentionTitle": "نیا مینشن",
     "allMentionBody": "{{name}} نے ‎@all‎ کو مینشن کیا",
-    "userMentionBody": "{{name}} نے آپ کو مینشن کیا"
+    "userMentionBody": "{{name}} نے آپ کو مینشن کیا",
+    "reactionTitleChannel": "{{name}} ‏#{{channel}} میں",
+    "reactionBody": "“{{text}}” پر {{emoji}} سے ردعمل دیا",
+    "reactionBodyNoText": "آپ کے پیغام پر {{emoji}} سے ردعمل دیا"
   },
   "fileSize": {
     "bytes": "{{size}}B",
