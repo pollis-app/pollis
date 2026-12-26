@@ -413,12 +413,14 @@ export function useLiveKitRealtime() {
     const ingestAndInvalidate = (
       channelId: string | null,
       conversationId: string | null,
+      missed = false,
     ): Promise<WakeFresh[] | null> => {
       const targetId = channelId ?? conversationId;
       if (!targetId) {
         return Promise.resolve(null);
       }
-      const command = channelId ? 'ingest_channel_envelopes' : 'ingest_dm_envelopes';
+      const channelCommand = missed ? 'ingest_missed_channel_envelopes' : 'ingest_channel_envelopes';
+      const command = channelId ? channelCommand : 'ingest_dm_envelopes';
       const args = channelId
         ? { userId: currentUser.id, channelId }
         : { userId: currentUser.id, dmChannelId: conversationId };
@@ -450,16 +452,33 @@ export function useLiveKitRealtime() {
         });
     };
 
+    const notifyMention = (
+      category: 'all_mention' | 'user_mention',
+      channelId: string,
+      senderUsername: string,
+      cooldownKey?: string,
+    ) => {
+      const bodyKey = category === 'all_mention' ? 'chat:notify.allMentionBody' : 'chat:notify.userMentionBody';
+      notify(category, {
+        roomId: channelId,
+        cooldownKey,
+        title: roomNameMapRef.current.get(channelId) ?? i18n.t('chat:notify.mentionTitle'),
+        body: i18n.t(bodyKey, { name: senderUsername }),
+        senderUsername,
+      });
+    };
+
     // The wake names no sender and may be a receipt (#1628): announce only what the ingest
     // reports as news. A channel ingest covers the whole group, so siblings may report too.
-    // `cooldownKey` makes several conversations share one sound and banner.
+    // `missed`: the catch-up after an outage. Every room reconnects at once, so its conversations
+    // share one sound and banner, and it stands in for the mention pings lost meanwhile (#2593).
     const wakeMessages = async (
       channelId: string | null,
       conversationId: string | null,
-      cooldownKey?: string,
+      missed = false,
     ): Promise<void> => {
       await runMessageWake({
-        ingest: () => ingestAndInvalidate(channelId, conversationId),
+        ingest: () => ingestAndInvalidate(channelId, conversationId, missed),
         // The ingest's own `finally` already invalidated the counts.
         refreshUnread: () => {},
         selfId: currentUserIdRef.current,
@@ -473,12 +492,18 @@ export function useLiveKitRealtime() {
           const senderUsername = channelId
             ? await channelAliasName(queryClientRef.current, currentUser.id, m.conversation_id, m.sender_id, handle)
             : handle;
+          if (m.mention) {
+            // Someone named this user: other missed messages must not hold that back.
+            const cooldownKey = m.mention === 'user' ? 'reconnect-mention' : 'reconnect';
+            notifyMention(`${m.mention}_mention`, m.conversation_id, senderUsername, cooldownKey);
+            return;
+          }
           const title =
             roomNameMapRef.current.get(m.conversation_id) ?? i18n.t('chat:notify.newMessageTitle');
           const body = i18n.t('chat:notify.newMessageBody', { name: senderUsername });
           notify(conversationId ? 'direct_message' : 'channel_message', {
             roomId: m.conversation_id,
-            cooldownKey,
+            cooldownKey: missed ? 'reconnect' : undefined,
             title,
             body,
             senderUsername,
@@ -666,11 +691,10 @@ export function useLiveKitRealtime() {
         }
         if (!event.room_id.startsWith('inbox-')) {
           await cursorsRead;
-          // The wake-ups for messages sent meanwhile were lost: this is their wake. Every room
-          // reconnects at once, so together they make one sound and banner; the badges show the rest.
+          // The wake-ups for messages sent meanwhile were lost: this is their wake.
           const channelId = roomChannelMapRef.current.get(event.room_id) ?? null;
           if (channelId || roomNameMapRef.current.has(event.room_id)) {
-            await wakeMessages(channelId, channelId ? null : event.room_id, 'reconnect');
+            await wakeMessages(channelId, channelId ? null : event.room_id, true);
           } else {
             await invoke('process_pending_commits', {
               conversationId: event.room_id,
@@ -943,14 +967,7 @@ export function useLiveKitRealtime() {
           event.sender_id,
           event.sender_username ?? i18n.t('nav:statusBar.someone'),
         );
-        const title = roomNameMapRef.current.get(event.channel_id) ?? i18n.t('chat:notify.mentionTitle');
-        const bodyKey = event.type === 'all_mention' ? 'chat:notify.allMentionBody' : 'chat:notify.userMentionBody';
-        notify(event.type, {
-          roomId: event.channel_id,
-          title,
-          body: i18n.t(bodyKey, { name: senderUsername }),
-          senderUsername,
-        });
+        notifyMention(event.type, event.channel_id, senderUsername);
         return;
       }
 

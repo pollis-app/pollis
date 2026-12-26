@@ -19,6 +19,7 @@
     "create_device_link": "The v1 QR (#1207) is shown only by a signed-in desktop, for a new phone to scan; a signed-in phone scans the new device's v2 code instead (#1361), so it no longer shows one.",
     "await_device_link": "The v1 QR (#1207) is shown only by a signed-in desktop, for a new phone to scan; a signed-in phone scans the new device's v2 code instead (#1361), so it no longer shows one.",
     "approve_device_link": "The v1 QR (#1207) is shown only by a signed-in desktop, for a new phone to scan; a signed-in phone scans the new device's v2 code instead (#1361), so it no longer shows one.",
+    "ingest_missed_channel_envelopes": "In-app alerts for messages missed during a realtime outage are desktop's (#1628); a phone is notified by push, which already says when a message mentions the user.",
     "report_push_activity": "Desktop tells the DS it is in use so the user's phones hold their pushes while they read there (#2056). A phone in use already receives in the foreground and needs no hold.",
     "clear_update_required": "Desktop shell: the self-updater's 'continue without updating' lifts the send block mark_update_required set (#1916). Mobile is updated by the stores and OTA, not by this flow.",
     "get_device_id": "Real-time media: desktop's voice session uses the device id as its per-device voice identity. Voice is desktop-only by product decision (mobile is LiveKit data-only).",

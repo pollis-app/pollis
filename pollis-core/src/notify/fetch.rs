@@ -938,11 +938,7 @@ async fn finish(
     let names = sender_names(state, &rows, deadline).await;
     // #2003: inside a group the sender is named as that group shows them.
     let aliases = alias_names(state, user_id, &rows, deadline).await;
-    let my_name = crate::accounts::read_accounts_index()
-        .ok()
-        .and_then(|i| i.accounts.into_iter().find(|a| a.user_id == user_id))
-        .map(|a| a.username)
-        .unwrap_or_default();
+    let my_name = crate::accounts::username_of(user_id).unwrap_or_default();
     let mutes = channel_mutes(state, user_id, &rows, target.as_ref(), deadline).await;
 
     let mut items = Vec::with_capacity(rows.len());
@@ -972,7 +968,12 @@ async fn finish(
             && mutes.contains(&row.conversation_id)
             && parsed.tokens().iter().any(|t| *t != my_name.to_lowercase())
         {
-            mention = tag_mentions_me(state, user_id, &row.conversation_id, &row.sender_id, parsed.tokens(), deadline).await;
+            let read = crate::commands::messages::RoleRoster::read(state, user_id, &row.conversation_id);
+            // Within the deadline; anything failing is no.
+            mention = matches!(
+                tokio::time::timeout_at(deadline.into(), read).await,
+                Ok(Ok(roster)) if roster.names(user_id, &row.sender_id, parsed.tokens())
+            );
         }
         let read = row.read;
         let muted = read || row.from_elsewhere || (!is_dm && !mention && mutes.contains(&row.conversation_id));
@@ -1230,28 +1231,6 @@ async fn alias_names(
 
 /// The channels this user muted, asked only when a channel message is in the answer. A failed
 /// read counts as nothing muted: the DS already skipped muted recipients when it sent the push.
-/// Whether `tokens` name a role of `conversation_id`'s group that `user_id` is in and that
-/// `sender_id` may mention (#294). Within the deadline; anything failing is no.
-async fn tag_mentions_me(
-    state: &Arc<AppState>,
-    user_id: &str,
-    conversation_id: &str,
-    sender_id: &str,
-    tokens: &[String],
-    deadline: Instant,
-) -> bool {
-    let read = async {
-        let group = crate::commands::ds_reads::group(state, conversation_id, user_id, false).await?;
-        let sender_is_admin = group.members.iter().any(|m| m.user_id == sender_id && m.role == "admin");
-        let tags = crate::commands::groups::roles_of(state, user_id, &group.group_id).await?;
-        let me = [(user_id.to_string(), String::new())];
-        Ok::<bool, crate::error::Error>(
-            !crate::commands::groups::role_mention_audience(tokens, &tags, sender_is_admin, &me).is_empty(),
-        )
-    };
-    matches!(tokio::time::timeout_at(deadline.into(), read).await, Ok(Ok(true)))
-}
-
 async fn channel_mutes(
     state: &Arc<AppState>,
     user_id: &str,

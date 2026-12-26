@@ -113,6 +113,62 @@ async fn channel_messages_push_everyone_and_a_mute_holds_except_for_a_direct_men
     assert_eq!(woken(&chatter, &alice_p.id).await, everyone);
 }
 
+/// The mention pings sent during an outage are lost, so the reconnect's own catch-up says which
+/// conversations mention this user, even behind newer chatter (#2593).
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_catch_up_after_an_outage_reports_the_mentions_missed_in_it() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    let group_id = alice.create_group("Missed").await;
+    alice.invite(&group_id, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("pending invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    bob.poll().await;
+    alice.poll().await;
+    let channel = alice.general_channel_id(&group_id).await;
+    let missed = || async {
+        let news = bob
+            .invoke_json(
+                "ingest_missed_channel_envelopes",
+                serde_json::json!({ "userId": bob_p.id, "channelId": channel }),
+            )
+            .await;
+        news.as_array()
+            .expect("news")
+            .iter()
+            .map(|n| (n["id"].as_str().expect("id").to_string(), n["mention"].as_str().map(str::to_string)))
+            .collect::<Vec<_>>()
+    };
+
+    alice.send_channel_message_id(&channel, "first").await;
+    let chatter = alice.send_channel_message_id(&channel, "nobody named, not even `@all`").await;
+    assert_eq!(missed().await, vec![(chatter, None)]);
+
+    let at_all = alice.send_channel_message_id(&channel, "@all standup").await;
+    alice.send_channel_message_id(&channel, "newer chatter").await;
+    assert_eq!(missed().await, vec![(at_all, Some("all".to_string()))]);
+
+    let named = alice.send_channel_message_id(&channel, &format!("look @{}", bob_p.username)).await;
+    alice.send_channel_message_id(&channel, "@all lunch").await;
+    assert_eq!(missed().await, vec![(named, Some("user".to_string()))]);
+
+    alice
+        .invoke_json(
+            "create_group_role",
+            serde_json::json!({ "groupId": group_id, "name": "cooks", "mentionable": true, "memberIds": [bob_p.id] }),
+        )
+        .await;
+    let role = alice.send_channel_message_id(&channel, "@cooks dinner").await;
+    alice.send_channel_message_id(&channel, "newer chatter again").await;
+    assert_eq!(missed().await, vec![(role, Some("user".to_string()))]);
+
+    assert!(missed().await.is_empty(), "nothing is reported twice");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn only_a_member_can_mute_and_leaving_drops_the_mute() {

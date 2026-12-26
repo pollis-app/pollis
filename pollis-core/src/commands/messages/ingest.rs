@@ -1442,15 +1442,38 @@ pub async fn ingest_channel_envelopes(
     state: &Arc<AppState>,
 ) -> Result<Vec<super::types::ChannelMessage>> {
     let mark = super::news::mark(state);
-    let ingested = ingest_channel_envelopes_inner(state, &user_id, &channel_id).await;
+    match ingest_channel_for_news(state, &user_id, &channel_id).await? {
+        Some(group) => super::news::take(state, &user_id, &group, mark).await,
+        None => Ok(Vec::new()),
+    }
+}
+
+/// [`ingest_channel_envelopes`] after a realtime outage, whose mention pings were lost: each
+/// conversation's news says whether it mentions this user.
+pub async fn ingest_missed_channel_envelopes(
+    user_id: String,
+    channel_id: String,
+    state: &Arc<AppState>,
+) -> Result<Vec<super::news::MissedNews>> {
+    let mark = super::news::mark(state);
+    match ingest_channel_for_news(state, &user_id, &channel_id).await? {
+        Some(group) => super::news::take_missed(state, &user_id, &group, mark).await,
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Ingest a channel; the MLS group whose news it may report. `None`: not resolved means not a
+/// member, and nothing was stored.
+async fn ingest_channel_for_news(
+    state: &Arc<AppState>,
+    user_id: &str,
+    channel_id: &str,
+) -> Result<Option<String>> {
+    let ingested = ingest_channel_envelopes_inner(state, user_id, channel_id).await;
     // Whether the DS answered, for the offline state the UI shows (#2469).
     crate::commands::offline::note(state, &ingested);
     ingested?;
-    let Some(group) = cached_channel_group(&channel_id) else {
-        // Not resolved means not a member: nothing was stored.
-        return Ok(Vec::new());
-    };
-    super::news::take(state, &user_id, &group, mark).await
+    Ok(cached_channel_group(channel_id))
 }
 
 /// Pull new envelopes for a DM from remote, decrypt, and persist into the local
