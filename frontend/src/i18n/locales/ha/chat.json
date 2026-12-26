@@ -96,6 +96,10 @@
     "allTabLabel_one": "Duka, martani {{count}}",
     "allTabLabel_other": "Duka, martani {{count}}",
     "contextHint": "Danna dama don ganin waɗanda suka mayar da martani",
+    "fromDiscord_one": "Martani {{count}} daga Discord",
+    "fromDiscord_other": "Martani {{count}} daga Discord",
+    "hoverDiscord_one": "Mutum {{count}} ya mayar da martani da {{emoji}} a Discord",
+    "hoverDiscord_other": "Mutane {{count}} sun mayar da martani da {{emoji}} a Discord",
     "hoverMore_one": "{{names}} da ƙarin {{count}} sun mayar da martani da {{emoji}}",
     "hoverMore_other": "{{names}} da ƙarin {{count}} sun mayar da martani da {{emoji}}",
     "hoverNames": "Martani da {{emoji}}: {{names}}",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: Sabon saƙo",
     "mentionTitle": "Sabon ambato",
     "allMentionBody": "Ambato daga {{name}}: @all",
-    "userMentionBody": "Ambato daga {{name}}"
+    "userMentionBody": "Ambato daga {{name}}",
+    "reactionTitleChannel": "{{name}} a #{{channel}}",
+    "reactionBody": "Martani da {{emoji}} ga “{{text}}”",
+    "reactionBodyNoText": "Martani da {{emoji}} ga saƙonka"
   },
   "fileSize": {
     "bytes": "{{size}}B",

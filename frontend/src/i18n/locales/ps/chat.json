@@ -96,6 +96,10 @@
     "allTabLabel_one": "ټول، {{count}} غبرګون",
     "allTabLabel_other": "ټول، {{count}} غبرګونونه",
     "contextHint": "د دې لیدلو لپاره چې چا غبرګون ښودلی، ښي کلیک وکړئ",
+    "fromDiscord_one": "{{count}} غبرګون له Discord څخه",
+    "fromDiscord_other": "{{count}} غبرګونونه له Discord څخه",
+    "hoverDiscord_one": "{{count}} کس په Discord کې په {{emoji}} غبرګون وښود",
+    "hoverDiscord_other": "{{count}} کسانو په Discord کې په {{emoji}} غبرګون وښود",
     "hoverMore_one": "{{names}} او {{count}} نور په {{emoji}} غبرګون وښود",
     "hoverMore_other": "{{names}} او {{count}} نورو په {{emoji}} غبرګون وښود",
     "hoverNames": "{{names}} په {{emoji}} غبرګون وښود",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: نوی پیغام",
     "mentionTitle": "نوې یادونه",
     "allMentionBody": "{{name}} د ‎@all یادونه وکړه",
-    "userMentionBody": "{{name}} ستاسو یادونه وکړه"
+    "userMentionBody": "{{name}} ستاسو یادونه وکړه",
+    "reactionTitleChannel": "{{name}} په #{{channel}} کې",
+    "reactionBody": "«{{text}}» ته یې په {{emoji}} غبرګون وښود",
+    "reactionBodyNoText": "ستاسو پیغام ته یې په {{emoji}} غبرګون وښود"
   },
   "fileSize": {
     "bytes": "{{size}}B",

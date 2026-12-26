@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s 想给你发消息</string>
     <string name="pollis_push_fetching_channel">消息接收</string>
     <string name="pollis_push_fetching_body">正在检查新消息</string>
+    <string name="pollis_push_channel_reactions">回应</string>
+    <string name="pollis_push_reaction_group_title">%1$s（#%2$s）</string>
+    <string name="pollis_push_reaction_body">对“%2$s”回应了 %1$s</string>
+    <string name="pollis_push_reaction_body_no_text">对你的消息回应了 %1$s</string>
 </resources>

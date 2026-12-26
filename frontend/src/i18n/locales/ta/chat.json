@@ -96,6 +96,10 @@
     "allTabLabel_one": "அனைத்தும், {{count}} எதிர்வினை",
     "allTabLabel_other": "அனைத்தும், {{count}} எதிர்வினைகள்",
     "contextHint": "யார் எதிர்வினையாற்றினர் எனப் பார்க்க வலது கிளிக் செய்யவும்",
+    "fromDiscord_one": "Discord-இலிருந்து {{count}} எதிர்வினை",
+    "fromDiscord_other": "Discord-இலிருந்து {{count}} எதிர்வினைகள்",
+    "hoverDiscord_one": "Discord-இல் {{count}} நபர் {{emoji}} மூலம் எதிர்வினையாற்றினார்",
+    "hoverDiscord_other": "Discord-இல் {{count}} பேர் {{emoji}} மூலம் எதிர்வினையாற்றினர்",
     "hoverMore_one": "{{names}} மற்றும் இன்னும் {{count}} பேர் {{emoji}} மூலம் எதிர்வினையாற்றினர்",
     "hoverMore_other": "{{names}} மற்றும் இன்னும் {{count}} பேர் {{emoji}} மூலம் எதிர்வினையாற்றினர்",
     "hoverNames": "{{names}} {{emoji}} மூலம் எதிர்வினையாற்றினர்",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: புதிய செய்தி",
     "mentionTitle": "புதிய குறிப்பிடல்",
     "allMentionBody": "{{name}} @all-ஐக் குறிப்பிட்டார்",
-    "userMentionBody": "{{name}} உங்களைக் குறிப்பிட்டார்"
+    "userMentionBody": "{{name}} உங்களைக் குறிப்பிட்டார்",
+    "reactionTitleChannel": "#{{channel}}-இல் {{name}}",
+    "reactionBody": "“{{text}}” என்பதற்கு {{emoji}} எதிர்வினையாற்றினார்",
+    "reactionBodyNoText": "உங்கள் செய்திக்கு {{emoji}} எதிர்வினையாற்றினார்"
   },
   "fileSize": {
     "bytes": "{{size}}B",

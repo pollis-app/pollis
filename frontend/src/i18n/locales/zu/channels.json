@@ -22,6 +22,7 @@
     "inviteMember": "Mema abantu",
     "joinRequests": "Izicelo zokujoyina",
     "bots": "Ama-bot",
+    "roles": "Izindima",
     "leave": "Shiya iqembu",
     "inCall_one": "{{count}} kukholi",
     "inCall_other": "{{count}} kukholi"
@@ -119,7 +120,8 @@
       "revokeLabel": "Hoxisa isimemo sika-{{name}}",
       "revokeFailed": "Ayikwazanga ukuhoxisa isimemo."
     },
-    "resetAlias": "Setha kabusha igama lokuzisholo"
+    "resetAlias": "Setha kabusha igama lokuzisholo",
+    "roleFailed": "Ayikwazanga ukushintsha indima yakhe."
   },
   "kickMember": {
     "pageTitle": "Susa Ilungu",
@@ -244,10 +246,13 @@
     },
     "pairing": {
       "commandLabel": "Qhuba lokhu emshinini we-bot",
-      "machineNotice": "I-bot isebenza kulowo mshini futhi igcina okhiye bayo lapho. Ingafunda konke ekwamukelayo, ngakho sebenzisa umshini owulawulayo."
+      "machineNotice": "I-bot isebenza kulowo mshini futhi igcina okhiye bayo lapho. Ingafunda konke ekwamukelayo, ngakho sebenzisa umshini owulawulayo.",
+      "codeLabel": "Ikhodi ephrintwe yi-App"
     },
     "create": {
       "pageTitle": "Engeza i-bot — {{group}}",
+      "leadTitle": "Engeza i-bot",
+      "lead": "Qhuba i-App ye-bot emshinini ozoyibamba: yichofoze kabili, noma uyiqale ku-terminal. Okokuqala uma isebenza iphrinta ikhodi; bhala leyo khodi lapha.",
       "nameLabel": "Igama le-bot",
       "submit": "Engeza i-bot",
       "submitting": "Iyengeza…",
@@ -262,12 +267,14 @@
     "addHost": {
       "pageTitle": "Engeza umshini — {{bot}}",
       "leadTitle": "Engeza umshini",
+      "lead": "Umshini wesibili ugcina i-{{bot}} isebenza uma omunye ucisha. Qhuba i-App ye-bot lapho ngomyalo ongezansi; iphrinta ikhodi ozoyibhala lapha. Omunye wemishini yamanje ye-bot uwunikeza okhiye be-bot.",
       "submit": "Engeza umshini",
       "submitting": "Iyengeza…",
       "failed": "Ayikwazanga ukwengeza umshini."
     },
     "detail": {
       "hostsHeading": "Imishini",
+      "hostsDescription": "Lawa amakhompyutha aqhuba le bot. Umshini ngamunye uphethe okhiye be-bot futhi ungafunda lokho ekwamukelayo.",
       "hostsEmpty": "Le bot ayinamshini.",
       "lastSeen": "Igcine ukubonwa {{time}}",
       "neverSeen": "Ayikabonwa",
@@ -346,6 +353,7 @@
       "seq": "Imvume {{seq}}",
       "marks": {
         "development": "Ukwakhiwa kokuthuthukisa",
+        "noEgress": "Ayinayo i-inthanethi ngaphandle kwe-Pollis",
         "autoUpdate": "Izibuyekezo ziyazivumela"
       },
       "triggers": {
@@ -520,6 +528,7 @@
       "fixed": "Ngeke ukwazi ukukushintsha lokhu kamuva.",
       "membersLabel": "Abantu ozobengeza",
       "membersHint": "Ukuso. Ungengeza abanye abantu kamuva.",
+      "membersHintRoles": "Ukuso. Indima yengeza wonke umuntu onayo, manje nakamuva.",
       "membersNone": "Akekho omunye eqenjini okwamanje. Ungengeza abantu kamuva."
     },
     "members": {
@@ -578,6 +587,82 @@
       "deleteFailed": "Akukwazanga ukususa isiteshi.",
       "memberCount_one": "Ilungu elingu-{{count}}",
       "memberCount_other": "Amalungu angu-{{count}}"
+    }
+  },
+  "roles": {
+    "pageTitle": "Izindima — {{group}}",
+    "intro": "Indima isho abanye babantu abakuleli qembu, njengo-@moderators. Ukuyibhala esiteshini kwazisa wonke umuntu onayo okwazi ukubona leso siteshi. Umphathi yindima ezakhelwe ngaphakathi: abaphathi baphatha iqembu. Ezinye izindima azinikezi zimvume ezengeziwe.",
+    "adminOnly": "Abaphathi baleli qembu kuphela abaphatha izindima zalo.",
+    "new": "Indima entsha",
+    "loadFailed": "Ayikwazanga ukulayisha izindima.",
+    "notFound": "Le ndima ayisekho.",
+    "people_one": "Umuntu ongu-{{count}}",
+    "people_other": "Abantu abangu-{{count}}",
+    "adminsOnlyMark": "Abaphathi kuphela abangayibalula",
+    "fromDiscord": "Kusuka ku-Discord",
+    "builtIn": "Yangaphakathi",
+    "name": {
+      "label": "Igama",
+      "placeholder": "moderators",
+      "hint": "Izinhlamvu, izinombolo, - kanye no-_. Izikhala ziba ngu-."
+    },
+    "mention": {
+      "label": "Ubani ongayibalula",
+      "anyone": "Noma ubani eqenjini",
+      "anyoneDetail": "Wonke umuntu onale ndima okwazi ukubona isiteshi uyaziswa.",
+      "admins": "Abaphathi kuphela",
+      "adminsDetail": "Uma omunye umuntu eyibhala, ivela njengombhalo nje futhi ayazisi muntu.",
+      "failed": "Ayikwazanga ukulondoloza lokho."
+    },
+    "create": {
+      "pageTitle": "Indima entsha — {{group}}",
+      "membersLabel": "Abantu abanayo",
+      "membersHint": "Ungengeza abanye abantu kamuva.",
+      "membersNone": "Akekho muntu eqenjini okwamanje. Ungengeza abantu kamuva.",
+      "submit": "Dala indima",
+      "submitting": "Iyadala…",
+      "failed": "Ayikwazanga ukudala indima."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Londoloza igama",
+      "renaming": "Iyalondoloza…",
+      "renameFailed": "Ayikwazanga ukushintsha igama lendima.",
+      "fromDiscordLead": "Yenziwe ngendima ye-Discord. Abantu abanayo bajoyina njengoba bexhuma ama-akhawunti abo e-Discord.",
+      "membersEmpty": "Akekho onale ndima okwamanje.",
+      "addPeople": "Engeza abantu",
+      "remove": "Susa",
+      "removeLabel": "Susa u-{{name}} ku-@{{role}}",
+      "removing": "Kuyasuswa…",
+      "removeFailed": "Ayikwazanga ukumsusa.",
+      "adminLead": "Abaphathi baphatha iqembu: izilungiselelo zalo, iziteshi, abantu nezindima. Abaphathi kuphela abangengeza noma basuse abaphathi."
+    },
+    "delete": {
+      "heading": "Susa indima",
+      "question": "Susa i-@{{name}}?",
+      "consequence": "Abantu bayo bahlala eqenjini, nemilayezo eyibalulayo ihlala injalo.",
+      "confirm": "Susa indima",
+      "deleting": "Kuyasuswa…",
+      "failed": "Ayikwazanga ukususa indima."
+    },
+    "add": {
+      "pageTitle": "Engeza abantu — @{{name}}",
+      "lead": "Ubani okufanele abe no-@{{name}}?",
+      "nobody": "Wonke umuntu eqenjini usevele enayo.",
+      "submit": "Engeza",
+      "adding": "Iyengeza…",
+      "failed": "Ayikwazanga ukubengeza."
+    },
+    "picker": {
+      "option_one": "@{{name}} · umuntu ongu-{{count}}",
+      "option_other": "@{{name}} · abantu abangu-{{count}}"
+    },
+    "adminName": "Umphathi",
+    "profile": {
+      "heading": "Izindima",
+      "lead": "Khetha izindima zika-{{name}}. Abaphathi baphatha iqembu; ezinye izindima ngezokubalula neziteshi eziyimfihlo.",
+      "none": "Azikho izindima",
+      "failed": "Ayikwazanga ukushintsha izindima zakhe."
     }
   }
 }

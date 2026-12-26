@@ -221,7 +221,7 @@
 
         <p>Before a message leaves your device, it is sealed in a digital envelope that only the people you're writing to can open. We can't open it, and neither could anyone who broke into our servers. This works the same on computers and phones.</p>
 
-        <p>In a group, only current members can open its messages. Someone who joins later can read what's said from then on, and what the group has pinned, but not earlier messages. That's on purpose.</p>
+        <p>In a group, only current members can open its messages. Someone who joins later can read what's said from then on, what the group has pinned, and any history the group moved in from Discord, but not earlier Pollis messages. That's on purpose.</p>
 
         <h2>Little on the outside of the envelope</h2>
 
@@ -231,7 +231,7 @@
 
         <p>If someone's cryptographic key changes without explanation (the kind of swap an attacker on our servers would try), Pollis catches it. A notice appears in your chat with them, on desktop and phone alike, so you can check with them another way. A warning shield also appears next to their name in your direct messages and member lists, in both apps.</p>
 
-        <p>You verify a person once on each of your devices, and that device then treats them as verified in every conversation until their key changes.</p>
+        <p>You verify a person once, on any of your devices, and all of them then treat that person as verified in every conversation until their key changes.</p>
 
         <h2>Your PIN and your Secret Key</h2>
 
@@ -275,7 +275,7 @@
 
         <h2>What the server sees, and what it doesn't</h2>
 
-        <p>The server sees who is in which group and secret channel, who talks to whom, and how big messages are, the way a mail carrier sees addresses on envelopes. It also sees how conversations are organised: group and channel names and descriptions, avatars, custom emoji, emoji reactions (who reacted with which emoji), who pinned a message, and settings such as mutes and blocks. It does not see what is inside, and unlike a paper envelope, this one cannot be steamed open.</p>
+        <p>The server sees who is in which group and secret channel, who talks to whom, and how big messages are, the way a mail carrier sees addresses on envelopes. It also sees how conversations are organised: group and channel names and descriptions, roles and who has them, avatars, custom emoji, emoji reactions (who reacted with which emoji), who pinned a message, and settings such as mutes and blocks. It does not see what is inside, and unlike a paper envelope, this one cannot be steamed open.</p>
 
         <p>Pollis also limits what those addresses reveal. Stored message records never name their author: messages, edits, deletions and read receipts are all stored with a placeholder where the sender would be, and the recipient learns who wrote each one from a signature inside the sealed contents. This covers stored records, not the moment of sending: the delivery service still checks that you are a member of the conversation when you send, and that check names you.</p>
 
@@ -315,7 +315,7 @@
 
         <p>The PIN is turned into a key with <strong>Argon2id</strong>, a deliberately slow, memory-hard function. Pollis tunes it to 64 MiB of memory and about a quarter of a second per attempt on a typical computer. Inside the app, ten wrong tries delete the encrypted keys from the device. That limit does not apply to an attacker who has copied the encrypted keystore and guesses offline: ten thousand PINs at a quarter second each is under an hour of computation. The PIN slows an attacker down; the keychain and your device's own lock and disk encryption are what keep the keystore out of their hands. The keys themselves are wrapped with <strong>XChaCha20-Poly1305</strong>, whose long random nonce rules out accidental nonce reuse.</p>
 
-        <p>One trade-off applies to phones. So that a notification can show who wrote and what while the app is locked, the phone apps by default keep a copy of the database key in the phone's secure key store, outside the PIN. The PIN is then a lock on the app rather than on the data, the same model Signal and WhatsApp use. Setting notification content to show nothing removes that copy. The desktop apps never keep one.</p>
+        <p>One trade-off applies to phones. So that a notification can show who wrote and what while the app is locked, and so that Android can finish sending a message after you close the app, the phone apps by default keep a copy of the database key in the phone's secure key store, outside the PIN. The PIN is then a lock on the app rather than on the data, the same model Signal and WhatsApp use. Setting notification content to show nothing removes that copy. The desktop apps never keep one.</p>
 
         <h2>The Secret Key</h2>
 
@@ -355,7 +355,7 @@
 
         <p>Voice chat, in the desktop app, is end-to-end encrypted as well. The connection to our LiveKit server uses DTLS-SRTP, like every WebRTC app (Slack Huddles, Teams, Google Meet). That encryption ends at the server: LiveKit is a selective forwarding unit (SFU) that receives each participant's audio and forwards it, and in a normal deployment it sees the audio in plaintext. Pollis adds a second layer: each audio frame is encrypted with <strong>AES-128-GCM</strong> after Opus compression and before it leaves the device, using libwebrtc's <code>FrameCryptor</code> through the LiveKit Rust crate. The SFU can still route packets, since headers stay readable, but the payload is ciphertext. Discord's 2024 DAVE protocol and the LiveKit JavaScript SDK's <code>setupE2EE</code> use the same approach.</p>
 
-        <p>The voice key comes from the MLS group that protects the group's text. Pollis takes the MLS exporter secret at the current epoch with the label <code>pollis/voice/v1</code> and the epoch number as context, and uses the resulting 32 bytes as the channel's voice key. Every group member already has the exporter secret, so every member derives the same key and the server never sees it. When membership changes, MLS advances the epoch and Pollis rotates the voice key on the live call without reconnecting: new members hear audio from the new epoch, and removed members cannot decrypt audio sent under the new key. The defaults match the LiveKit JavaScript SDK so other clients could interoperate. Voice encryption is always on and cannot be turned off.</p>
+        <p>The voice key comes from the MLS group that protects the group's text. Pollis takes the MLS exporter secret at the current epoch with the label <code>pollis/voice/v1</code> and the epoch number as context, and uses the resulting 32 bytes as the channel's voice key. Every member of that MLS group already has the exporter secret, so they all derive the same key and the server never sees it. A secret channel has its own MLS group, so only its members can hear its calls. When membership changes, MLS advances the epoch and Pollis rotates the voice key on the live call without reconnecting: new members hear audio from the new epoch, and removed members cannot decrypt audio sent under the new key. The defaults match the LiveKit JavaScript SDK so other clients could interoperate. Voice encryption is always on and cannot be turned off.</p>
 
         <h2>What the server can and can't do</h2>
 
@@ -367,7 +367,7 @@
 
         <h2>No backup, on purpose</h2>
 
-        <p>There is no backup of message history: MLS's forward secrecy means a new device cannot decrypt messages from before it joined, and Pollis deliberately keeps no server-side or key backup. The one way to bring old messages to a new device is to copy them from another of your own devices: you approve it on that device with your PIN, the history travels sealed end to end, and no key moves.</p>
+        <p>There is no backup of message history: MLS's forward secrecy means a new device cannot decrypt messages from before it joined, and Pollis deliberately keeps no server-side or key backup. The one way to bring old Pollis messages to a new device is to copy them from another of your own devices (history a group moved in from Discord is read again from the group): you approve it on that device with your PIN, the history travels sealed end to end, and no key moves.</p>
 
         <p>If you forget your PIN and have lost your Secret Key and every other device, your messages and groups cannot be recovered; you can only start the account over. These are deliberate trade-offs of convenience for privacy.</p>
 

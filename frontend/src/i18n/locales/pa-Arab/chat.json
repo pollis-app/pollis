@@ -96,6 +96,10 @@
     "allTabLabel_one": "سارے، {{count}} ردعمل",
     "allTabLabel_other": "سارے، {{count}} ردعمل",
     "contextHint": "کس نے ردعمل دتا ویکھن لئی رائٹ کلک کرو",
+    "fromDiscord_one": "Discord توں {{count}} ردعمل",
+    "fromDiscord_other": "Discord توں {{count}} ردعمل",
+    "hoverDiscord_one": "Discord تے {{count}} بندے نے {{emoji}} نال ردعمل دتا",
+    "hoverDiscord_other": "Discord تے {{count}} لوکاں نے {{emoji}} نال ردعمل دتا",
     "hoverMore_one": "{{names}} تے {{count}} ہور نے {{emoji}} نال ردعمل دتا",
     "hoverMore_other": "{{names}} تے {{count}} ہور نے {{emoji}} نال ردعمل دتا",
     "hoverNames": "{{names}} نے {{emoji}} نال ردعمل دتا",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: نواں سنیہا",
     "mentionTitle": "نواں مینشن",
     "allMentionBody": "{{name}} نے ‎@all نوں مینشن کیتا",
-    "userMentionBody": "{{name}} نے تہانوں مینشن کیتا"
+    "userMentionBody": "{{name}} نے تہانوں مینشن کیتا",
+    "reactionTitleChannel": "{{name}}، ‎#{{channel}} وچ",
+    "reactionBody": "“{{text}}” تے {{emoji}} نال ردعمل دتا",
+    "reactionBodyNoText": "تہاڈے سنیہے تے {{emoji}} نال ردعمل دتا"
   },
   "fileSize": {
     "bytes": "{{size}}B",

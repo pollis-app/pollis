@@ -21,6 +21,7 @@
     "inviteMember": "Ké sí àwọn ènìyàn",
     "joinRequests": "Àwọn ìbéèrè ìdarapọ̀",
     "bots": "Àwọn bọ́ọ̀tì",
+    "roles": "Ipò",
     "leave": "Kúrò nínú ẹgbẹ́",
     "inCall_other": "{{count}} wà lórí ìpè"
   },
@@ -117,7 +118,8 @@
       "revokeLabel": "Fagilé ìkésíni fún {{name}}",
       "revokeFailed": "Kò ṣeé ṣe láti fagilé ìkésíni náà."
     },
-    "resetAlias": "Tún orúkọ àpèjẹ ṣe"
+    "resetAlias": "Tún orúkọ àpèjẹ ṣe",
+    "roleFailed": "A kò lè yí ipò rẹ̀ padà."
   },
   "kickMember": {
     "pageTitle": "Yọ Ọmọ ẹgbẹ́ Kúrò",
@@ -235,10 +237,13 @@
     },
     "pairing": {
       "commandLabel": "Ṣiṣẹ́ èyí lórí ẹ̀rọ bọ́ọ̀tì náà",
-      "machineNotice": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ yẹn, ó sì ń tọ́jú àwọn kọ́kọ́rọ́ rẹ̀ síbẹ̀. Ó lè ka gbogbo ohun tí ó bá gbà, nítorí náà lo ẹ̀rọ tí o ń darí."
+      "machineNotice": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ yẹn, ó sì ń tọ́jú àwọn kọ́kọ́rọ́ rẹ̀ síbẹ̀. Ó lè ka gbogbo ohun tí ó bá gbà, nítorí náà lo ẹ̀rọ tí o ń darí.",
+      "codeLabel": "Kóòdù tí App náà tẹ̀ jáde"
     },
     "create": {
       "pageTitle": "Fi bọ́ọ̀tì kún — {{group}}",
+      "leadTitle": "Fi bọ́ọ̀tì kún",
+      "lead": "Ṣiṣẹ́ App bọ́ọ̀tì náà lórí ẹ̀rọ tí yóò jẹ́ agbàlejò rẹ̀: tẹ̀ ẹ́ lẹ́ẹ̀mejì, tàbí bẹ̀rẹ̀ rẹ̀ nínú terminal. Ní ìgbà àkọ́kọ́ tí ó bá ṣiṣẹ́, yóò tẹ kóòdù kan jáde; tẹ kóòdù náà síbí.",
       "nameLabel": "Orúkọ bọ́ọ̀tì",
       "submit": "Fi bọ́ọ̀tì kún",
       "submitting": "Ó ń fi kún…",
@@ -253,12 +258,14 @@
     "addHost": {
       "pageTitle": "Fi ẹ̀rọ agbàlejò kún — {{bot}}",
       "leadTitle": "Fi ẹ̀rọ agbàlejò kún",
+      "lead": "Ẹ̀rọ kejì máa ń jẹ́ kí {{bot}} máa ṣiṣẹ́ lọ nígbà tí ọ̀kan bá dúró. Ṣiṣẹ́ App bọ́ọ̀tì náà níbẹ̀ pẹ̀lú àṣẹ tó wà nísàlẹ̀; yóò tẹ kóòdù jáde tí o máa tẹ̀ síbí. Ọ̀kan nínú àwọn ẹ̀rọ agbàlejò bọ́ọ̀tì náà lọ́wọ́lọ́wọ́ yóò fún un ní àwọn kọ́kọ́rọ́ bọ́ọ̀tì náà.",
       "submit": "Fi ẹ̀rọ agbàlejò kún",
       "submitting": "Ó ń fi kún…",
       "failed": "A kò lè fi ẹ̀rọ agbàlejò náà kún."
     },
     "detail": {
       "hostsHeading": "Àwọn ẹ̀rọ agbàlejò",
+      "hostsDescription": "Ẹ̀rọ agbàlejò jẹ́ kọ̀ǹpútà tó ń ṣiṣẹ́ bọ́ọ̀tì yìí. Ọ̀kọ̀ọ̀kan ní àwọn kọ́kọ́rọ́ bọ́ọ̀tì náà, ó sì lè ka ohun tí ó bá gbà.",
       "hostsEmpty": "Bọ́ọ̀tì yìí kò ní ẹ̀rọ agbàlejò kankan.",
       "lastSeen": "A rí i kẹ́yìn {{time}}",
       "neverSeen": "A kò tíì rí i",
@@ -337,6 +344,7 @@
       "seq": "Ìfọwọ́sí {{seq}}",
       "marks": {
         "development": "Àkọ́kọ́ ìdàgbàsókè",
+        "noEgress": "Kò ní àyè sí íńtánẹ́ẹ̀tì níta Pollis",
         "autoUpdate": "Àwọn àtúnṣe ń fọwọ́ sí ara wọn"
       },
       "triggers": {
@@ -508,6 +516,7 @@
       "fixed": "O kò lè yí èyí padà lẹ́yìn náà.",
       "membersLabel": "Àwọn ènìyàn láti fi kún un",
       "membersHint": "O wà nínú rẹ̀. O lè fi àwọn ènìyàn míì kún un lẹ́yìn náà.",
+      "membersHintRoles": "O wà nínú rẹ̀. Ipò kan máa ń fi gbogbo ẹni tó ní in kún un, nísinsìnyí àti lẹ́yìn náà.",
       "membersNone": "Kò tíì sí ẹlòmíràn nínú ẹgbẹ́. O lè fi àwọn ènìyàn kún un lẹ́yìn náà."
     },
     "members": {
@@ -564,6 +573,80 @@
       "deleting": "Ó ń pa á rẹ́…",
       "deleteFailed": "A kò lè pa ìkànnì náà rẹ́.",
       "memberCount_other": "Ọmọ ẹgbẹ́ {{count}}"
+    }
+  },
+  "roles": {
+    "pageTitle": "Ipò — {{group}}",
+    "intro": "Ipò kan ń tọ́ka sí àwọn kan nínú ẹgbẹ́ yìí, bíi @moderators. Kíkọ ọ́ sínú ìkànnì kan máa fi tó gbogbo ẹni tó ní ipò náà tó lè rí ìkànnì yẹn létí. Alábòójútó jẹ́ ipò tó ti wà tẹ́lẹ̀: àwọn alábòójútó ló ń ṣàkóso ẹgbẹ́. Àwọn ipò yòókù kì í fúnni ní àṣẹ àfikún.",
+    "adminOnly": "Àwọn alábòójútó ẹgbẹ́ yìí nìkan ló ń ṣàkóso àwọn ipò rẹ̀.",
+    "new": "Ipò tuntun",
+    "loadFailed": "A kò lè gbé àwọn ipò wá.",
+    "notFound": "Ipò yìí kò sí mọ́.",
+    "people_other": "Ènìyàn {{count}}",
+    "adminsOnlyMark": "Alábòójútó nìkan ló lè dárúkọ rẹ̀",
+    "fromDiscord": "Láti Discord",
+    "builtIn": "Ó ti wà tẹ́lẹ̀",
+    "name": {
+      "label": "Orúkọ",
+      "placeholder": "moderators",
+      "hint": "Lẹ́tà, nọ́mbà, - àti _. Àlàfo máa ń di -."
+    },
+    "mention": {
+      "label": "Ta ló lè dárúkọ rẹ̀",
+      "anyone": "Ẹnikẹ́ni nínú ẹgbẹ́",
+      "anyoneDetail": "A máa fi tó gbogbo ẹni tó ní ipò náà tó lè rí ìkànnì náà létí.",
+      "admins": "Alábòójútó nìkan",
+      "adminsDetail": "Tí ẹlòmíràn bá kọ ọ́, yóò hàn bí ọ̀rọ̀ lásán, kò sì ní fi tó ẹnikẹ́ni létí.",
+      "failed": "A kò lè fi ìyẹn pamọ́."
+    },
+    "create": {
+      "pageTitle": "Ipò tuntun — {{group}}",
+      "membersLabel": "Àwọn tó ní in",
+      "membersHint": "O lè fi àwọn ènìyàn míì kún un lẹ́yìn náà.",
+      "membersNone": "Kò tíì sí ẹnikẹ́ni nínú ẹgbẹ́. O lè fi àwọn ènìyàn kún un lẹ́yìn náà.",
+      "submit": "Ṣẹ̀dá ipò",
+      "submitting": "Ó ń ṣẹ̀dá…",
+      "failed": "A kò lè ṣẹ̀dá ipò náà."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Fi orúkọ pamọ́",
+      "renaming": "Ó ń fi pamọ́…",
+      "renameFailed": "A kò lè yí orúkọ ipò náà padà.",
+      "fromDiscordLead": "A ṣe é láti inú ipò Discord kan. Àwọn tó ní in ń wọ inú rẹ̀ bí wọ́n ṣe ń so àkáǹtì Discord wọn pọ̀.",
+      "membersEmpty": "Kò tíì sí ẹni tó ní ipò yìí.",
+      "addPeople": "Fi ènìyàn kún un",
+      "remove": "Yọ ọ́ kúrò",
+      "removeLabel": "Yọ {{name}} kúrò nínú @{{role}}",
+      "removing": "Ó ń yọ ọ́ kúrò…",
+      "removeFailed": "A kò lè yọ ọ́ kúrò.",
+      "adminLead": "Àwọn alábòójútó ló ń ṣàkóso ẹgbẹ́: ètò rẹ̀, àwọn ìkànnì, ènìyàn àti ipò rẹ̀. Àwọn alábòójútó nìkan ló lè fi alábòójútó kún un tàbí yọ wọ́n kúrò."
+    },
+    "delete": {
+      "heading": "Pa ipò rẹ́",
+      "question": "Pa @{{name}} rẹ́?",
+      "consequence": "Àwọn ènìyàn rẹ̀ yóò wà nínú ẹgbẹ́ náà, àwọn ìfiránṣẹ́ tó dárúkọ rẹ̀ yóò sì wà bí wọ́n ṣe wà.",
+      "confirm": "Pa ipò rẹ́",
+      "deleting": "Ó ń pa á rẹ́…",
+      "failed": "A kò lè pa ipò náà rẹ́."
+    },
+    "add": {
+      "pageTitle": "Fi ènìyàn kún un — @{{name}}",
+      "lead": "Ta ló yẹ kó ní @{{name}}?",
+      "nobody": "Gbogbo ènìyàn nínú ẹgbẹ́ ti ní in tẹ́lẹ̀.",
+      "submit": "Fi kún un",
+      "adding": "Ó ń fi kún un…",
+      "failed": "A kò lè fi wọ́n kún un."
+    },
+    "picker": {
+      "option_other": "@{{name}} · ènìyàn {{count}}"
+    },
+    "adminName": "Alábòójútó",
+    "profile": {
+      "heading": "Ipò",
+      "lead": "Yan àwọn ipò tí {{name}} ní. Àwọn alábòójútó ló ń ṣàkóso ẹgbẹ́; àwọn ipò yòókù wà fún dídárúkọ àti ìkànnì àṣírí.",
+      "none": "Kò sí ipò",
+      "failed": "A kò lè yí àwọn ipò rẹ̀ padà."
     }
   }
 }

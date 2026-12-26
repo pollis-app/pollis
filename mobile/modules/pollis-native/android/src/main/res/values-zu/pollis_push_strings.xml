@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s ufuna ukukuthumelela umlayezo</string>
     <string name="pollis_push_fetching_channel">Ukulethwa kwemilayezo</string>
     <string name="pollis_push_fetching_body">Ihlola imilayezo emisha</string>
+    <string name="pollis_push_channel_reactions">Ukusabela</string>
+    <string name="pollis_push_reaction_group_title">%1$s ku-#%2$s</string>
+    <string name="pollis_push_reaction_body">Usabele nge-%1$s kokuthi “%2$s”</string>
+    <string name="pollis_push_reaction_body_no_text">Usabele nge-%1$s emlayezweni wakho</string>
 </resources>

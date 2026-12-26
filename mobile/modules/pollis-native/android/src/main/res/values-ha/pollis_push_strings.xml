@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s na son aiko muku da saƙo</string>
     <string name="pollis_push_fetching_channel">Isar da saƙonni</string>
     <string name="pollis_push_fetching_body">Ana duba sababbin saƙonni</string>
+    <string name="pollis_push_channel_reactions">Martani</string>
+    <string name="pollis_push_reaction_group_title">%1$s a #%2$s</string>
+    <string name="pollis_push_reaction_body">Martani da %1$s ga “%2$s”</string>
+    <string name="pollis_push_reaction_body_no_text">Martani da %1$s ga saƙonka</string>
 </resources>

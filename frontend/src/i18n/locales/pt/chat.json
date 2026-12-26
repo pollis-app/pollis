@@ -96,6 +96,12 @@
     "allTabLabel_one": "Todas, {{count}} reação",
     "allTabLabel_other": "Todas, {{count}} reações",
     "contextHint": "Clique com o botão direito para ver quem reagiu",
+    "fromDiscord_one": "{{count}} reação do Discord",
+    "fromDiscord_many": "{{count}} reações do Discord",
+    "fromDiscord_other": "{{count}} reações do Discord",
+    "hoverDiscord_one": "{{count}} pessoa reagiu com {{emoji}} no Discord",
+    "hoverDiscord_many": "{{count}} pessoas reagiram com {{emoji}} no Discord",
+    "hoverDiscord_other": "{{count}} pessoas reagiram com {{emoji}} no Discord",
     "hoverMore_one": "{{names}} e mais {{count}} pessoa reagiram com {{emoji}}",
     "hoverMore_other": "{{names}} e mais {{count}} pessoas reagiram com {{emoji}}",
     "hoverNames": "{{names}} reagiu com {{emoji}}",
@@ -192,7 +198,10 @@
     "newMessageBody": "{{name}}: Nova mensagem",
     "mentionTitle": "Nova menção",
     "allMentionBody": "{{name}} mencionou @all",
-    "userMentionBody": "{{name}} mencionou-o"
+    "userMentionBody": "{{name}} mencionou-o",
+    "reactionTitleChannel": "{{name}} em #{{channel}}",
+    "reactionBody": "Reagiu com {{emoji}} a “{{text}}”",
+    "reactionBodyNoText": "Reagiu com {{emoji}} à sua mensagem"
   },
   "fileSize": {
     "bytes": "{{size}} B",

@@ -82,7 +82,12 @@
     "desktopLabel": "Ìfitónilétí lórí kọ̀ǹpútà",
     "soundEffectsLabel": "Àwọn ohùn ìpa",
     "callTakeoverLabel": "Ìpè tó ń wọlé lójú gbogbo ìbòjú",
-    "callTakeoverDescription": "Nígbà tí ẹnìkan bá pè ọ́ nínú ìfiránṣẹ́ àdáni, ìpè náà máa gba gbogbo ojú ẹ̀rọ pẹ̀lú Gbà àti Kọ̀, lẹ́yìn náà ó máa dá ọ padà sí ibi tí o wà. Bí ó bá wà ní pípa: ìkìlọ̀ ọ̀pá ipò, agogo àti ìfitónilétí ṣì máa dé bí ó ṣe máa ń rí."
+    "callTakeoverDescription": "Nígbà tí ẹnìkan bá pè ọ́ nínú ìfiránṣẹ́ àdáni, ìpè náà máa gba gbogbo ojú ẹ̀rọ pẹ̀lú Gbà àti Kọ̀, lẹ́yìn náà ó máa dá ọ padà sí ibi tí o wà. Bí ó bá wà ní pípa: ìkìlọ̀ ọ̀pá ipò, agogo àti ìfitónilétí ṣì máa dé bí ó ṣe máa ń rí.",
+    "reactionsLabel": "Àmì ìmọ̀lára sí àwọn ìfiránṣẹ́ mi",
+    "reactionsDescription": "Yan àwọn àmì ìmọ̀lára sí ìfiránṣẹ́ rẹ tí a máa fi tó ọ létí, lórí kọ̀ǹpútà yìí àti lórí fóònù rẹ.",
+    "reactionsOff": "Pípa",
+    "reactionsDms": "Ìfiránṣẹ́ àdáni nìkan",
+    "reactionsAll": "Ìfiránṣẹ́ àdáni àti ìkànnì"
   },
   "readReceipts": {
     "heading": "Ìwé-ẹ̀rí kíkà",

@@ -82,7 +82,12 @@
     "desktopLabel": "Izaziso zedeskithophu",
     "soundEffectsLabel": "Imisindo",
     "callTakeoverLabel": "Amakholi angenayo esikrinini esigcwele",
-    "callTakeoverDescription": "Uma othile ekushayela ku-DM, ikholi ithatha isikrini sonke ngokuthi Yamukela nokuthi Yenqaba, bese ikubuyisela lapho ubukhona. Uma kuvaliwe: isexwayiso sebha yesimo, ithoni yokukhala nesaziso kusafika njengokujwayelekile."
+    "callTakeoverDescription": "Uma othile ekushayela ku-DM, ikholi ithatha isikrini sonke ngokuthi Yamukela nokuthi Yenqaba, bese ikubuyisela lapho ubukhona. Uma kuvaliwe: isexwayiso sebha yesimo, ithoni yokukhala nesaziso kusafika njengokujwayelekile.",
+    "reactionsLabel": "Ukusabela emilayezweni yami",
+    "reactionsDescription": "Khetha ukuthi yikuphi ukusabela emilayezweni yakho okuzokwazisa, kule khompyutha nasefonini yakho.",
+    "reactionsOff": "Kuvaliwe",
+    "reactionsDms": "Imilayezo eqondile kuphela",
+    "reactionsAll": "Imilayezo eqondile neziteshi"
   },
   "readReceipts": {
     "heading": "Izaziso zokufundwa",

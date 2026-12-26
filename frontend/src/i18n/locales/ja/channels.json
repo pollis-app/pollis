@@ -21,6 +21,7 @@
     "inviteMember": "メンバーを招待",
     "joinRequests": "参加リクエスト",
     "bots": "ボット",
+    "roles": "ロール",
     "leave": "グループを退出",
     "inCall_other": "{{count}}人が通話中"
   },
@@ -117,7 +118,8 @@
       "revokeLabel": "{{name}}への招待を取り消す",
       "revokeFailed": "招待を取り消せませんでした。"
     },
-    "resetAlias": "名前をリセット"
+    "resetAlias": "名前をリセット",
+    "roleFailed": "ロールを変更できませんでした。"
   },
   "kickMember": {
     "pageTitle": "メンバーを削除",
@@ -235,10 +237,13 @@
     },
     "pairing": {
       "commandLabel": "ボットのマシンで次を実行します",
-      "machineNotice": "ボットはそのマシンで動作し、鍵もそこに保存します。受信したものはすべて読めるため、自分が管理するマシンを使ってください。"
+      "machineNotice": "ボットはそのマシンで動作し、鍵もそこに保存します。受信したものはすべて読めるため、自分が管理するマシンを使ってください。",
+      "codeLabel": "アプリに表示されたコード"
     },
     "create": {
       "pageTitle": "ボットを追加 — {{group}}",
+      "leadTitle": "ボットを追加",
+      "lead": "ボットをホストするマシンで、ボットのアプリを実行します。ダブルクリックするか、ターミナルで起動してください。初回の実行時にコードが表示されるので、ここに入力します。",
       "nameLabel": "ボット名",
       "submit": "ボットを追加",
       "submitting": "追加中…",
@@ -253,12 +258,14 @@
     "addHost": {
       "pageTitle": "ホストを追加 — {{bot}}",
       "leadTitle": "ホストを追加",
+      "lead": "2 台目のマシンがあれば、1 台が停止しても {{bot}} は動き続けます。そのマシンで下のコマンドを使ってボットのアプリを実行すると、ここに入力するコードが表示されます。ボットの鍵は、現在のホストのいずれかから渡されます。",
       "submit": "ホストを追加",
       "submitting": "追加中…",
       "failed": "ホストを追加できませんでした。"
     },
     "detail": {
       "hostsHeading": "ホスト",
+      "hostsDescription": "ホストとは、このボットを実行しているコンピューターです。各ホストはボットの鍵を持ち、ボットが受信した内容を読めます。",
       "hostsEmpty": "このボットにはホストがありません。",
       "lastSeen": "最終確認：{{time}}",
       "neverSeen": "まだ確認されていません",
@@ -337,6 +344,7 @@
       "seq": "承認 {{seq}}",
       "marks": {
         "development": "開発ビルド",
+        "noEgress": "Pollis 以外のインターネット接続なし",
         "autoUpdate": "更新は自動で承認されます"
       },
       "triggers": {
@@ -508,6 +516,7 @@
       "fixed": "あとから変更することはできません。",
       "membersLabel": "追加する人",
       "membersHint": "あなたは参加しています。あとから人を追加することもできます。",
+      "membersHintRoles": "あなたは参加しています。ロールを追加すると、そのロールを持つ人が今後の人も含めて全員追加されます。",
       "membersNone": "グループにはまだほかに誰もいません。あとから追加できます。"
     },
     "members": {
@@ -564,6 +573,80 @@
       "deleting": "削除中…",
       "deleteFailed": "チャンネルを削除できませんでした。",
       "memberCount_other": "メンバー {{count}} 人"
+    }
+  },
+  "roles": {
+    "pageTitle": "ロール — {{group}}",
+    "intro": "ロールは、@moderators のように、このグループの一部の人をまとめて呼ぶ名前です。チャンネルに書くと、そのロールを持ち、チャンネルを見られる人全員に通知が届きます。「管理者」は最初からあるロールで、グループを管理します。ほかのロールに追加の権限はありません。",
+    "adminOnly": "ロールを管理できるのは、このグループの管理者だけです。",
+    "new": "新しいロール",
+    "loadFailed": "ロールを読み込めませんでした。",
+    "notFound": "このロールはもう存在しません。",
+    "people_other": "{{count}} 人",
+    "adminsOnlyMark": "メンションは管理者のみ",
+    "fromDiscord": "Discord から",
+    "builtIn": "標準",
+    "name": {
+      "label": "名前",
+      "placeholder": "moderators",
+      "hint": "文字、数字、-、_ が使えます。スペースは - になります。"
+    },
+    "mention": {
+      "label": "メンションできる人",
+      "anyone": "グループの全員",
+      "anyoneDetail": "このロールを持ち、チャンネルを見られる人全員に通知が届きます。",
+      "admins": "管理者のみ",
+      "adminsDetail": "ほかの人が書いた場合は普通のテキストとして表示され、誰にも通知されません。",
+      "failed": "保存できませんでした。"
+    },
+    "create": {
+      "pageTitle": "新しいロール — {{group}}",
+      "membersLabel": "このロールを持つ人",
+      "membersHint": "あとから人を追加することもできます。",
+      "membersNone": "グループにはまだ誰もいません。あとから追加できます。",
+      "submit": "ロールを作成",
+      "submitting": "作成中…",
+      "failed": "ロールを作成できませんでした。"
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "名前を保存",
+      "renaming": "保存中…",
+      "renameFailed": "ロールの名前を変更できませんでした。",
+      "fromDiscordLead": "Discord のロールから作成されました。Discord でこのロールを持つ人は、Discord アカウントを連携すると追加されます。",
+      "membersEmpty": "このロールを持つ人はまだいません。",
+      "addPeople": "人を追加",
+      "remove": "外す",
+      "removeLabel": "{{name}} を @{{role}} から外す",
+      "removing": "外しています…",
+      "removeFailed": "外せませんでした。",
+      "adminLead": "管理者はグループの設定、チャンネル、メンバー、ロールを管理します。管理者を追加したり外したりできるのは管理者だけです。"
+    },
+    "delete": {
+      "heading": "ロールを削除",
+      "question": "@{{name}} を削除しますか？",
+      "consequence": "このロールを持つ人はグループに残り、ロールをメンションしたメッセージもそのまま残ります。",
+      "confirm": "ロールを削除",
+      "deleting": "削除中…",
+      "failed": "ロールを削除できませんでした。"
+    },
+    "add": {
+      "pageTitle": "人を追加 — @{{name}}",
+      "lead": "@{{name}} を誰に付けますか？",
+      "nobody": "グループの全員がすでにこのロールを持っています。",
+      "submit": "追加",
+      "adding": "追加中…",
+      "failed": "追加できませんでした。"
+    },
+    "picker": {
+      "option_other": "@{{name}} · {{count}} 人"
+    },
+    "adminName": "管理者",
+    "profile": {
+      "heading": "ロール",
+      "lead": "{{name}} のロールを選んでください。管理者はグループを管理します。ほかのロールはメンションとシークレットチャンネルに使います。",
+      "none": "ロールなし",
+      "failed": "ロールを変更できませんでした。"
     }
   }
 }

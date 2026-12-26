@@ -145,7 +145,9 @@
       "requestPending": "요청 대기 중",
       "title": "그룹 찾기",
       "slugLabel": "그룹 슬러그",
-      "requestAccess": "참여 요청"
+      "requestAccess": "참여 요청",
+      "inviteHint": "초대 링크가 있나요? 대신 여기에 붙여넣으세요.",
+      "openInvite": "초대 열기"
     },
     "emoji": {
       "loadFailed": "이 그룹의 이모지를 불러오지 못했습니다.",
@@ -323,6 +325,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "메시지 요청",
     "requestBody": "{{sender}}님이 메시지를 보내려고 합니다",
+    "channelReactions": "반응",
+    "reactionGroupTitle": "{{sender}}(#{{channel}})",
+    "reactionBody": "\"{{text}}\"에 {{emoji}}(으)로 반응했습니다",
+    "reactionBodyNoText": "내 메시지에 {{emoji}}(으)로 반응했습니다",
     "fetchingChannel": "메시지 수신",
     "fetchingBody": "새 메시지를 확인하는 중"
   },
@@ -418,6 +424,9 @@
       "notificationsOffSettings": "꺼짐. 시스템 설정에서 켜세요",
       "notificationsOffTap": "꺼짐. 탭하여 켜기",
       "notificationsOn": "켜짐",
+      "reactionNotifications": {
+        "description": "알림을 끈 채널과 차단한 사람은 알림을 보내지 않습니다."
+      },
       "readReceiptsSub": "끄면 다른 사람의 읽음 확인도 볼 수 없습니다",
       "swatch": {
         "amber": "앰버",
@@ -506,7 +515,6 @@
     "withRequests_other": "{{label}}, 메시지 요청 {{count}}개",
     "withUnread_other": "{{label}}, 읽지 않음 {{count}}개"
   },
-  "thread": {},
   "ui": {
     "backTo": "{{name}}(으)로 돌아가기",
     "imageUnavailable": "이미지를 사용할 수 없음",
@@ -668,10 +676,12 @@
     "addTitle": "봇 추가",
     "addHostTitle": "호스트 추가",
     "addHostSub": "이 봇을 다른 머신에서도 실행",
+    "stepRunHost": "새 호스트에서 다음 명령으로 봇의 앱을 실행하세요:",
     "machineNote": "봇은 내가 관리하는 머신에서 실행됩니다. {{group}}에서 받는 모든 내용을 읽을 수 있으므로 신뢰할 수 있는 곳에서만 실행하세요.",
     "nameLabel": "봇 이름",
     "nameHint": "멤버에게는 봇의 메시지에 이 이름이 표시됩니다.",
     "codeLabel": "페어링 코드",
+    "codeHint": "앱에 표시된 여덟 자리 코드를 입력하세요. 해당 머신의 화면에서 확인하세요. 코드가 자동으로 입력되는 일은 없습니다.",
     "submitCreate": "봇 추가",
     "submittingCreate": "봇 추가 중…",
     "submitHost": "호스트 추가",
@@ -679,6 +689,7 @@
     "errors": {
       "codeMismatch": "코드가 일치하지 않습니다. 봇의 머신에서 확인하고 다시 입력하세요.",
       "capReached": "이 그룹에는 이미 허용된 최대 수의 봇이 있습니다. 먼저 하나를 삭제하세요.",
+      "expired": "페어링 코드가 만료되었습니다. 앱을 다시 실행해 새 코드를 받으세요.",
       "failed": "봇을 추가하지 못했습니다.",
       "hostFailed": "호스트를 추가하지 못했습니다.",
       "needsApp": "이 봇 프로그램은 너무 오래되어 어떤 앱을 실행하는지 알려 주지 못합니다. 업데이트한 뒤 다시 실행해 새 코드를 받으세요.",
@@ -852,6 +863,18 @@
     "retry": "다시 시도",
     "retrying": "다시 연결하는 중…"
   },
+  "move": {
+    "historyRowSub": "Discord에서 그룹의 메시지를 여기로 옮기기",
+    "noSources": "지금은 가져올 수 있는 것이 없습니다. 나중에 다시 시도하세요.",
+    "review": {
+      "targetA11y": "#{{name}} 채널을 옮길 곳 변경",
+      "mergeHeading": "여기 있는 채널에 합치기"
+    },
+    "accountsRowSub": "그룹을 옮겨 오기 전에 쓴 내 메시지 가져오기",
+    "authors": {
+      "change": "변경"
+    }
+  },
   "secretChannel": {
     "a11y": "비밀 채널",
     "picker": {
@@ -886,5 +909,36 @@
       "deleteHint": "비밀 채널을 삭제하면 참여한 모든 사람에게서 채널과 기록이 삭제됩니다.",
       "deleteFailed": "채널을 삭제하지 못했습니다. 다시 시도하세요."
     }
+  },
+  "roles": {
+    "title": "역할",
+    "settingsRowSub": "관리자, 그리고 한 번에 멘션할 사람들",
+    "intro": "역할은 @moderators처럼 여러 사람을 묶어 부르는 이름입니다. 채널에 @와 역할 이름을 쓰면 그 역할이 있고 채널을 볼 수 있는 모든 사람에게 알림이 갑니다. 관리자는 기본 역할이며 그룹을 관리합니다. 다른 역할에는 추가 권한이 없습니다.",
+    "adminsOnly": "그룹 관리자만 역할을 관리할 수 있습니다.",
+    "loadFailed": "역할을 불러오지 못했습니다. 다시 시도하세요.",
+    "fromDiscord": "Discord에서 가져옴",
+    "add": "새 역할",
+    "newTitle": "새 역할",
+    "nameLabel": "이름",
+    "namePlaceholder": "moderators",
+    "nameHint": "@와 이 이름을 써서 멘션합니다. 문자, 숫자, 하이픈을 쓸 수 있습니다.",
+    "whoLabel": "멘션할 수 있는 사람",
+    "whoAnyone": "그룹의 모든 사람",
+    "whoAdmins": "관리자만",
+    "whoAdminsSub": "다른 사람이 쓰면 일반 텍스트로 표시되고 아무에게도 알림이 가지 않습니다.",
+    "membersLabel": "사람",
+    "membersNone": "아직 이 그룹에 추가할 사람이 없습니다.",
+    "create": "역할 만들기",
+    "creating": "만드는 중…",
+    "createFailed": "역할을 만들지 못했습니다. 다시 시도하세요.",
+    "save": "저장",
+    "saving": "저장 중…",
+    "saveFailed": "역할을 저장하지 못했습니다. 다시 시도하세요.",
+    "delete": "역할 삭제",
+    "deleteConfirm": "다시 탭하면 @{{name}} 역할이 삭제됩니다",
+    "deleting": "삭제하는 중…",
+    "deleteHint": "이 역할을 가진 사람은 그룹에 남습니다.",
+    "deleteFailed": "역할을 삭제하지 못했습니다. 다시 시도하세요.",
+    "gone": "이 역할은 삭제되었습니다."
   }
 }

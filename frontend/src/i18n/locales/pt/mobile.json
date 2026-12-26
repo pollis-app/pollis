@@ -151,7 +151,9 @@
       "requestPending": "Pedido pendente",
       "title": "Encontrar grupo",
       "slugLabel": "Identificador do grupo",
-      "requestAccess": "Pedir acesso"
+      "requestAccess": "Pedir acesso",
+      "inviteHint": "Tem uma ligação de convite? Cole-a antes aqui.",
+      "openInvite": "Abrir convite"
     },
     "emoji": {
       "loadFailed": "Não foi possível carregar os emojis deste grupo.",
@@ -331,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Pedido de mensagem",
     "requestBody": "{{sender}} quer enviar-lhe mensagens",
+    "channelReactions": "Reações",
+    "reactionGroupTitle": "{{sender}} em #{{channel}}",
+    "reactionBody": "Reagiu com {{emoji}} a “{{text}}”",
+    "reactionBodyNoText": "Reagiu com {{emoji}} à sua mensagem",
     "fetchingChannel": "Entrega de mensagens",
     "fetchingBody": "A verificar se há novas mensagens"
   },
@@ -428,6 +434,9 @@
       "notificationsOffSettings": "Desativadas. Ative nas Definições do sistema",
       "notificationsOffTap": "Desativadas. Toque para ativar",
       "notificationsOn": "Ativadas",
+      "reactionNotifications": {
+        "description": "Os canais silenciados e as pessoas bloqueadas nunca enviam notificações."
+      },
       "readReceiptsSub": "Se desativar, também não verá as dos outros",
       "swatch": {
         "amber": "Âmbar",
@@ -522,7 +531,6 @@
     "withUnread_one": "{{label}}, {{count}} não lida",
     "withUnread_other": "{{label}}, {{count}} não lidas"
   },
-  "thread": {},
   "ui": {
     "backTo": "Voltar a {{name}}",
     "imageUnavailable": "Imagem indisponível",
@@ -689,10 +697,12 @@
     "addTitle": "Adicionar um bot",
     "addHostTitle": "Adicionar um anfitrião",
     "addHostSub": "Executar este bot também noutra máquina",
+    "stepRunHost": "No novo anfitrião, execute a App do bot com:",
     "machineNote": "O bot funciona numa máquina que controla. Pode ler tudo o que recebe em {{group}}, por isso execute-o apenas num local de confiança.",
     "nameLabel": "Nome do bot",
     "nameHint": "Os membros veem este nome nas mensagens do bot.",
     "codeLabel": "Código de emparelhamento",
+    "codeHint": "Escreva o código de oito caracteres mostrado pela App. Leia-o no ecrã dessa máquina; nunca é preenchido por si.",
     "submitCreate": "Adicionar bot",
     "submittingCreate": "A adicionar bot…",
     "submitHost": "Adicionar anfitrião",
@@ -700,6 +710,7 @@
     "errors": {
       "codeMismatch": "Esse código não corresponde. Verifique-o na máquina do bot e escreva-o novamente.",
       "capReached": "Este grupo já tem o máximo de bots que pode ter. Elimine um primeiro.",
+      "expired": "Esse código de emparelhamento expirou. Execute a App novamente para obter um novo.",
       "failed": "Não foi possível adicionar o bot.",
       "hostFailed": "Não foi possível adicionar o anfitrião.",
       "needsApp": "Esse programa do bot é demasiado antigo para indicar que App executa. Atualize-o e volte a executá-lo para obter um código novo.",
@@ -877,6 +888,18 @@
     "retry": "Tentar de novo",
     "retrying": "A restabelecer a ligação…"
   },
+  "move": {
+    "historyRowSub": "Traga para aqui as mensagens de um grupo do Discord",
+    "noSources": "De momento não é possível trazer nada. Tente novamente mais tarde.",
+    "review": {
+      "targetA11y": "Alterar para onde vai #{{name}}",
+      "mergeHeading": "Unir a um canal daqui"
+    },
+    "accountsRowSub": "Reivindique as mensagens que escreveu antes de um grupo mudar para aqui",
+    "authors": {
+      "change": "Alterar"
+    }
+  },
   "secretChannel": {
     "a11y": "Canal secreto",
     "picker": {
@@ -912,5 +935,36 @@
       "deleteHint": "Apagar um canal secreto o remove, com o histórico, para todos que estão nele.",
       "deleteFailed": "Não foi possível apagar o canal. Tente de novo."
     }
+  },
+  "roles": {
+    "title": "Cargos",
+    "settingsRowSub": "Administradores e grupos de pessoas para mencionar de uma vez",
+    "intro": "Um cargo dá nome a um grupo de pessoas, como @moderators. Escrever @ e o nome do cargo num canal notifica todas as pessoas com o cargo que podem ver esse canal. O cargo Administrador já vem incluído: os administradores gerem o grupo. Os outros cargos não dão permissões adicionais.",
+    "adminsOnly": "Só os administradores do grupo podem gerir cargos.",
+    "loadFailed": "Não foi possível carregar os cargos. Tente novamente.",
+    "fromDiscord": "Do Discord",
+    "add": "Novo cargo",
+    "newTitle": "Novo cargo",
+    "nameLabel": "Nome",
+    "namePlaceholder": "moderadores",
+    "nameHint": "As pessoas escrevem @ e este nome. Letras, números e hífenes.",
+    "whoLabel": "Quem o pode mencionar",
+    "whoAnyone": "Qualquer pessoa do grupo",
+    "whoAdmins": "Só administradores",
+    "whoAdminsSub": "Quando outra pessoa o escreve, aparece como texto simples e não notifica ninguém.",
+    "membersLabel": "Pessoas",
+    "membersNone": "Ainda não há ninguém neste grupo para adicionar.",
+    "create": "Criar cargo",
+    "creating": "A criar…",
+    "createFailed": "Não foi possível criar o cargo. Tente novamente.",
+    "save": "Guardar",
+    "saving": "A guardar…",
+    "saveFailed": "Não foi possível guardar o cargo. Tente novamente.",
+    "delete": "Eliminar cargo",
+    "deleteConfirm": "Toque novamente para eliminar @{{name}}",
+    "deleting": "A eliminar…",
+    "deleteHint": "As pessoas que o têm continuam no grupo.",
+    "deleteFailed": "Não foi possível eliminar o cargo. Tente novamente.",
+    "gone": "Este cargo foi eliminado."
   }
 }

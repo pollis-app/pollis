@@ -96,6 +96,10 @@
     "allTabLabel_one": "ਸਾਰੀਆਂ, {{count}} ਪ੍ਰਤੀਕਿਰਿਆ",
     "allTabLabel_other": "ਸਾਰੀਆਂ, {{count}} ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ",
     "contextHint": "ਕਿਸਨੇ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ, ਇਹ ਦੇਖਣ ਲਈ ਸੱਜਾ-ਕਲਿੱਕ ਕਰੋ",
+    "fromDiscord_one": "Discord ਤੋਂ {{count}} ਪ੍ਰਤੀਕਿਰਿਆ",
+    "fromDiscord_other": "Discord ਤੋਂ {{count}} ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ",
+    "hoverDiscord_one": "Discord 'ਤੇ {{count}} ਵਿਅਕਤੀ ਨੇ {{emoji}} ਨਾਲ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ",
+    "hoverDiscord_other": "Discord 'ਤੇ {{count}} ਲੋਕਾਂ ਨੇ {{emoji}} ਨਾਲ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ",
     "hoverMore_one": "{{names}} ਅਤੇ {{count}} ਹੋਰ ਨੇ {{emoji}} ਨਾਲ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ",
     "hoverMore_other": "{{names}} ਅਤੇ {{count}} ਹੋਰਾਂ ਨੇ {{emoji}} ਨਾਲ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ",
     "hoverNames": "{{names}} ਨੇ {{emoji}} ਨਾਲ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: ਨਵਾਂ ਸੁਨੇਹਾ",
     "mentionTitle": "ਨਵੀਂ ਮੈਨਸ਼ਨ",
     "allMentionBody": "{{name}} ਨੇ @all ਨੂੰ ਮੈਨਸ਼ਨ ਕੀਤਾ",
-    "userMentionBody": "{{name}} ਨੇ ਤੁਹਾਨੂੰ ਮੈਨਸ਼ਨ ਕੀਤਾ"
+    "userMentionBody": "{{name}} ਨੇ ਤੁਹਾਨੂੰ ਮੈਨਸ਼ਨ ਕੀਤਾ",
+    "reactionTitleChannel": "#{{channel}} ਵਿੱਚ {{name}}",
+    "reactionBody": "“{{text}}” 'ਤੇ {{emoji}} ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ",
+    "reactionBodyNoText": "ਤੁਹਾਡੇ ਸੁਨੇਹੇ 'ਤੇ {{emoji}} ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ"
   },
   "fileSize": {
     "bytes": "{{size}}B",

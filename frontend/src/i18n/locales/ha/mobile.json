@@ -151,7 +151,9 @@
       "requestPending": "Buƙata na jira",
       "title": "Nemi rukuni",
       "slugLabel": "Gajeren adireshin rukuni",
-      "requestAccess": "Nemi izinin shiga"
+      "requestAccess": "Nemi izinin shiga",
+      "inviteHint": "Kana da mahaɗin gayyata? Liƙa shi a nan maimakon haka.",
+      "openInvite": "Buɗe gayyata"
     },
     "emoji": {
       "loadFailed": "Ba a iya loda emoji na wannan rukuni ba.",
@@ -331,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Buƙatar saƙo",
     "requestBody": "{{sender}} na son aiko muku da saƙo",
+    "channelReactions": "Martani",
+    "reactionGroupTitle": "{{sender}} a #{{channel}}",
+    "reactionBody": "Martani da {{emoji}} ga “{{text}}”",
+    "reactionBodyNoText": "Martani da {{emoji}} ga saƙonka",
     "fetchingChannel": "Isar da saƙonni",
     "fetchingBody": "Ana duba sababbin saƙonni"
   },
@@ -428,6 +434,9 @@
       "notificationsOffSettings": "A kashe. Kunna a Saitunan tsarin",
       "notificationsOffTap": "A kashe. Taɓa don kunnawa",
       "notificationsOn": "A kunne",
+      "reactionNotifications": {
+        "description": "Tashoshin da aka kashe sautinsu da mutanen da aka toshe ba sa aiko da sanarwa."
+      },
       "readReceiptsSub": "Idan a kashe yake, ba za ku ga na wasu ba ma",
       "swatch": {
         "amber": "Ruwan zuma",
@@ -522,7 +531,6 @@
     "withUnread_one": "{{label}}, {{count}} ba a karanta ba",
     "withUnread_other": "{{label}}, {{count}} ba a karanta ba"
   },
-  "thread": {},
   "ui": {
     "backTo": "Koma {{name}}",
     "imageUnavailable": "Hoton ba ya samuwa",
@@ -689,10 +697,12 @@
     "addTitle": "Ƙara bot",
     "addHostTitle": "Ƙara kwamfuta",
     "addHostSub": "Gudanar da wannan bot a wata kwamfuta ma",
+    "stepRunHost": "A sabuwar kwamfutar, gudanar da App ɗin bot da:",
     "machineNote": "Bot yana aiki a kan kwamfutar da kake sarrafawa. Yana iya karanta duk abin da ya karɓa a {{group}}, don haka ka gudanar da shi a wurin da ka amince da shi kaɗai.",
     "nameLabel": "Sunan bot",
     "nameHint": "Mambobi suna ganin wannan suna a saƙonnin bot.",
     "codeLabel": "Lambar haɗawa",
+    "codeHint": "Rubuta lambar haruffa takwas da App ɗin ya buga. Karanta ta daga allon wannan kwamfutar; ba a taɓa cike maka ita.",
     "submitCreate": "Ƙara bot",
     "submittingCreate": "Ana ƙara bot…",
     "submitHost": "Ƙara kwamfuta",
@@ -700,6 +710,7 @@
     "errors": {
       "codeMismatch": "Wannan lambar ba ta dace ba. Duba ta a kwamfutar bot ɗin ka sake rubuta ta.",
       "capReached": "Wannan rukuni ya riga ya kai iyakar bot da zai iya ɗauka. Ka goge ɗaya da farko.",
+      "expired": "Wannan lambar haɗawa ta ƙare. Sake gudanar da App ɗin don samun sabuwa.",
       "failed": "Ba a iya ƙara bot ɗin ba.",
       "hostFailed": "Ba a iya ƙara kwamfutar ba.",
       "needsApp": "Shirin bot ɗin ya tsufa sosai don faɗin wace App yake gudanarwa. Sabunta shi, sannan sake gudanar da shi don samun sabuwar lamba.",
@@ -877,6 +888,18 @@
     "retry": "Sake gwadawa",
     "retrying": "Ana sake haɗawa…"
   },
+  "move": {
+    "historyRowSub": "Kawo saƙonnin rukuni nan daga Discord",
+    "noSources": "Babu abin da za a iya kawowa a yanzu. Sake gwadawa daga baya.",
+    "review": {
+      "targetA11y": "Canza inda #{{name}} za ta je",
+      "mergeHeading": "Haɗa da wata tasha a nan"
+    },
+    "accountsRowSub": "Ɗauki saƙonnin da ka rubuta kafin rukuni ya ƙauro nan",
+    "authors": {
+      "change": "Canza"
+    }
+  },
   "secretChannel": {
     "a11y": "Tasha ta sirri",
     "picker": {
@@ -912,5 +935,36 @@
       "deleteHint": "Goge tashar sirri yana cire ta tare da tarihinta ga duk wanda ke cikinta.",
       "deleteFailed": "An kasa goge tashar. Sake gwadawa."
     }
+  },
+  "roles": {
+    "title": "Matsayai",
+    "settingsRowSub": "Masu gudanarwa, da jerin mutanen da za a ambata lokaci ɗaya",
+    "intro": "Matsayi yana ambaton wasu mutane tare, kamar @moderators. Rubuta @ da sunansa a tasha yana sanar da duk mai matsayin da zai iya ganin tashar. Mai gudanarwa matsayi ne na asali: masu gudanarwa ne ke sarrafa rukunin. Sauran matsayai ba sa ba da ƙarin izini.",
+    "adminsOnly": "Masu gudanarwa na rukuni ne kaɗai za su iya sarrafa matsayai.",
+    "loadFailed": "Ba a iya loda matsayai ba. Sake gwadawa.",
+    "fromDiscord": "Daga Discord",
+    "add": "Sabon matsayi",
+    "newTitle": "Sabon matsayi",
+    "nameLabel": "Suna",
+    "namePlaceholder": "moderators",
+    "nameHint": "Mutane suna rubuta @ da wannan suna. Haruffa, lambobi da alamar -.",
+    "whoLabel": "Wa zai iya ambatonsa",
+    "whoAnyone": "Kowa a cikin rukuni",
+    "whoAdmins": "Masu gudanarwa kaɗai",
+    "whoAdminsSub": "Idan wani dabam ya rubuta shi, zai bayyana a matsayin rubutu kawai kuma ba zai sanar da kowa ba.",
+    "membersLabel": "Mutane",
+    "membersNone": "Babu wanda za a ƙara a wannan rukuni tukuna.",
+    "create": "Ƙirƙiri matsayi",
+    "creating": "Ana ƙirƙira…",
+    "createFailed": "Ba a iya ƙirƙirar matsayin ba. Sake gwadawa.",
+    "save": "Adana",
+    "saving": "Ana adanawa…",
+    "saveFailed": "Ba a iya adana matsayin ba. Sake gwadawa.",
+    "delete": "Goge matsayi",
+    "deleteConfirm": "Sake taɓawa don goge @{{name}}",
+    "deleting": "Ana gogewa…",
+    "deleteHint": "Mutanen da ke da shi za su ci gaba da kasancewa a rukunin.",
+    "deleteFailed": "Ba a iya goge matsayin ba. Sake gwadawa.",
+    "gone": "An goge wannan matsayi."
   }
 }

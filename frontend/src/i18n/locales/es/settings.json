@@ -82,7 +82,12 @@
     "desktopLabel": "Notificaciones de escritorio",
     "soundEffectsLabel": "Efectos de sonido",
     "callTakeoverLabel": "Llamadas entrantes a pantalla completa",
-    "callTakeoverDescription": "Cuando alguien te llama en un mensaje directo, la llamada ocupa la pantalla con Aceptar y Rechazar y luego te devuelve donde estabas. Desactivado: el aviso de la barra de estado, el tono y la notificación siguen llegando como siempre."
+    "callTakeoverDescription": "Cuando alguien te llama en un mensaje directo, la llamada ocupa la pantalla con Aceptar y Rechazar y luego te devuelve donde estabas. Desactivado: el aviso de la barra de estado, el tono y la notificación siguen llegando como siempre.",
+    "reactionsLabel": "Reacciones a mis mensajes",
+    "reactionsDescription": "Elige qué reacciones a tus mensajes te avisan, en este ordenador y en tu teléfono.",
+    "reactionsOff": "Desactivadas",
+    "reactionsDms": "Solo mensajes directos",
+    "reactionsAll": "Mensajes directos y canales"
   },
   "readReceipts": {
     "heading": "Confirmaciones de lectura",

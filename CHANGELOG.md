@@ -23,6 +23,29 @@ tag date, UTC.
 
 ---
 
+## v1.19.33 — 2026-12-26
+
+- **Group roles.** Admins can give people in a group a role, like moderators. Writing @moderators in
+  a channel notifies everyone with that role who can see the channel. Roles show on people's
+  profiles and in the member list, and Admin is now one of them. Find them under the group's menu,
+  in Roles.
+- **Secret channels by role.** Give a secret channel to a role and everyone with it is in the
+  channel, including people who get the role later. Someone who loses the role leaves the channel,
+  unless they were added themselves.
+- **More comes across from Discord.** Moving a server now brings its pinned messages, reaction
+  counts, custom emoji and roles. Moved messages show people's server names and pictures.
+- **Missed messages alert you.** If the connection dropped while Pollis was open, messages that
+  arrived in the meantime now raise a notification when it's back, and a missed mention alerts as a
+  mention.
+- **Messages finish sending when you quit.** Closing Pollis right after pressing send waits a moment
+  for the message to go out.
+- **Files over 100 MB are refused right away.** Picking a very large file no longer freezes the
+  window, and the notice stays up when you paste several files at once.
+- **Faster and lighter.** The PIN screen no longer sits blank for up to 30 seconds after a dropped
+  connection, and channels full of photos use far less memory.
+- **Full-window pictures.** Opening a picture now covers the whole window, including the right
+  sidebar.
+
 ## v1.19.32 — 2026-12-18
 
 - **Secret channels.** Anyone in a group can create a secret channel. Only its members can see

@@ -96,6 +96,10 @@
     "allTabLabel_one": "Yote, mwitikio {{count}}",
     "allTabLabel_other": "Yote, miitikio {{count}}",
     "contextHint": "Bofya kulia ili kuona walioitikia",
+    "fromDiscord_one": "Mwitikio {{count}} kutoka Discord",
+    "fromDiscord_other": "Miitikio {{count}} kutoka Discord",
+    "hoverDiscord_one": "Mtu {{count}} ameitikia kwa {{emoji}} kwenye Discord",
+    "hoverDiscord_other": "Watu {{count}} wameitikia kwa {{emoji}} kwenye Discord",
     "hoverMore_one": "{{names}} na {{count}} mwingine wameitikia kwa {{emoji}}",
     "hoverMore_other": "{{names}} na {{count}} wengine wameitikia kwa {{emoji}}",
     "hoverNames": "{{names}} wameitikia kwa {{emoji}}",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: Ujumbe mpya",
     "mentionTitle": "Umetajwa",
     "allMentionBody": "{{name}} ametaja @all",
-    "userMentionBody": "{{name}} amekutaja"
+    "userMentionBody": "{{name}} amekutaja",
+    "reactionTitleChannel": "{{name}} katika #{{channel}}",
+    "reactionBody": "Ameitikia “{{text}}” kwa {{emoji}}",
+    "reactionBodyNoText": "Ameitikia ujumbe wako kwa {{emoji}}"
   },
   "fileSize": {
     "bytes": "{{size}}B",

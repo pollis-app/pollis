@@ -15,6 +15,8 @@
   "pages": {
     "userName": "Perfil",
     "userKeywords": "conta perfil nome de utilizador email avatar definições usuário configurações account profile username email avatar settings",
+    "connectedAccountsName": "Contas ligadas",
+    "connectedAccountsKeywords": "contas ligadas conectadas discord reivindicar mensagens antigas grupo mudou importar histórico ligação associar connected accounts claim old messages moved group import history link",
     "settingsName": "Conta",
     "settingsKeywords": "preferências utilizador segurança configurações usuário preferences user security",
     "preferencesName": "Preferências",

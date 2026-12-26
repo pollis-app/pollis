@@ -22,6 +22,7 @@
     "inviteMember": "Gayyaci mutane",
     "joinRequests": "Buƙatun shiga",
     "bots": "Bot",
+    "roles": "Matsayai",
     "leave": "Bar rukuni",
     "inCall_one": "{{count}} a cikin kira",
     "inCall_other": "{{count}} a cikin kira"
@@ -119,7 +120,8 @@
       "revokeLabel": "Janye gayyatar {{name}}",
       "revokeFailed": "Ba a iya janye gayyatar ba."
     },
-    "resetAlias": "Sake saita laƙabi"
+    "resetAlias": "Sake saita laƙabi",
+    "roleFailed": "Ba a iya canza matsayinsa ba."
   },
   "kickMember": {
     "pageTitle": "Cire Mamba",
@@ -244,10 +246,13 @@
     },
     "pairing": {
       "commandLabel": "Gudanar da wannan a kwamfutar bot ɗin",
-      "machineNotice": "Bot ɗin yana aiki a kan wannan kwamfutar kuma yana ajiye makullansa a can. Yana iya karanta duk abin da ya karɓa, don haka a yi amfani da kwamfutar da kuke sarrafawa."
+      "machineNotice": "Bot ɗin yana aiki a kan wannan kwamfutar kuma yana ajiye makullansa a can. Yana iya karanta duk abin da ya karɓa, don haka a yi amfani da kwamfutar da kuke sarrafawa.",
+      "codeLabel": "Lambar da App ɗin ya buga"
     },
     "create": {
       "pageTitle": "Ƙara bot — {{group}}",
+      "leadTitle": "Ƙara bot",
+      "lead": "Gudanar da App ɗin bot a kwamfutar da za ta riƙe shi: danna shi sau biyu, ko fara shi a terminal. A karon farko da ya fara aiki zai buga lamba; rubuta lambar a nan.",
       "nameLabel": "Sunan bot",
       "submit": "Ƙara bot",
       "submitting": "Ana ƙarawa…",
@@ -262,12 +267,14 @@
     "addHost": {
       "pageTitle": "Ƙara kwamfuta — {{bot}}",
       "leadTitle": "Ƙara kwamfuta",
+      "lead": "Kwamfuta ta biyu tana sa {{bot}} ya ci gaba da aiki idan ɗaya ta tsaya. Gudanar da App ɗin bot a can da umarnin da ke ƙasa; zai buga lambar da za a rubuta a nan. Ɗaya daga cikin kwamfutocin bot ɗin na yanzu za ta ba ta maɓallan bot ɗin.",
       "submit": "Ƙara kwamfuta",
       "submitting": "Ana ƙarawa…",
       "failed": "Ba a iya ƙara kwamfutar ba."
     },
     "detail": {
       "hostsHeading": "Kwamfutoci",
+      "hostsDescription": "Waɗannan kwamfutoci ne da ke gudanar da wannan bot. Kowace tana riƙe da maɓallan bot ɗin kuma tana iya karanta abin da ya karɓa.",
       "hostsEmpty": "Wannan bot ɗin ba shi da kwamfuta.",
       "lastSeen": "An gani na ƙarshe {{time}}",
       "neverSeen": "Ba a gani ba tukuna",
@@ -346,6 +353,7 @@
       "seq": "Amincewa {{seq}}",
       "marks": {
         "development": "Ginin gwaji",
+        "noEgress": "Babu shiga intanet a wajen Pollis",
         "autoUpdate": "Sabuntawa suna amincewa da kansu"
       },
       "triggers": {
@@ -520,6 +528,7 @@
       "fixed": "Ba za ka iya canza wannan daga baya ba.",
       "membersLabel": "Mutanen da za a ƙara",
       "membersHint": "Kana ciki. Za ka iya ƙara wasu mutane daga baya.",
+      "membersHintRoles": "Kana ciki. Matsayi yana ƙara duk wanda ke da shi, yanzu da nan gaba.",
       "membersNone": "Babu wani a cikin rukuni tukuna. Za ka iya ƙara mutane daga baya."
     },
     "members": {
@@ -578,6 +587,82 @@
       "deleteFailed": "An kasa goge tashar.",
       "memberCount_one": "Mamba {{count}}",
       "memberCount_other": "Mambobi {{count}}"
+    }
+  },
+  "roles": {
+    "pageTitle": "Matsayai — {{group}}",
+    "intro": "Matsayi yana ambaton wasu mutane a wannan rukuni, kamar @moderators. Rubuta shi a tasha yana sanar da duk mai matsayin da zai iya ganin tashar. Mai gudanarwa matsayi ne na asali: masu gudanarwa ne ke sarrafa rukunin. Sauran matsayai ba sa ba da ƙarin izini.",
+    "adminOnly": "Masu gudanarwa na wannan rukuni ne kaɗai ke sarrafa matsayansa.",
+    "new": "Sabon matsayi",
+    "loadFailed": "Ba a iya loda matsayan ba.",
+    "notFound": "Wannan matsayi ba ya nan kuma.",
+    "people_one": "Mutum {{count}}",
+    "people_other": "Mutane {{count}}",
+    "adminsOnlyMark": "Masu gudanarwa kaɗai za su iya ambato",
+    "fromDiscord": "Daga Discord",
+    "builtIn": "Na asali",
+    "name": {
+      "label": "Suna",
+      "placeholder": "moderators",
+      "hint": "Haruffa, lambobi, - da _. Sarari yana zama -."
+    },
+    "mention": {
+      "label": "Wa zai iya ambatonsa",
+      "anyone": "Kowa a cikin rukuni",
+      "anyoneDetail": "Ana sanar da duk mai matsayin da zai iya ganin tashar.",
+      "admins": "Masu gudanarwa kaɗai",
+      "adminsDetail": "Idan wani dabam ya rubuta shi, zai bayyana a matsayin rubutu kawai kuma ba zai sanar da kowa ba.",
+      "failed": "Ba a iya adana wannan ba."
+    },
+    "create": {
+      "pageTitle": "Sabon matsayi — {{group}}",
+      "membersLabel": "Mutanen da ke da shi",
+      "membersHint": "Za ka iya ƙara wasu mutane daga baya.",
+      "membersNone": "Babu kowa a cikin rukuni tukuna. Za ka iya ƙara mutane daga baya.",
+      "submit": "Ƙirƙiri matsayi",
+      "submitting": "Ana ƙirƙira…",
+      "failed": "Ba a iya ƙirƙirar matsayin ba."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Adana suna",
+      "renaming": "Ana adanawa…",
+      "renameFailed": "Ba a iya canza sunan matsayin ba.",
+      "fromDiscordLead": "An yi shi ne daga matsayin Discord. Masu shi suna shiga yayin da suke haɗa asusunsu na Discord.",
+      "membersEmpty": "Babu wanda ke da wannan matsayi tukuna.",
+      "addPeople": "Ƙara mutane",
+      "remove": "Cire",
+      "removeLabel": "Cire {{name}} daga @{{role}}",
+      "removing": "Ana cirewa…",
+      "removeFailed": "Ba a iya cire shi ba.",
+      "adminLead": "Masu gudanarwa suna sarrafa rukunin: saitunansa, tashoshinsa, mutanensa da matsayansa. Masu gudanarwa ne kaɗai za su iya ƙara ko cire masu gudanarwa."
+    },
+    "delete": {
+      "heading": "Goge matsayi",
+      "question": "Goge @{{name}}?",
+      "consequence": "Mutanensa za su ci gaba da kasancewa a rukunin, kuma saƙonnin da suka ambace shi za su kasance yadda suke.",
+      "confirm": "Goge matsayi",
+      "deleting": "Ana gogewa…",
+      "failed": "Ba a iya goge matsayin ba."
+    },
+    "add": {
+      "pageTitle": "Ƙara mutane — @{{name}}",
+      "lead": "Wa ya kamata ya samu @{{name}}?",
+      "nobody": "Kowa a cikin rukuni yana da shi tuni.",
+      "submit": "Ƙara",
+      "adding": "Ana ƙarawa…",
+      "failed": "Ba a iya ƙara su ba."
+    },
+    "picker": {
+      "option_one": "@{{name}} · mutum {{count}}",
+      "option_other": "@{{name}} · mutane {{count}}"
+    },
+    "adminName": "Mai gudanarwa",
+    "profile": {
+      "heading": "Matsayai",
+      "lead": "Zaɓi matsayan {{name}}. Masu gudanarwa suna sarrafa rukunin; sauran matsayai na ambato ne da tashoshin sirri.",
+      "none": "Babu matsayi",
+      "failed": "Ba a iya canza matsayansa ba."
     }
   }
 }

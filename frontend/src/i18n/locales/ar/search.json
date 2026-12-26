@@ -15,6 +15,8 @@
   "pages": {
     "userName": "الملف الشخصي",
     "userKeywords": "الحساب الملف الشخصي اسم المستخدم البريد الإلكتروني الصورة الرمزية الإعدادات account profile username email avatar settings",
+    "connectedAccountsName": "الحسابات المرتبطة",
+    "connectedAccountsKeywords": "حسابات مرتبطة ربط نسب رسائل قديمة مجموعة انتقلت نقل استيراد سجل ديسكورد connected accounts discord claim old messages moved group import history link",
     "settingsName": "الحساب",
     "settingsKeywords": "التفضيلات المستخدم الأمان settings preferences user security",
     "preferencesName": "التفضيلات",

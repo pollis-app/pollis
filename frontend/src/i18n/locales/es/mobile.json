@@ -151,7 +151,9 @@
       "requestPending": "Solicitud pendiente",
       "title": "Buscar grupo",
       "slugLabel": "Identificador del grupo",
-      "requestAccess": "Solicitar acceso"
+      "requestAccess": "Solicitar acceso",
+      "inviteHint": "¿Tienes un enlace de invitación? Pégalo aquí.",
+      "openInvite": "Abrir invitación"
     },
     "emoji": {
       "loadFailed": "No se pudieron cargar los emoji de este grupo.",
@@ -331,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Solicitud de mensaje",
     "requestBody": "{{sender}} quiere enviarte un mensaje",
+    "channelReactions": "Reacciones",
+    "reactionGroupTitle": "{{sender}} en #{{channel}}",
+    "reactionBody": "Reaccionó con {{emoji}} a «{{text}}»",
+    "reactionBodyNoText": "Reaccionó con {{emoji}} a tu mensaje",
     "fetchingChannel": "Entrega de mensajes",
     "fetchingBody": "Buscando mensajes nuevos"
   },
@@ -428,6 +434,9 @@
       "notificationsOffSettings": "Desactivadas. Actívalas en Ajustes del sistema",
       "notificationsOffTap": "Desactivadas. Toca para activar",
       "notificationsOn": "Activadas",
+      "reactionNotifications": {
+        "description": "Los canales silenciados y las personas bloqueadas nunca te avisan."
+      },
       "readReceiptsSub": "Si lo desactivas, tampoco verás las de los demás",
       "swatch": {
         "amber": "Ámbar",
@@ -522,7 +531,6 @@
     "withUnread_one": "{{label}}, {{count}} sin leer",
     "withUnread_other": "{{label}}, {{count}} sin leer"
   },
-  "thread": {},
   "ui": {
     "backTo": "Volver a {{name}}",
     "imageUnavailable": "Imagen no disponible",
@@ -689,10 +697,12 @@
     "addTitle": "Añadir un bot",
     "addHostTitle": "Añadir un equipo",
     "addHostSub": "Ejecuta este bot también en otra máquina",
+    "stepRunHost": "En el equipo nuevo, ejecuta la App del bot con:",
     "machineNote": "El bot funciona en una máquina que controlas. Puede leer todo lo que recibe en {{group}}, así que ejecútalo solo en un lugar de confianza.",
     "nameLabel": "Nombre del bot",
     "nameHint": "Los miembros ven este nombre en los mensajes del bot.",
     "codeLabel": "Código de emparejamiento",
+    "codeHint": "Escribe el código de ocho caracteres que mostró la App. Léelo en la pantalla de esa máquina; nunca se rellena por ti.",
     "submitCreate": "Añadir bot",
     "submittingCreate": "Añadiendo bot…",
     "submitHost": "Añadir equipo",
@@ -700,6 +710,7 @@
     "errors": {
       "codeMismatch": "Ese código no coincide. Compruébalo en la máquina del bot y vuelve a escribirlo.",
       "capReached": "Este grupo ya tiene tantos bots como admite. Elimina uno primero.",
+      "expired": "Ese código de emparejamiento ha caducado. Vuelve a ejecutar la App para obtener uno nuevo.",
       "failed": "No se pudo añadir el bot.",
       "hostFailed": "No se pudo añadir el equipo.",
       "needsApp": "Ese programa del bot es demasiado antiguo para indicar qué App ejecuta. Actualízalo y vuelve a ejecutarlo para obtener un código nuevo.",
@@ -877,6 +888,18 @@
     "retry": "Reintentar",
     "retrying": "Reconectando…"
   },
+  "move": {
+    "historyRowSub": "Trae aquí los mensajes de un grupo desde Discord",
+    "noSources": "Ahora mismo no se puede traer nada. Inténtalo de nuevo más tarde.",
+    "review": {
+      "targetA11y": "Cambiar adónde va #{{name}}",
+      "mergeHeading": "Combinar con un canal de aquí"
+    },
+    "accountsRowSub": "Reclama los mensajes que escribiste antes de que un grupo se trasladara aquí",
+    "authors": {
+      "change": "Cambiar"
+    }
+  },
   "secretChannel": {
     "a11y": "Canal secreto",
     "picker": {
@@ -912,5 +935,36 @@
       "deleteHint": "Eliminar un canal secreto lo borra, con su historial, para todas las personas que están en él.",
       "deleteFailed": "No se pudo eliminar el canal. Inténtalo de nuevo."
     }
+  },
+  "roles": {
+    "title": "Roles",
+    "settingsRowSub": "Admins y grupos de personas que mencionar a la vez",
+    "intro": "Un rol da nombre a un grupo de personas, como @moderators. Al escribir @ y su nombre en un canal, se avisa a todos los que tienen el rol y pueden ver ese canal. El rol Admin viene incluido: los admins gestionan el grupo. Los demás roles no dan permisos adicionales.",
+    "adminsOnly": "Solo los admins del grupo pueden gestionar los roles.",
+    "loadFailed": "No se pudieron cargar los roles. Inténtalo de nuevo.",
+    "fromDiscord": "De Discord",
+    "add": "Nuevo rol",
+    "newTitle": "Nuevo rol",
+    "nameLabel": "Nombre",
+    "namePlaceholder": "moderadores",
+    "nameHint": "La gente escribe @ y este nombre. Letras, números y guiones.",
+    "whoLabel": "Quién puede mencionarlo",
+    "whoAnyone": "Cualquiera del grupo",
+    "whoAdmins": "Solo los admins",
+    "whoAdminsSub": "Si lo escribe otra persona, aparece como texto normal y no avisa a nadie.",
+    "membersLabel": "Personas",
+    "membersNone": "Aún no hay nadie en este grupo a quien añadir.",
+    "create": "Crear rol",
+    "creating": "Creando…",
+    "createFailed": "No se pudo crear el rol. Inténtalo de nuevo.",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saveFailed": "No se pudo guardar el rol. Inténtalo de nuevo.",
+    "delete": "Eliminar rol",
+    "deleteConfirm": "Toca de nuevo para eliminar @{{name}}",
+    "deleting": "Eliminando…",
+    "deleteHint": "Las personas que lo tienen siguen en el grupo.",
+    "deleteFailed": "No se pudo eliminar el rol. Inténtalo de nuevo.",
+    "gone": "Este rol se eliminó."
   }
 }

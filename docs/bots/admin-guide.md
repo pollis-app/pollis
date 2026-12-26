@@ -36,8 +36,8 @@ A bot is a member of your group that is run by a program instead of a person. It
 
 A bot is a full member of its group, so:
 
-- It can read **every message sent in the group's channels after it joined**, the same as a person who joined at that moment.
-- It cannot read messages sent before it joined, your direct messages, or other groups.
+- It can read **every message sent in the group's public channels after it joined**, the same as a person who joined at that moment. It can't be added to a secret channel.
+- It cannot read messages sent in Pollis before it joined, your direct messages, or other groups. If the group brought in history from Discord, it can read that history in public channels.
 - Whoever controls a host machine can read what the bot reads. Run a bot only on a machine you trust with that.
 
 Every App is third-party: Pollis doesn't review or vet Apps, and isn't responsible for what one does to your group or to the computer it runs on. Only add Apps from people you trust. See [what Pollis does and doesn't guarantee](./README.md#what-pollis-does-and-doesnt-guarantee).

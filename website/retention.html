@@ -58,7 +58,7 @@
           <li>Your encryption keys. Your key backup is locked with a Secret Key only you hold.</li>
           <li>Your IP address. No Pollis server, log or database stores it.</li>
           <li>Your contacts, phone number or address book.</li>
-          <li>A copy of your message history. There are no backups.</li>
+          <li>A backup of your message history.</li>
           <li>A record of who you called, or for how long.</li>
         </ul>
       </section>
@@ -102,7 +102,11 @@
                 <td data-label="Why we need it" class="doc-td-dim">So bots can run</td>
                 <td data-label="How long" class="doc-td-dim">Until the bot or group is deleted. Which messages or webhooks a bot handled: 7 days</td>
                 <td data-label="Removed if you delete your account" class="doc-td-dim">No, they belong to the group</td></tr>
-              <tr><td data-label="What">A Discord server being moved into a group, as our Discord relay holds it: its name, where each channel goes, and how far the copy has got</td>
+              <tr><td data-label="What">History a group moved in from Discord, encrypted so we can't read it</td>
+                <td data-label="Why we need it" class="doc-td-dim">So every member can read it</td>
+                <td data-label="How long" class="doc-td-dim">Until the move is undone or the group is deleted</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">No, it belongs to the group</td></tr>
+              <tr><td data-label="What">A Discord server being moved into a group, as our Discord relay holds it: its name, where each channel goes, the server names and picture references of the people whose messages are copied, and how far the copy has got</td>
                 <td data-label="Why we need it" class="doc-td-dim">To bring its messages into a group</td>
                 <td data-label="How long" class="doc-td-dim">Until the move is undone, or 7 days after it is finished. A move never finished: 180 days. A server whose channels were never chosen: 7 days</td>
                 <td data-label="Removed if you delete your account" class="doc-td-dim">No, it belongs to the group</td></tr>
@@ -122,8 +126,7 @@
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
         <h2 class="doc-section-title">What deleting your account does</h2>
-        <p><strong>Removed:</strong> everything marked "Yes" above, and any group or DM you were the last
-          member of.</p>
+        <p><strong>Removed:</strong> everything marked "Yes" above, and any group, secret channel or DM you were the last member of.</p>
         <p><strong>Can't be removed, and why:</strong></p>
         <ul>
           <li>Messages already on other people's devices. We can't reach them.</li>

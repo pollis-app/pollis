@@ -15,6 +15,8 @@
   "pages": {
     "userName": "சுயவிவரம்",
     "userKeywords": "கணக்கு சுயவிவரம் பயனர்பெயர் மின்னஞ்சல் அவதார் அமைப்புகள் account profile username email avatar settings",
+    "connectedAccountsName": "இணைக்கப்பட்ட கணக்குகள்",
+    "connectedAccountsKeywords": "இணைக்கப்பட்ட கணக்குகள் உரிமை கோரு பழைய செய்திகள் மாறிய குழு இறக்குமதி வரலாறு இணைப்பு connected accounts discord claim old messages moved group import history link",
     "settingsName": "கணக்கு",
     "settingsKeywords": "விருப்பங்கள் பயனர் பாதுகாப்பு preferences user security",
     "preferencesName": "விருப்பங்கள்",

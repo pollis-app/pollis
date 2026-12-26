@@ -797,8 +797,7 @@
       "source": "website/migrate.html",
       "url": "https://pollis.com/migrate",
       "checked_by": [
-        "claims",
-        "facts"
+        "claims"
       ]
     },
     "website/device-security": {
@@ -1026,7 +1025,8 @@
     "patches/h3-quinn/README.md": "upstream README of a vendored, patched dependency",
     "pollis-core/tests/fixtures/hpke_golden/README.md": "test fixture note",
     "sdk/ts/cli/templates/rust/README.md": "template copied into a new App by pollis app new; the App developer rewrites it",
-    "sdk/ts/cli/templates/ts/README.md": "template copied into a new App by pollis app new; the App developer rewrites it"
+    "sdk/ts/cli/templates/ts/README.md": "template copied into a new App by pollis app new; the App developer rewrites it",
+    "docs/discord-move.md": "internal design (the contract between the core, the apps and the Discord relay)"
   },
   "features": {
     "screen-capture": {

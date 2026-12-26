@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s ਤੁਹਾਨੂੰ ਸੁਨੇਹਾ ਭੇਜਣਾ ਚਾਹੁੰਦਾ ਹੈ</string>
     <string name="pollis_push_fetching_channel">ਸੁਨੇਹਿਆਂ ਦੀ ਡਿਲੀਵਰੀ</string>
     <string name="pollis_push_fetching_body">ਨਵੇਂ ਸੁਨੇਹਿਆਂ ਦੀ ਜਾਂਚ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ</string>
+    <string name="pollis_push_channel_reactions">ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ</string>
+    <string name="pollis_push_reaction_group_title">#%2$s ਵਿੱਚ %1$s</string>
+    <string name="pollis_push_reaction_body">“%2$s” \'ਤੇ %1$s ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ</string>
+    <string name="pollis_push_reaction_body_no_text">ਤੁਹਾਡੇ ਸੁਨੇਹੇ \'ਤੇ %1$s ਪ੍ਰਤੀਕਿਰਿਆ ਦਿੱਤੀ</string>
 </resources>

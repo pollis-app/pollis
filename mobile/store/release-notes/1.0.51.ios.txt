@@ -1,0 +1,8 @@
+New
+• Group roles: admins can give people a role, like moderators. Writing @moderators in a channel notifies everyone with that role who can see it.
+• Give a secret channel to a role, and everyone with that role is in it, including people who get it later.
+• Moving a group from Discord also brings pinned messages, reaction counts, custom emoji and roles. Moved messages show people's server names and pictures.
+
+Fixes
+• The PIN screen no longer takes up to 30 seconds to appear.
+• Files over 100 MB are refused right away.

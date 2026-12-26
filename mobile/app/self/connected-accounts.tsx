@@ -84,7 +84,7 @@ function MovedGroupRow({ groupId, groupName, status }: { groupId: string; groupN
 
 /**
  * Account → Connected accounts (#1180): every group of the user's that moved from Discord, with
- * Connect Discord to claim the messages written there. Pollis forgets the link once it is done.
+ * Connect Discord to claim the messages written there.
  */
 function ConnectedAccounts() {
   useThemeRerender();

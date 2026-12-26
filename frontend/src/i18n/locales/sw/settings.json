@@ -82,7 +82,12 @@
     "desktopLabel": "Arifa za eneo-kazi",
     "soundEffectsLabel": "Madoido ya sauti",
     "callTakeoverLabel": "Simu zinazoingia kwenye skrini nzima",
-    "callTakeoverDescription": "Mtu anapokupigia simu kwenye DM, simu hiyo huchukua skrini nzima ikiwa na Pokea na Kataa, kisha hukurudisha ulipokuwa. Ikizimwa: arifa ya upau wa hali, mlio wa simu na arifa bado hufika kama kawaida."
+    "callTakeoverDescription": "Mtu anapokupigia simu kwenye DM, simu hiyo huchukua skrini nzima ikiwa na Pokea na Kataa, kisha hukurudisha ulipokuwa. Ikizimwa: arifa ya upau wa hali, mlio wa simu na arifa bado hufika kama kawaida.",
+    "reactionsLabel": "Miitikio kwa ujumbe wangu",
+    "reactionsDescription": "Chagua miitikio ipi kwa ujumbe wako itakuarifu, kwenye kompyuta hii na kwenye simu yako.",
+    "reactionsOff": "Imezimwa",
+    "reactionsDms": "Ujumbe wa moja kwa moja pekee",
+    "reactionsAll": "Ujumbe wa moja kwa moja na chaneli"
   },
   "readReceipts": {
     "heading": "Risiti za kusoma",

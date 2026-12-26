@@ -96,6 +96,10 @@
     "allTabLabel_one": "అన్నీ, {{count}} ప్రతిస్పందన",
     "allTabLabel_other": "అన్నీ, {{count}} ప్రతిస్పందనలు",
     "contextHint": "ఎవరు ప్రతిస్పందించారో చూడటానికి రైట్-క్లిక్ చేయండి",
+    "fromDiscord_one": "Discord నుండి {{count}} ప్రతిస్పందన",
+    "fromDiscord_other": "Discord నుండి {{count}} ప్రతిస్పందనలు",
+    "hoverDiscord_one": "Discordలో {{count}} వ్యక్తి {{emoji}}తో ప్రతిస్పందించారు",
+    "hoverDiscord_other": "Discordలో {{count}} మంది {{emoji}}తో ప్రతిస్పందించారు",
     "hoverMore_one": "{{names}}, మరో {{count}} మంది {{emoji}}తో ప్రతిస్పందించారు",
     "hoverMore_other": "{{names}}, మరో {{count}} మంది {{emoji}}తో ప్రతిస్పందించారు",
     "hoverNames": "{{names}} {{emoji}}తో ప్రతిస్పందించారు",
@@ -192,7 +196,10 @@
     "newMessageBody": "{{name}}: కొత్త మెసేజ్",
     "mentionTitle": "కొత్త ప్రస్తావన",
     "allMentionBody": "{{name}} @allను ప్రస్తావించారు",
-    "userMentionBody": "{{name}} మిమ్మల్ని ప్రస్తావించారు"
+    "userMentionBody": "{{name}} మిమ్మల్ని ప్రస్తావించారు",
+    "reactionTitleChannel": "#{{channel}}లో {{name}}",
+    "reactionBody": "“{{text}}”కు {{emoji}}తో ప్రతిస్పందించారు",
+    "reactionBodyNoText": "మీ మెసేజ్‌కు {{emoji}}తో ప్రతిస్పందించారు"
   },
   "fileSize": {
     "bytes": "{{size}}B",

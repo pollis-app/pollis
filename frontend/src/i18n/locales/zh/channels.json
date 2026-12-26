@@ -21,6 +21,7 @@
     "inviteMember": "邀请成员",
     "joinRequests": "加入申请",
     "bots": "机器人",
+    "roles": "角色",
     "leave": "退出群组",
     "inCall_other": "{{count}} 人在通话中"
   },
@@ -117,7 +118,8 @@
       "revokeLabel": "撤销对 {{name}} 的邀请",
       "revokeFailed": "无法撤销邀请。"
     },
-    "resetAlias": "重置别名"
+    "resetAlias": "重置别名",
+    "roleFailed": "无法更改其角色。"
   },
   "kickMember": {
     "pageTitle": "移除成员",
@@ -235,10 +237,13 @@
     },
     "pairing": {
       "commandLabel": "在机器人所在的机器上运行此命令",
-      "machineNotice": "机器人运行在那台机器上，并把密钥保存在那里。它能读取收到的一切，因此请使用你控制的机器。"
+      "machineNotice": "机器人运行在那台机器上，并把密钥保存在那里。它能读取收到的一切，因此请使用你控制的机器。",
+      "codeLabel": "应用显示的配对码"
     },
     "create": {
       "pageTitle": "添加机器人 — {{group}}",
+      "leadTitle": "添加机器人",
+      "lead": "在将作为机器人主机的机器上运行机器人的应用：双击它，或在终端中启动。首次运行时，它会显示一个配对码；请在此处输入该配对码。",
       "nameLabel": "机器人名称",
       "submit": "添加机器人",
       "submitting": "正在添加…",
@@ -253,12 +258,14 @@
     "addHost": {
       "pageTitle": "添加主机 — {{bot}}",
       "leadTitle": "添加主机",
+      "lead": "有了第二台机器，即使其中一台停机，{{bot}} 也能继续运行。请在那台机器上用下面的命令运行机器人的应用；它会显示一个配对码，请在此处输入。机器人现有的一台主机会把机器人的密钥交给它。",
       "submit": "添加主机",
       "submitting": "正在添加…",
       "failed": "无法添加主机。"
     },
     "detail": {
       "hostsHeading": "主机",
+      "hostsDescription": "主机是运行此机器人的计算机。每台主机都持有机器人的密钥，并能读取它收到的内容。",
       "hostsEmpty": "此机器人没有主机。",
       "lastSeen": "最后活跃于 {{time}}",
       "neverSeen": "尚未上线",
@@ -337,6 +344,7 @@
       "seq": "批准 {{seq}}",
       "marks": {
         "development": "开发版本",
+        "noEgress": "无法访问 Pollis 以外的互联网",
         "autoUpdate": "更新会自动批准"
       },
       "triggers": {
@@ -508,6 +516,7 @@
       "fixed": "之后无法更改。",
       "membersLabel": "要添加的人",
       "membersHint": "你已在其中。之后还能添加更多人。",
+      "membersHintRoles": "你已在其中。添加角色会加入拥有该角色的所有人，包括以后获得它的人。",
       "membersNone": "群组里还没有其他人。之后可以再添加。"
     },
     "members": {
@@ -564,6 +573,80 @@
       "deleting": "正在删除…",
       "deleteFailed": "无法删除频道。",
       "memberCount_other": "{{count}} 名成员"
+    }
+  },
+  "roles": {
+    "pageTitle": "角色 — {{group}}",
+    "intro": "角色代表此群组中的一部分人，例如 @moderators。在频道中写下它，会通知拥有该角色且能看到该频道的所有人。“管理员”是内置角色：管理员负责管理群组。其他角色不会带来额外权限。",
+    "adminOnly": "只有此群组的管理员才能管理角色。",
+    "new": "新建角色",
+    "loadFailed": "无法加载角色。",
+    "notFound": "该角色已不存在。",
+    "people_other": "{{count}} 人",
+    "adminsOnlyMark": "仅管理员可提及",
+    "fromDiscord": "来自 Discord",
+    "builtIn": "内置",
+    "name": {
+      "label": "名称",
+      "placeholder": "moderators",
+      "hint": "可使用字母、数字、- 和 _。空格会变为 -。"
+    },
+    "mention": {
+      "label": "谁可以提及它",
+      "anyone": "群组中的任何人",
+      "anyoneDetail": "拥有该角色且能看到该频道的所有人都会收到通知。",
+      "admins": "仅管理员",
+      "adminsDetail": "其他人写下它时，只会显示为普通文字，不会通知任何人。",
+      "failed": "无法保存此更改。"
+    },
+    "create": {
+      "pageTitle": "新建角色 — {{group}}",
+      "membersLabel": "拥有此角色的人",
+      "membersHint": "之后还能添加更多人。",
+      "membersNone": "群组里还没有人。之后可以再添加。",
+      "submit": "创建角色",
+      "submitting": "正在创建…",
+      "failed": "无法创建角色。"
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "保存名称",
+      "renaming": "正在保存…",
+      "renameFailed": "无法重命名角色。",
+      "fromDiscordLead": "由 Discord 角色创建。在 Discord 上拥有它的人关联 Discord 账户后，就会加入此角色。",
+      "membersEmpty": "还没有人拥有此角色。",
+      "addPeople": "添加成员",
+      "remove": "移除",
+      "removeLabel": "将 {{name}} 从 @{{role}} 中移除",
+      "removing": "正在移除…",
+      "removeFailed": "无法移除此人。",
+      "adminLead": "管理员负责管理群组：包括设置、频道、成员和角色。只有管理员才能添加或移除管理员。"
+    },
+    "delete": {
+      "heading": "删除角色",
+      "question": "要删除 @{{name}} 吗？",
+      "consequence": "拥有此角色的人仍留在群组中，提及它的消息也保持原样。",
+      "confirm": "删除角色",
+      "deleting": "正在删除…",
+      "failed": "无法删除角色。"
+    },
+    "add": {
+      "pageTitle": "添加成员 — @{{name}}",
+      "lead": "谁应该拥有 @{{name}}？",
+      "nobody": "群组里的每个人都已拥有此角色。",
+      "submit": "添加",
+      "adding": "正在添加…",
+      "failed": "无法添加他们。"
+    },
+    "picker": {
+      "option_other": "@{{name}} · {{count}} 人"
+    },
+    "adminName": "管理员",
+    "profile": {
+      "heading": "角色",
+      "lead": "选择 {{name}} 拥有的角色。管理员负责管理群组；其他角色用于提及和私密频道。",
+      "none": "没有角色",
+      "failed": "无法更改其角色。"
     }
   }
 }

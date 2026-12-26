@@ -142,8 +142,7 @@
         <h3 class="doc-subsection-title" id="undo">Changed your mind?</h3>
         <p>
           Until you finish the move, <strong>Delete copied history</strong> undoes it: every message and file copied
-          into the Pollis group is deleted, and the bot leaves the server. Nothing on Discord is deleted or changed,
-          and the group's channels stay. You can start again afterwards.
+          into the Pollis group is deleted, and the bot leaves the server. Nothing on Discord is deleted or changed, and the group's channels, emoji and roles stay. You can start again afterwards.
         </p>
 
         <h3 class="doc-subsection-title" id="what-moves">What moves</h3>
@@ -152,8 +151,11 @@
             becomes an ordinary Pollis channel, with the chat of a voice or stage channel as its history; a private
             one becomes a secret channel.</li>
           <li><strong>Messages</strong>, with their replies, under their original dates. Until you finish, edits and
-            deletions on Discord follow too.</li>
+            deletions on Discord follow too. Each author keeps their name and picture from the server.</li>
           <li><strong>Pins</strong> and <strong>files</strong>.</li>
+          <li><strong>Reactions</strong>, as counts: how many people used each emoji, not who.</li>
+          <li><strong>Roles</strong>. They become the group's roles, for mentions and secret channels. People get
+            theirs as they connect their Discord account.</li>
           <li><strong>Custom emoji</strong>, still and animated. They become the group's own emoji, and moved
             messages show them as they looked on Discord. If the group already has an emoji with the same name,
             the Discord one gets a number after its name.</li>
@@ -194,10 +196,12 @@
         <h3 class="doc-subsection-title" id="claim">Showing your old messages as yours</h3>
         <p>
           In a group that moved, a bar at the top of its channels offers <strong>Connect Discord</strong>. Connect
-          the Discord account you used on the server on Discord's page, which opens in your browser, and your old
-          messages show your Pollis name. Joining with
-          Connect Discord does this too. You can also do it later from <strong>Account</strong>, then
-          <strong>Connected accounts</strong>. Pollis checks your Discord account once, then forgets the link.
+          the Discord account you used on the server on Discord's page, which opens in your browser. Your old
+          messages then show as yours, and your name and picture in this group become the ones you used on the
+          Discord server. You can change them afterwards. Joining with Connect Discord does this too. You can also do it later from <strong>Account</strong>, then
+          <strong>Connected accounts</strong>. Pollis checks your Discord account once. While
+          the move is running it remembers which Discord account is yours, and it forgets that when the move is
+          finished.
         </p>
         <p>
           If you own the Discord server, or have Administrator or Manage Server on it, connecting also makes you an
@@ -211,8 +215,7 @@
 
         <h3 class="doc-subsection-title" id="in-the-app">All in the app</h3>
         <p>
-          Everything above happens in the Pollis app you already use. Discord's page opens inside Pollis when it's
-          needed, to add the bot or to confirm your account. There's no separate website to visit, no extra Pollis
+          Everything above happens in the Pollis app you already use. Discord's own page opens in your browser when it's needed, to add the bot or to confirm your account. There's no separate website to visit, no extra Pollis
           sign-in and no second device.
         </p>
       </section>

@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s می‌خواهد به شما پیام بدهد</string>
     <string name="pollis_push_fetching_channel">تحویل پیام</string>
     <string name="pollis_push_fetching_body">در حال بررسی پیام‌های جدید</string>
+    <string name="pollis_push_channel_reactions">واکنش‌ها</string>
+    <string name="pollis_push_reaction_group_title">%1$s در #%2$s</string>
+    <string name="pollis_push_reaction_body">با %1$s به «%2$s» واکنش نشان داد</string>
+    <string name="pollis_push_reaction_body_no_text">با %1$s به پیام شما واکنش نشان داد</string>
 </resources>

@@ -15,6 +15,8 @@
   "pages": {
     "userName": "پروفائل",
     "userKeywords": "اکاؤنٹ پروفائل صارف نام ای میل اوتار ترتیبات account profile username email avatar settings",
+    "connectedAccountsName": "جڑے ہوئے اکاؤنٹس",
+    "connectedAccountsKeywords": "جڑے ہوئے اکاؤنٹس ڈسکارڈ دعویٰ اپنے نام پرانے پیغامات منتقل گروپ امپورٹ تاریخچہ لنک connected accounts discord claim old messages moved group import history link",
     "settingsName": "اکاؤنٹ",
     "settingsKeywords": "ترجیحات صارف سیکیورٹی preferences user security",
     "preferencesName": "ترجیحات",

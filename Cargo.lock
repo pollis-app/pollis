@@ -10922,7 +10922,7 @@ dependencies = [
 
 [[package]]
 name = "verifiable-log-serve"
-version = "0.10.7"
+version = "0.10.8"
 dependencies = [
  "clap",
  "hex",

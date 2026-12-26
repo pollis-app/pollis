@@ -9,48 +9,48 @@
     "facts, cli, installers, surfaces, platform-matrix: the baselines that landed with #1722, #1721 and #1728."
   ],
   "claims": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
-    "by": "sweep-claims"
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
+    "by": "pre-release-sweeps"
   },
   "facts": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "cli": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "installers": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "surfaces": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "platform-matrix": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "feature-parity": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "i18n": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   },
   "i18n-surfaces": {
-    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
-    "date": "2026-12-09",
+    "sha": "fbd6067be09393b94f1bdfbdc509f00c9d129694",
+    "date": "2026-12-26",
     "by": "pre-release-sweeps"
   }
 }

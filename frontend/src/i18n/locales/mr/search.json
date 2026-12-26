@@ -15,6 +15,8 @@
   "pages": {
     "userName": "प्रोफाइल",
     "userKeywords": "खाते प्रोफाइल युझरनेम ईमेल अवतार सेटिंग्ज account profile username email avatar settings",
+    "connectedAccountsName": "कनेक्ट केलेली खाती",
+    "connectedAccountsKeywords": "कनेक्ट केलेली खाती दावा जुने मेसेज स्थलांतर ग्रुप इम्पोर्ट इतिहास लिंक connected accounts discord claim old messages moved group import history link",
     "settingsName": "खाते",
     "settingsKeywords": "प्राधान्ये वापरकर्ता सुरक्षा preferences user security",
     "preferencesName": "प्राधान्ये",

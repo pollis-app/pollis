@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s quiere enviarte un mensaje</string>
     <string name="pollis_push_fetching_channel">Entrega de mensajes</string>
     <string name="pollis_push_fetching_body">Buscando mensajes nuevos</string>
+    <string name="pollis_push_channel_reactions">Reacciones</string>
+    <string name="pollis_push_reaction_group_title">%1$s en #%2$s</string>
+    <string name="pollis_push_reaction_body">Reaccionó con %1$s a «%2$s»</string>
+    <string name="pollis_push_reaction_body_no_text">Reaccionó con %1$s a tu mensaje</string>
 </resources>

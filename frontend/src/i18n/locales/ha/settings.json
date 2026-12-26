@@ -82,7 +82,12 @@
     "desktopLabel": "Sanarwar tebur",
     "soundEffectsLabel": "Tasirin sauti",
     "callTakeoverLabel": "Kira masu shigowa a cikakken allo",
-    "callTakeoverDescription": "Idan wani ya kira ku a DM, kiran yana mamaye allo da Karɓa da Ƙi, sannan ya mayar da ku inda kuke. A kashe: faɗakarwar sandar matsayi, ƙara da sanarwa suna zuwa kamar yadda aka saba."
+    "callTakeoverDescription": "Idan wani ya kira ku a DM, kiran yana mamaye allo da Karɓa da Ƙi, sannan ya mayar da ku inda kuke. A kashe: faɗakarwar sandar matsayi, ƙara da sanarwa suna zuwa kamar yadda aka saba.",
+    "reactionsLabel": "Martani ga saƙonnina",
+    "reactionsDescription": "Zaɓi irin martani ga saƙonninka da za a sanar da kai, a wannan kwamfuta da wayarka.",
+    "reactionsOff": "A kashe",
+    "reactionsDms": "Saƙonnin kai tsaye kawai",
+    "reactionsAll": "Saƙonnin kai tsaye da tashoshi"
   },
   "readReceipts": {
     "heading": "Shaidar karantawa",

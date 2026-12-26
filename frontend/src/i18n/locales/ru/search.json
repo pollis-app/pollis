@@ -15,6 +15,8 @@
   "pages": {
     "userName": "Профиль",
     "userKeywords": "аккаунт профиль имя пользователя эл почта аватар настройки",
+    "connectedAccountsName": "Подключённые аккаунты",
+    "connectedAccountsKeywords": "подключённые аккаунты discord привязать старые сообщения переезд группы импорт история связь ссылка connected accounts claim old messages moved group import history link",
     "settingsName": "Аккаунт",
     "settingsKeywords": "параметры пользователь безопасность",
     "preferencesName": "Параметры",

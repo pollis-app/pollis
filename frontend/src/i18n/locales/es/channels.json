@@ -22,6 +22,7 @@
     "inviteMember": "Invitar a gente",
     "joinRequests": "Solicitudes de acceso",
     "bots": "Bots",
+    "roles": "Roles",
     "leave": "Salir del grupo",
     "inCall_one": "{{count}} en llamada",
     "inCall_other": "{{count}} en llamada"
@@ -119,7 +120,8 @@
       "revokeLabel": "Revocar la invitación de {{name}}",
       "revokeFailed": "No se pudo revocar la invitación."
     },
-    "resetAlias": "Restablecer alias"
+    "resetAlias": "Restablecer alias",
+    "roleFailed": "No se pudo cambiar su rol."
   },
   "kickMember": {
     "pageTitle": "Expulsar miembro",
@@ -244,10 +246,13 @@
     },
     "pairing": {
       "commandLabel": "Ejecuta esto en la máquina del bot",
-      "machineNotice": "El bot funciona en esa máquina y guarda allí sus claves. Puede leer todo lo que recibe, así que usa una máquina que controles."
+      "machineNotice": "El bot funciona en esa máquina y guarda allí sus claves. Puede leer todo lo que recibe, así que usa una máquina que controles.",
+      "codeLabel": "Código que mostró la App"
     },
     "create": {
       "pageTitle": "Añadir un bot — {{group}}",
+      "leadTitle": "Añadir un bot",
+      "lead": "Ejecuta la App del bot en la máquina que lo alojará: haz doble clic en ella o iníciala en un terminal. La primera vez que se ejecuta muestra un código; escríbelo aquí.",
       "nameLabel": "Nombre del bot",
       "submit": "Añadir bot",
       "submitting": "Añadiendo…",
@@ -262,12 +267,14 @@
     "addHost": {
       "pageTitle": "Añadir un equipo — {{bot}}",
       "leadTitle": "Añadir un equipo",
+      "lead": "Un segundo equipo mantiene {{bot}} en marcha cuando el otro falla. Ejecuta allí la App del bot con el comando de abajo; muestra un código que debes escribir aquí. Uno de los equipos actuales del bot le entrega las claves del bot.",
       "submit": "Añadir equipo",
       "submitting": "Añadiendo…",
       "failed": "No se pudo añadir el equipo."
     },
     "detail": {
       "hostsHeading": "Equipos",
+      "hostsDescription": "Un equipo es un ordenador que ejecuta este bot. Cada uno guarda las claves del bot y puede leer lo que recibe.",
       "hostsEmpty": "Este bot no tiene equipos.",
       "lastSeen": "Visto por última vez {{time}}",
       "neverSeen": "Aún no visto",
@@ -346,6 +353,7 @@
       "seq": "Aprobación {{seq}}",
       "marks": {
         "development": "Compilación de desarrollo",
+        "noEgress": "Sin acceso a internet fuera de Pollis",
         "autoUpdate": "Las actualizaciones se aprueban solas"
       },
       "triggers": {
@@ -520,6 +528,7 @@
       "fixed": "No podrás cambiarlo después.",
       "membersLabel": "Personas que añadir",
       "membersHint": "Tú ya estás dentro. Puedes añadir a más personas después.",
+      "membersHintRoles": "Tú ya estás dentro. Un rol añade a todos los que lo tienen, ahora y más adelante.",
       "membersNone": "Aún no hay nadie más en el grupo. Puedes añadir personas después."
     },
     "members": {
@@ -578,6 +587,84 @@
       "deleteFailed": "No se pudo eliminar el canal.",
       "memberCount_one": "{{count}} miembro",
       "memberCount_other": "{{count}} miembros"
+    }
+  },
+  "roles": {
+    "pageTitle": "Roles — {{group}}",
+    "intro": "Un rol da nombre a algunas personas de este grupo, como @moderators. Al escribirlo en un canal, se avisa a todos los que tienen el rol y pueden ver ese canal. El rol Admin viene incluido: los admins gestionan el grupo. Los demás roles no dan permisos adicionales.",
+    "adminOnly": "Solo los admins de este grupo gestionan sus roles.",
+    "new": "Nuevo rol",
+    "loadFailed": "No se pudieron cargar los roles.",
+    "notFound": "Este rol ya no existe.",
+    "people_one": "{{count}} persona",
+    "people_many": "{{count}} personas",
+    "people_other": "{{count}} personas",
+    "adminsOnlyMark": "Solo los admins pueden mencionarlo",
+    "fromDiscord": "De Discord",
+    "builtIn": "Incluido",
+    "name": {
+      "label": "Nombre",
+      "placeholder": "moderadores",
+      "hint": "Letras, números, - y _. Los espacios se convierten en -."
+    },
+    "mention": {
+      "label": "Quién puede mencionarlo",
+      "anyone": "Cualquiera del grupo",
+      "anyoneDetail": "Se avisa a todos los que tienen el rol y pueden ver el canal.",
+      "admins": "Solo los admins",
+      "adminsDetail": "Si lo escribe otra persona, aparece como texto normal y no avisa a nadie.",
+      "failed": "No se pudo guardar."
+    },
+    "create": {
+      "pageTitle": "Nuevo rol — {{group}}",
+      "membersLabel": "Personas que lo tienen",
+      "membersHint": "Puedes añadir más personas después.",
+      "membersNone": "Aún no hay nadie en el grupo. Puedes añadir personas después.",
+      "submit": "Crear rol",
+      "submitting": "Creando…",
+      "failed": "No se pudo crear el rol."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Guardar nombre",
+      "renaming": "Guardando…",
+      "renameFailed": "No se pudo cambiar el nombre del rol.",
+      "fromDiscordLead": "Creado a partir de un rol de Discord. Quienes lo tienen se incorporan al conectar su cuenta de Discord.",
+      "membersEmpty": "Nadie tiene este rol todavía.",
+      "addPeople": "Añadir personas",
+      "remove": "Quitar",
+      "removeLabel": "Quitar a {{name}} de @{{role}}",
+      "removing": "Quitando…",
+      "removeFailed": "No se pudo quitar a esa persona.",
+      "adminLead": "Los admins gestionan el grupo: sus ajustes, canales, personas y roles. Solo los admins pueden añadir o quitar admins."
+    },
+    "delete": {
+      "heading": "Eliminar rol",
+      "question": "¿Eliminar @{{name}}?",
+      "consequence": "Las personas que lo tienen siguen en el grupo y los mensajes que lo mencionan se quedan como están.",
+      "confirm": "Eliminar rol",
+      "deleting": "Eliminando…",
+      "failed": "No se pudo eliminar el rol."
+    },
+    "add": {
+      "pageTitle": "Añadir personas — @{{name}}",
+      "lead": "¿Quién debería tener @{{name}}?",
+      "nobody": "Todos en el grupo ya lo tienen.",
+      "submit": "Añadir",
+      "adding": "Añadiendo…",
+      "failed": "No se pudo añadir a esas personas."
+    },
+    "picker": {
+      "option_one": "@{{name}} · {{count}} persona",
+      "option_many": "@{{name}} · {{count}} personas",
+      "option_other": "@{{name}} · {{count}} personas"
+    },
+    "adminName": "Admin",
+    "profile": {
+      "heading": "Roles",
+      "lead": "Elige los roles de {{name}}. Los admins gestionan el grupo; los demás roles sirven para menciones y canales secretos.",
+      "none": "Sin roles",
+      "failed": "No se pudieron cambiar sus roles."
     }
   }
 }

@@ -88,6 +88,8 @@
     "all": "Gbogbo",
     "allTabLabel_other": "Gbogbo, àmì ìmọ̀lára {{count}}",
     "contextHint": "Tẹ bọ́tìnnì ọ̀tún láti rí àwọn tó fi àmì ìmọ̀lára sí i",
+    "fromDiscord_other": "Àmì ìmọ̀lára {{count}} láti Discord",
+    "hoverDiscord_other": "Ènìyàn {{count}} fi àmì ìmọ̀lára {{emoji}} sí i lórí Discord",
     "hoverMore_other": "{{names}} àti {{count}} míì fi àmì ìmọ̀lára {{emoji}} sí i",
     "hoverNames": "{{names}} fi àmì ìmọ̀lára {{emoji}} sí i",
     "pillLabel_other": "{{emoji}} àmì ìmọ̀lára {{count}}",
@@ -179,7 +181,10 @@
     "newMessageBody": "{{name}}: Ìfiránṣẹ́ tuntun",
     "mentionTitle": "Wọ́n dárúkọ rẹ",
     "allMentionBody": "{{name}} dárúkọ @all",
-    "userMentionBody": "{{name}} dárúkọ rẹ"
+    "userMentionBody": "{{name}} dárúkọ rẹ",
+    "reactionTitleChannel": "{{name}} nínú #{{channel}}",
+    "reactionBody": "Fi àmì ìmọ̀lára {{emoji}} sí “{{text}}”",
+    "reactionBodyNoText": "Fi àmì ìmọ̀lára {{emoji}} sí ìfiránṣẹ́ rẹ"
   },
   "fileSize": {
     "bytes": "{{size}}B",

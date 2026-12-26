@@ -27,7 +27,12 @@
     "set_video_wants": "Real-time media: which video tracks the desktop's tiles want decoded. Video is desktop-only by product decision (mobile is LiveKit data-only).",
     "get_reactions": "Desktop rows keep a per-message cache key, so a row whose cache is cold and that no page batch covered reads its one message (#2115). Mobile holds one map per conversation and reads only through get_reactions_for_messages.",
     "take_join_link": "Join links (#2401): the desktop shell receives pollis://join/… links itself (launch arguments, a second launch's hand-off, macOS Apple Events) and the renderer takes them with this. Mobile gets the same links from Expo's Linking and checks them with parse_join_link, so it has no shell command to call.",
-    "take_invite_link": "Group invite links: the desktop shell receives pollis://invite/<token> (the Open in Pollis button on pollis.com/invite/…) the same three ways as join links and the renderer takes the token with this, then opens its invite page. Mobile routes the same link to app/invite/[token] through Expo Router, so it has no shell command to call."
+    "take_invite_link": "Group invite links: the desktop shell receives pollis://invite/<token> (the Open in Pollis button on pollis.com/invite/…) the same three ways as join links and the renderer takes the token with this, then opens its invite page. Mobile routes the same link to app/invite/[token] through Expo Router, so it has no shell command to call.",
+    "open_file_preview": "The composer's preview of a picked video is a webview element that needs a loopback URL with Range support (#2586); the phone picker returns a file the native player reads and its own thumbnail.",
+    "close_file_preview": "The composer's preview of a picked video is a webview element that needs a loopback URL with Range support (#2586); the phone picker returns a file the native player reads and its own thumbnail.",
+    "note_attachment_refused": "Desktop reads the size in the webview and tells the core log when it refuses a file (#2586); mobile refuses it in JS, from the size its picker reports.",
+    "get_reacted_message": "Desktop raises its own OS notification for a reaction (#2531) and reads the reacted message's text for it; a phone is notified by push, whose fetch reads the same text.",
+    "take_discord_link": "Desktop is a single instance that queues a pollis:// link the OS hands it until the renderer is up; mobile reads its launch URL through Expo Linking."
   },
   "mobile_only": {
     "version": "uniffi build/version probe used by the mobile diagnostics screen; desktop reads its version from Tauri.",
@@ -61,7 +66,8 @@
     "share_targets": "Share into Pollis from another app's share sheet (#2100) is mobile-only: a Tauri bundle cannot carry a macOS share extension, Windows offers share targets only to packaged (MSIX) apps, and Linux has none; desktop takes the same files by drag-and-drop and paste.",
     "share_enqueue": "Share into Pollis from another app's share sheet (#2100) is mobile-only: a Tauri bundle cannot carry a macOS share extension, Windows offers share targets only to packaged (MSIX) apps, and Linux has none; desktop takes the same files by drag-and-drop and paste.",
     "share_deliver": "Share into Pollis from another app's share sheet (#2100) is mobile-only: a Tauri bundle cannot carry a macOS share extension, Windows offers share targets only to packaged (MSIX) apps, and Linux has none; desktop takes the same files by drag-and-drop and paste.",
-    "parse_join_link": "Join links (#2401): mobile checks links the app is opened with through this; desktop does the same check in the shell (join_links.rs), and its join screens call it for pasted links with #2410."
+    "parse_join_link": "Join links (#2401): mobile checks links the app is opened with through this; desktop does the same check in the shell (join_links.rs), and its join screens call it for pasted links with #2410.",
+    "join_new_secret_channels": "Mobile's realtime loop is in JS, so it asks the core to join the secret channels a role brought it into (#2581); desktop's loop runs in pollis-core and joins there."
   },
   "missing_from_cli": {
     "ds_status": "Offline reading (#2469): the terminal client reads pages through get_channel_messages / get_dm_messages and lists through list_user_groups_with_channels, which fall back to the local store in the core, so it reads offline already; it has no status bar for the offline line the two apps draw from ds_status.",
@@ -123,7 +129,28 @@
     "discord_claims": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
     "discord_claim_withdraw": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
     "refresh_verifications": "Pulls the verification decisions the user's other devices made (#2482) into the safety-number surface; the terminal client has no safety-number surface yet (get_safety_number / list_peer_verifications / set_contact_verified are known debt below), and the call belongs with it when it lands.",
-    "self_audit_account_key": "The account-key self-audit (#2476) is a line on the desktop and mobile Security pages; the terminal client has no Security page (see verify_own_build), and a terminal user can check their key with pollis-verify account (docs/verify-transparency-log.md)."
+    "self_audit_account_key": "The account-key self-audit (#2476) is a line on the desktop and mobile Security pages; the terminal client has no Security page (see verify_own_build), and a terminal user can check their key with pollis-verify account (docs/verify-transparency-log.md).",
+    "create_group_role": "Group roles (#294, #2579) are managed on the group's Roles pages; the terminal client has no group admin pages. A role mention it sends or shows is ordinary message text.",
+    "delete_group_role": "Group roles (#294, #2579) are managed on the group's Roles pages; the terminal client has no group admin pages. A role mention it sends or shows is ordinary message text.",
+    "list_group_roles": "Group roles (#294, #2579) are managed on the group's Roles pages; the terminal client has no group admin pages. A role mention it sends or shows is ordinary message text.",
+    "set_group_role_members": "Group roles (#294, #2579) are managed on the group's Roles pages; the terminal client has no group admin pages. A role mention it sends or shows is ordinary message text.",
+    "update_group_role": "Group roles (#294, #2579) are managed on the group's Roles pages; the terminal client has no group admin pages. A role mention it sends or shows is ordinary message text.",
+    "add_secret_channel_members": "Secret channel members and roles (#2555, #2581) are managed on the channel's members page; the terminal client has no channel settings. It lists, reads and writes the secret channels it is in.",
+    "leave_secret_channel": "Secret channel members and roles (#2555, #2581) are managed on the channel's members page; the terminal client has no channel settings. It lists, reads and writes the secret channels it is in.",
+    "list_secret_channel_members": "Secret channel members and roles (#2555, #2581) are managed on the channel's members page; the terminal client has no channel settings. It lists, reads and writes the secret channels it is in.",
+    "set_secret_channel_roles": "Secret channel members and roles (#2555, #2581) are managed on the channel's members page; the terminal client has no channel settings. It lists, reads and writes the secret channels it is in.",
+    "list_group_aliases": "Group aliases are set and drawn in the desktop and mobile apps (profile and group pages); the terminal client has no profile or group admin view.",
+    "list_my_aliases": "Group aliases are set and drawn in the desktop and mobile apps (profile and group pages); the terminal client has no profile or group admin view.",
+    "reset_group_alias": "Group aliases are set and drawn in the desktop and mobile apps (profile and group pages); the terminal client has no profile or group admin view.",
+    "set_group_alias": "Group aliases are set and drawn in the desktop and mobile apps (profile and group pages); the terminal client has no profile or group admin view.",
+    "approve_history_transfer": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "cancel_history_transfer": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "decline_history_transfer": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "list_history_transfer_sources": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "list_history_transfers": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "list_pending_history_transfer_requests": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "request_history_transfer": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices.",
+    "run_history_transfer": "Moving history from another of your devices is a settings page on desktop and mobile; the terminal client has no settings pages for devices."
   },
   "patterns": [
     {

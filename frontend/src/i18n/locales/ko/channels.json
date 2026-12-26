@@ -21,6 +21,7 @@
     "inviteMember": "사람 초대",
     "joinRequests": "참여 요청",
     "bots": "봇",
+    "roles": "역할",
     "leave": "그룹 나가기",
     "inCall_other": "통화 중 {{count}}명"
   },
@@ -117,7 +118,8 @@
       "revokeLabel": "{{name}} 님에 대한 초대 취소",
       "revokeFailed": "초대를 취소하지 못했습니다."
     },
-    "resetAlias": "별칭 초기화"
+    "resetAlias": "별칭 초기화",
+    "roleFailed": "역할을 변경하지 못했습니다."
   },
   "kickMember": {
     "pageTitle": "멤버 제거",
@@ -235,10 +237,13 @@
     },
     "pairing": {
       "commandLabel": "봇의 머신에서 다음을 실행하세요",
-      "machineNotice": "봇은 해당 머신에서 실행되며 키도 그곳에 보관합니다. 받는 모든 내용을 읽을 수 있으므로 내가 관리하는 머신을 사용하세요."
+      "machineNotice": "봇은 해당 머신에서 실행되며 키도 그곳에 보관합니다. 받는 모든 내용을 읽을 수 있으므로 내가 관리하는 머신을 사용하세요.",
+      "codeLabel": "앱에 표시된 코드"
     },
     "create": {
       "pageTitle": "봇 추가 — {{group}}",
+      "leadTitle": "봇 추가",
+      "lead": "봇의 호스트가 될 머신에서 봇의 앱을 실행하세요. 더블클릭하거나 터미널에서 시작하면 됩니다. 처음 실행하면 코드가 표시되니 여기에 입력하세요.",
       "nameLabel": "봇 이름",
       "submit": "봇 추가",
       "submitting": "추가 중…",
@@ -253,12 +258,14 @@
     "addHost": {
       "pageTitle": "호스트 추가 — {{bot}}",
       "leadTitle": "호스트 추가",
+      "lead": "머신이 하나 더 있으면 한 대가 멈춰도 {{bot}}이(가) 계속 실행됩니다. 그 머신에서 아래 명령으로 봇의 앱을 실행하면 여기에 입력할 코드가 표시됩니다. 봇의 현재 호스트 중 하나가 봇의 키를 넘겨줍니다.",
       "submit": "호스트 추가",
       "submitting": "추가 중…",
       "failed": "호스트를 추가하지 못했습니다."
     },
     "detail": {
       "hostsHeading": "호스트",
+      "hostsDescription": "호스트는 이 봇을 실행하는 컴퓨터입니다. 각 호스트는 봇의 키를 가지고 있으며 봇이 받는 내용을 읽을 수 있습니다.",
       "hostsEmpty": "이 봇에는 호스트가 없습니다.",
       "lastSeen": "마지막 접속 {{time}}",
       "neverSeen": "아직 접속 기록 없음",
@@ -337,6 +344,7 @@
       "seq": "승인 {{seq}}",
       "marks": {
         "development": "개발 빌드",
+        "noEgress": "Pollis 외부 인터넷 접속 불가",
         "autoUpdate": "업데이트가 자동으로 승인됨"
       },
       "triggers": {
@@ -508,6 +516,7 @@
       "fixed": "나중에 바꿀 수 없습니다.",
       "membersLabel": "추가할 사람",
       "membersHint": "나는 이미 들어 있습니다. 나중에 더 추가할 수 있습니다.",
+      "membersHintRoles": "나는 이미 들어 있습니다. 역할을 추가하면 지금과 앞으로 그 역할을 가진 모든 사람이 추가됩니다.",
       "membersNone": "아직 그룹에 다른 사람이 없습니다. 나중에 추가할 수 있습니다."
     },
     "members": {
@@ -564,6 +573,80 @@
       "deleting": "삭제하는 중…",
       "deleteFailed": "채널을 삭제하지 못했습니다.",
       "memberCount_other": "멤버 {{count}}명"
+    }
+  },
+  "roles": {
+    "pageTitle": "역할 — {{group}}",
+    "intro": "역할은 @moderators처럼 이 그룹의 일부 사람을 묶어 부르는 이름입니다. 채널에 쓰면 그 역할이 있고 채널을 볼 수 있는 모든 사람에게 알림이 갑니다. 관리자는 기본 역할이며 그룹을 관리합니다. 다른 역할에는 추가 권한이 없습니다.",
+    "adminOnly": "이 그룹의 관리자만 역할을 관리할 수 있습니다.",
+    "new": "새 역할",
+    "loadFailed": "역할을 불러오지 못했습니다.",
+    "notFound": "이 역할은 더 이상 없습니다.",
+    "people_other": "{{count}}명",
+    "adminsOnlyMark": "관리자만 멘션 가능",
+    "fromDiscord": "Discord에서 가져옴",
+    "builtIn": "기본 제공",
+    "name": {
+      "label": "이름",
+      "placeholder": "moderators",
+      "hint": "문자, 숫자, -, _를 쓸 수 있습니다. 공백은 -로 바뀝니다."
+    },
+    "mention": {
+      "label": "멘션할 수 있는 사람",
+      "anyone": "그룹의 모든 사람",
+      "anyoneDetail": "이 역할이 있고 채널을 볼 수 있는 모든 사람에게 알림이 갑니다.",
+      "admins": "관리자만",
+      "adminsDetail": "다른 사람이 쓰면 일반 텍스트로 표시되고 아무에게도 알림이 가지 않습니다.",
+      "failed": "저장하지 못했습니다."
+    },
+    "create": {
+      "pageTitle": "새 역할 — {{group}}",
+      "membersLabel": "이 역할을 가질 사람",
+      "membersHint": "나중에 더 추가할 수 있습니다.",
+      "membersNone": "아직 그룹에 아무도 없습니다. 나중에 추가할 수 있습니다.",
+      "submit": "역할 만들기",
+      "submitting": "만드는 중…",
+      "failed": "역할을 만들지 못했습니다."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "이름 저장",
+      "renaming": "저장 중…",
+      "renameFailed": "역할 이름을 바꾸지 못했습니다.",
+      "fromDiscordLead": "Discord 역할로 만들어졌습니다. Discord에서 이 역할이 있던 사람은 Discord 계정을 연결하면 추가됩니다.",
+      "membersEmpty": "아직 이 역할을 가진 사람이 없습니다.",
+      "addPeople": "사람 추가",
+      "remove": "제거",
+      "removeLabel": "@{{role}}에서 {{name}} 제거",
+      "removing": "제거하는 중…",
+      "removeFailed": "제거하지 못했습니다.",
+      "adminLead": "관리자는 그룹의 설정, 채널, 사람, 역할을 관리합니다. 관리자만 다른 관리자를 추가하거나 제거할 수 있습니다."
+    },
+    "delete": {
+      "heading": "역할 삭제",
+      "question": "@{{name}} 역할을 삭제할까요?",
+      "consequence": "이 역할을 가진 사람은 그룹에 남고, 역할을 멘션한 메시지도 그대로 남습니다.",
+      "confirm": "역할 삭제",
+      "deleting": "삭제하는 중…",
+      "failed": "역할을 삭제하지 못했습니다."
+    },
+    "add": {
+      "pageTitle": "사람 추가 — @{{name}}",
+      "lead": "누구에게 @{{name}} 역할을 줄까요?",
+      "nobody": "그룹의 모든 사람에게 이미 이 역할이 있습니다.",
+      "submit": "추가",
+      "adding": "추가하는 중…",
+      "failed": "추가하지 못했습니다."
+    },
+    "picker": {
+      "option_other": "@{{name}} · {{count}}명"
+    },
+    "adminName": "관리자",
+    "profile": {
+      "heading": "역할",
+      "lead": "{{name}} 님의 역할을 선택하세요. 관리자는 그룹을 관리하고, 다른 역할은 멘션과 비밀 채널에 쓰입니다.",
+      "none": "역할 없음",
+      "failed": "역할을 변경하지 못했습니다."
     }
   }
 }

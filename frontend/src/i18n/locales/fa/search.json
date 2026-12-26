@@ -15,6 +15,8 @@
   "pages": {
     "userName": "نمایه",
     "userKeywords": "حساب نمایه شناسه نام کاربری نام نمایشی ایمیل آواتار عکس تصویر تنظیمات account profile handle username email avatar",
+    "connectedAccountsName": "حساب‌های متصل",
+    "connectedAccountsKeywords": "حساب متصل وصل دیسکورد ثبت پیام‌های قدیمی گروه منتقل انتقال درون‌ریزی تاریخچه پیوند connected accounts discord claim old messages moved group import history link",
     "settingsName": "حساب",
     "settingsKeywords": "تنظیمات ترجیحات نمایه کاربر امنیت settings preferences profile security",
     "preferencesName": "ترجیحات",

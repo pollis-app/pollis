@@ -15,6 +15,8 @@
   "pages": {
     "userName": "个人资料",
     "userKeywords": "用户 账户 个人资料 用户名 邮箱 头像 设置 account profile username email avatar settings",
+    "connectedAccountsName": "已关联的账户",
+    "connectedAccountsKeywords": "关联 账户 认领 旧消息 迁移 群组 导入 历史 链接 connected accounts discord claim old messages moved group import history link",
     "settingsName": "账户",
     "settingsKeywords": "设置 偏好设置 用户 安全 preferences user security",
     "preferencesName": "偏好设置",

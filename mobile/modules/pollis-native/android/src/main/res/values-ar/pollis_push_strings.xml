@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">يريد %1$s مراسلتك</string>
     <string name="pollis_push_fetching_channel">توصيل الرسائل</string>
     <string name="pollis_push_fetching_body">جارٍ التحقق من الرسائل الجديدة</string>
+    <string name="pollis_push_channel_reactions">التفاعلات</string>
+    <string name="pollis_push_reaction_group_title">%1$s في #%2$s</string>
+    <string name="pollis_push_reaction_body">تفاعل بـ %1$s مع «%2$s»</string>
+    <string name="pollis_push_reaction_body_no_text">تفاعل بـ %1$s مع رسالتك</string>
 </resources>

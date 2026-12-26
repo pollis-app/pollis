@@ -1,0 +1,9 @@
+New
+• Group roles: admins can give people a role, and @moderators notifies everyone with it.
+• Give a secret channel to a role, and everyone with that role is in it.
+• Moving from Discord also brings pins, reaction counts, custom emoji and roles.
+
+Fixes
+• A message you send right before closing the app still goes out.
+• The PIN screen no longer takes up to 30 seconds to appear.
+• Files over 100 MB are refused right away.

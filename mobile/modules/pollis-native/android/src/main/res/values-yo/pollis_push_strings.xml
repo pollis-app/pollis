@@ -16,4 +16,8 @@
     <string name="pollis_push_request_body">%1$s fẹ́ fi ìfiránṣẹ́ ránṣẹ́ sí ọ</string>
     <string name="pollis_push_fetching_channel">Ìfijíṣẹ́ ìfiránṣẹ́</string>
     <string name="pollis_push_fetching_body">Ń ṣàyẹ̀wò fún àwọn ìfiránṣẹ́ tuntun</string>
+    <string name="pollis_push_channel_reactions">Àmì ìmọ̀lára</string>
+    <string name="pollis_push_reaction_group_title">%1$s nínú #%2$s</string>
+    <string name="pollis_push_reaction_body">Fi àmì ìmọ̀lára %1$s sí “%2$s”</string>
+    <string name="pollis_push_reaction_body_no_text">Fi àmì ìmọ̀lára %1$s sí ìfiránṣẹ́ rẹ</string>
 </resources>

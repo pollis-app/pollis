@@ -88,6 +88,8 @@
     "all": "전체",
     "allTabLabel_other": "전체, 반응 {{count}}개",
     "contextHint": "마우스 오른쪽 버튼을 클릭하면 반응한 사람을 볼 수 있습니다",
+    "fromDiscord_other": "Discord에서 온 반응 {{count}}개",
+    "hoverDiscord_other": "{{count}}명이 Discord에서 {{emoji}}(으)로 반응했습니다",
     "hoverMore_other": "{{names}} 님 외 {{count}}명이 {{emoji}}(으)로 반응했습니다",
     "hoverNames": "{{names}} 님이 {{emoji}}(으)로 반응했습니다",
     "pillLabel_other": "{{emoji}} 반응 {{count}}개",
@@ -179,7 +181,10 @@
     "newMessageBody": "{{name}}: 새 메시지",
     "mentionTitle": "새 멘션",
     "allMentionBody": "{{name}} 님이 @all을 멘션했습니다",
-    "userMentionBody": "{{name}} 님이 나를 멘션했습니다"
+    "userMentionBody": "{{name}} 님이 나를 멘션했습니다",
+    "reactionTitleChannel": "{{name}}(#{{channel}})",
+    "reactionBody": "\"{{text}}\"에 {{emoji}}(으)로 반응했습니다",
+    "reactionBodyNoText": "내 메시지에 {{emoji}}(으)로 반응했습니다"
   },
   "fileSize": {
     "bytes": "{{size}}B",

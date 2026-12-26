@@ -151,7 +151,9 @@
       "requestPending": "Isicelo silindile",
       "title": "Thola iqembu",
       "slugLabel": "I-slug yeqembu",
-      "requestAccess": "Cela ukufinyelela"
+      "requestAccess": "Cela ukufinyelela",
+      "inviteHint": "Unaso isixhumanisi sesimemo? Sinamathisele lapha esikhundleni salokho.",
+      "openInvite": "Vula isimemo"
     },
     "emoji": {
       "loadFailed": "Ayikwazanga ukulayisha ama-emoji aleli qembu.",
@@ -331,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Isicelo somlayezo",
     "requestBody": "{{sender}} ufuna ukukuthumelela umlayezo",
+    "channelReactions": "Ukusabela",
+    "reactionGroupTitle": "{{sender}} ku-#{{channel}}",
+    "reactionBody": "Usabele nge-{{emoji}} kokuthi “{{text}}”",
+    "reactionBodyNoText": "Usabele nge-{{emoji}} emlayezweni wakho",
     "fetchingChannel": "Ukulethwa kwemilayezo",
     "fetchingBody": "Ihlola imilayezo emisha"
   },
@@ -428,6 +434,9 @@
       "notificationsOffSettings": "Kuvaliwe. Vula kuzilungiselelo zesistimu",
       "notificationsOffTap": "Kuvaliwe. Thepha ukuze uvule",
       "notificationsOn": "Kuvuliwe",
+      "reactionNotifications": {
+        "description": "Iziteshi ezithulisiwe nabantu abavinjiwe abasoze bakwazisa."
+      },
       "readReceiptsSub": "Uma kuvaliwe, nawe ngeke uzibone ezabanye",
       "swatch": {
         "amber": "I-Amber",
@@ -522,7 +531,6 @@
     "withUnread_one": "{{label}}, {{count}} engafundiwe",
     "withUnread_other": "{{label}}, {{count}} ezingafundiwe"
   },
-  "thread": {},
   "ui": {
     "backTo": "Buyela ku-{{name}}",
     "imageUnavailable": "Isithombe asitholakali",
@@ -689,10 +697,12 @@
     "addTitle": "Engeza i-bot",
     "addHostTitle": "Engeza umshini",
     "addHostSub": "Qhuba le bot nakomunye umshini",
+    "stepRunHost": "Emshinini omusha, qhuba i-App ye-bot nge-:",
     "machineNote": "I-bot isebenza kumshini owulawulayo. Ingafunda konke ekwamukelayo ku-{{group}}, ngakho yiqhube kuphela endaweni oyethembayo.",
     "nameLabel": "Igama le-bot",
     "nameHint": "Amalungu abona leli gama emilayezweni ye-bot.",
     "codeLabel": "Ikhodi yokubhangqa",
+    "codeHint": "Bhala ikhodi enezinhlamvu eziyisishiyagalombili ephrintwe yi-App. Yifunde esikrinini salowo mshini; ayikaze igcwaliselwe wena.",
     "submitCreate": "Engeza i-bot",
     "submittingCreate": "Yengeza i-bot…",
     "submitHost": "Engeza umshini",
@@ -700,6 +710,7 @@
     "errors": {
       "codeMismatch": "Leyo khodi ayifani. Yihlole emshinini we-bot bese uyithayipha futhi.",
       "capReached": "Leli qembu selinama-bot amaningi ngangokusemandleni alo. Susa elilodwa kuqala.",
+      "expired": "Leyo khodi yokubhangqa iphelelwe yisikhathi. Qhuba i-App futhi ukuze uthole entsha.",
       "failed": "Ayikwazanga ukwengeza i-bot.",
       "hostFailed": "Ayikwazanga ukwengeza umshini.",
       "needsApp": "Lolo hlelo lwe-bot ludala kakhulu ukuthi lusho ukuthi iyiphi i-App olusebenzisayo. Lubuyekeze, bese uluqhuba futhi ukuze uthole ikhodi entsha.",
@@ -877,6 +888,18 @@
     "retry": "Zama futhi",
     "retrying": "Iyaphinda ixhume…"
   },
+  "move": {
+    "historyRowSub": "Thuthela imilayezo yeqembu lapha isuka ku-Discord",
+    "noSources": "Akukho okungalethwa njengamanje. Zama futhi kamuva.",
+    "review": {
+      "targetA11y": "Shintsha lapho i-#{{name}} iya khona",
+      "mergeHeading": "Hlanganisa nesiteshi salapha"
+    },
+    "accountsRowSub": "Thatha imilayezo oyibhale ngaphambi kokuba iqembu lithuthele lapha",
+    "authors": {
+      "change": "Shintsha"
+    }
+  },
   "secretChannel": {
     "a11y": "Isiteshi esiyimfihlo",
     "picker": {
@@ -912,5 +935,36 @@
       "deleteHint": "Ukususa isiteshi esiyimfihlo kusisusa kanye nomlando waso kubo bonke abakuso.",
       "deleteFailed": "Ayikwazanga ukususa isiteshi. Zama futhi."
     }
+  },
+  "roles": {
+    "title": "Izindima",
+    "settingsRowSub": "Abaphathi, namaqembu abantu ongababalula kanyekanye",
+    "intro": "Indima isho iqembu labantu, njengo-@moderators. Ukubhala u-@ negama layo esiteshini kwazisa wonke umuntu onayo okwazi ukubona leso siteshi. Umphathi yindima ezakhelwe ngaphakathi: abaphathi baphatha iqembu. Ezinye izindima azinikezi zimvume ezengeziwe.",
+    "adminsOnly": "Abaphathi beqembu kuphela abangaphatha izindima.",
+    "loadFailed": "Ayikwazanga ukulayisha izindima. Zama futhi.",
+    "fromDiscord": "Kusuka ku-Discord",
+    "add": "Indima entsha",
+    "newTitle": "Indima entsha",
+    "nameLabel": "Igama",
+    "namePlaceholder": "moderators",
+    "nameHint": "Abantu babhala u-@ naleli gama. Izinhlamvu, izinombolo namadeshi.",
+    "whoLabel": "Ubani ongayibalula",
+    "whoAnyone": "Noma ubani eqenjini",
+    "whoAdmins": "Abaphathi kuphela",
+    "whoAdminsSub": "Uma omunye umuntu eyibhala, ivela njengombhalo nje futhi ayazisi muntu.",
+    "membersLabel": "Abantu",
+    "membersNone": "Akekho ongamengeza kuleli qembu okwamanje.",
+    "create": "Dala indima",
+    "creating": "Iyadala…",
+    "createFailed": "Ayikwazanga ukudala indima. Zama futhi.",
+    "save": "Londoloza",
+    "saving": "Iyalondoloza…",
+    "saveFailed": "Ayikwazanga ukulondoloza indima. Zama futhi.",
+    "delete": "Susa indima",
+    "deleteConfirm": "Thepha futhi ukuze ususe i-@{{name}}",
+    "deleting": "Iyasusa…",
+    "deleteHint": "Abantu abanayo bahlala eqenjini.",
+    "deleteFailed": "Ayikwazanga ukususa indima. Zama futhi.",
+    "gone": "Le ndima isusiwe."
   }
 }
