@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.pollisnative.R
+import com.pollisnative.send.SendKeeper
 
 /**
  * Network for a message push's fetch, whatever the phone restricts (#1804).
@@ -22,6 +23,8 @@ import com.pollisnative.R
  * message". A foreground service lifts it: a process running one counts as foreground for
  * network access. Android 12+ allows starting one from a high-priority FCM message, which is
  * exactly when this runs. The same approach Signal takes.
+ *
+ * [SendKeeper] holds it too, to finish a message the user sent just before leaving the app.
  *
  * The service does no work itself; [RichPushHandler] fetches on its own thread and holds the
  * service around it through [PushFetchKeeper].
@@ -95,7 +98,10 @@ class PushFetchService : Service(), PushFetchKeeper.Foreground {
       ensureChannel(context)
       return NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(context.applicationInfo.icon)
-        .setContentText(context.getString(R.string.pollis_push_fetching_body))
+        .setContentText(
+          // The channel's own name when it is a send being finished, not a fetch.
+          context.getString(if (SendKeeper.isHolding) R.string.pollis_push_fetching_channel else R.string.pollis_push_fetching_body)
+        )
         .setPriority(NotificationCompat.PRIORITY_MIN)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setOngoing(true)

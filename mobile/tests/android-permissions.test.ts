@@ -70,6 +70,17 @@ test("the push fetch's foreground service is declared with its type and permissi
   assert.deepEqual([...new Set(types)], ["android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"]);
 });
 
+test("the job that sends what the app left unsent can only be started by Android", () => {
+  const manifest = readFileSync(
+    join(root, "modules/pollis-native/android/src/main/AndroidManifestNew.xml"),
+    "utf8",
+  );
+  assert.match(
+    manifest,
+    /android:name="com\.pollisnative\.send\.SendJobService"\s+android:exported="false"\s+android:permission="android\.permission\.BIND_JOB_SERVICE"/,
+  );
+});
+
 test("release builds are minified and resource-shrunk", () => {
   const plugin = app.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-build-properties");
   assert.ok(plugin, "expo-build-properties is configured");

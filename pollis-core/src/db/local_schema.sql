@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS message (
         send_state IS NULL
         OR (send_state IN ('pending', 'failed', 'rejected') AND undecryptable IS NULL AND content IS NOT NULL)
     ),
+    -- What the DS stores so only the author can delete the message (#1086): a hash, not the
+    -- capability. Written with an outgoing row, while the app is unlocked, so a send that
+    -- outlives the app can still carry it (`notify::outbox`). Also added to existing DBs.
+    delete_hash TEXT,
     -- 'transfer' on a row copied from another of this account's devices
     -- (#1735), NULL on every row this device received or sent itself. A
     -- notification never previews a transferred row (`notify::fetch`). Also

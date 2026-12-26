@@ -1423,3 +1423,65 @@ async fn an_edit_never_sends_a_rejected_target() {
     assert_eq!(copies(&bob, &channel_id, "refused for good").await, 0);
     drop((alice, bob));
 }
+
+/// The app is closed mid-send and never reopened: a process with no unlocked session sends the
+/// message, once, carrying the deletion hash stored with it, and the app agrees when it returns.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_message_left_by_a_closed_app_is_sent_without_it() {
+    use pollis_core::notify::escrow::{self, test_support};
+    use pollis_core::notify::outbox::{self, Flushed};
+    struct Mobile;
+    impl Drop for Mobile {
+        fn drop(&mut self) {
+            test_support::force_escrow_supported_globally(false);
+        }
+    }
+    test_support::force_escrow_supported_globally(true);
+    let _mobile = Mobile;
+
+    let (alice, bob, channel_id) = pair().await;
+    alice.activate();
+    escrow::set_notification_content(&alice.state, "full").await.expect("escrow the key");
+    let id = alice.invoke_json("new_message_id", json!({})).await.as_str().expect("id").to_string();
+    test_hooks::crash_next_send(Crash::AfterEnqueue);
+    send_with_id(&alice, &channel_id, &id, "sent as the app closed", None)
+        .await
+        .expect_err("the simulated kill ends the send");
+    alice.invoke_json("lock", json!({})).await;
+
+    let flush = || async {
+        alice.activate();
+        outbox::run(outbox::Params {
+            keystore: alice.state.keystore.clone(),
+            config: crate::harness::world().await.config.clone(),
+            budget: std::time::Duration::from_secs(30),
+            local_dir: Some(alice.state.local_data_dir()),
+        })
+        .await
+    };
+    assert_eq!(flush().await, Flushed::Done);
+    assert_eq!(flush().await, Flushed::Done, "a second run finds nothing");
+    assert_eq!(envelopes_with_id(&id).await, 1);
+
+    let conn = writable_remote().await.conn().await.expect("remote conn");
+    let mut rows = conn
+        .query(
+            "SELECT delete_token_hash FROM message_envelope WHERE id = ?1",
+            libsql::params![id.clone()],
+        )
+        .await
+        .expect("read the envelope");
+    let hash: Option<String> = rows.next().await.expect("row").expect("a row").get(0).expect("hash");
+    assert!(hash.is_some(), "only the author may delete it");
+
+    assert_eq!(copies(&bob, &channel_id, "sent as the app closed").await, 1);
+    alice.relaunch().await;
+    alice.invoke_json("flush_outbox", json!({})).await;
+    let row = own_row(&alice, &channel_id, &id).await.expect("still there");
+    assert!(row.get("send_state").is_none(), "delivered: {row}");
+    assert_eq!(copies(&bob, &channel_id, "sent as the app closed").await, 1);
+    alice.send_channel_message(&channel_id, "and the next one").await;
+    assert_eq!(copies(&bob, &channel_id, "and the next one").await, 1);
+    drop((alice, bob));
+}

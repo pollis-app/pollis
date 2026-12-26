@@ -1,0 +1,11 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# Send in the open DM and leave the app at once. Driven by scripts/maestro-send-and-leave.sh.
+- tapOn:
+    id: "input-composer"
+- inputText: "${TEXT}"
+- tapOn:
+    id: "btn-send"
+- pressKey: Home

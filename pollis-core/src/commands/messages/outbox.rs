@@ -947,10 +947,17 @@ async fn enqueue_claimed(
         crate::commands::mls::rendezvous::park(crate::commands::mls::rendezvous::Point::OutboxBeforeRow)
             .await;
     }
+    // Kept with the row, so it can go out after the app is closed or locked.
+    let delete_hash = super::delete_capability::envelope_delete_token_hash(state, &queued.id).await;
     let outcome = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(not_signed_in)?;
-        enqueue_on(db.conn(), queued, &metas)?
+        let outcome = enqueue_on(db.conn(), queued, &metas)?;
+        db.conn().execute(
+            "UPDATE message SET delete_hash = ?1 WHERE id = ?2",
+            rusqlite::params![delete_hash, queued.id],
+        )?;
+        outcome
     };
     // The bytes are stored, so the in-memory copy has done its job.
     for id in attachments.iter().filter_map(|a| a.staged_id.as_deref()) {
@@ -1972,6 +1979,57 @@ async fn drain(state: &Arc<AppState>) -> Result<OutboxReport> {
         crate::diag!("[outbox] owed receipts not sent yet: {e}");
     }
     Ok(report)
+}
+
+/// The deletion hash stored with `id` when it was queued.
+fn stored_delete_hash_on(conn: &rusqlite::Connection, id: &str) -> Option<String> {
+    conn.query_row("SELECT delete_hash FROM message WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+        .ok()
+        .flatten()
+}
+
+/// [`stored_delete_hash_on`] on the open database.
+pub(super) async fn stored_delete_hash(state: &Arc<AppState>, id: &str) -> Option<String> {
+    let guard = state.local_db.lock().await;
+    stored_delete_hash_on(guard.as_ref()?.conn(), id)
+}
+
+/// Whether any message still waits to be sent (a refused one does not).
+pub(crate) async fn has_unsent(state: &Arc<AppState>) -> Option<bool> {
+    let guard = state.local_db.lock().await;
+    let db = guard.as_ref()?;
+    unsent_ids_on(db.conn()).ok().map(|ids| !ids.is_empty())
+}
+
+/// The messages a locked process may send: those whose deletion hash was stored with them.
+fn sendable_while_locked_on(conn: &rusqlite::Connection) -> Result<Vec<String>> {
+    let mut ids = unsent_ids_on(conn)?;
+    ids.retain(|id| stored_delete_hash_on(conn, id).is_some());
+    Ok(ids)
+}
+
+/// One attempt at each unsent message from a process with no unlocked session
+/// (`notify::outbox`). Messages only: edits, Vault saves and receipts need the account's keys,
+/// and wait for the app. Returns `(delivered, still unsent)`.
+pub(crate) async fn drain_while_locked(state: &Arc<AppState>) -> Result<(usize, usize)> {
+    let ids = {
+        let guard = state.local_db.lock().await;
+        let db = guard.as_ref().ok_or_else(not_signed_in)?;
+        sendable_while_locked_on(db.conn())?
+    };
+    let mut delivered = 0;
+    for id in ids {
+        if claim::held_elsewhere(state, &id).await {
+            continue;
+        }
+        match Box::pin(deliver_once(state, &id, None, Attempt::Own { hold: false })).await {
+            Ok(_) => delivered += 1,
+            Err(e) => crate::diag!("[outbox] background delivery of {id} failed: {e}"),
+        }
+    }
+    let guard = state.local_db.lock().await;
+    let db = guard.as_ref().ok_or_else(not_signed_in)?;
+    Ok((delivered, sendable_while_locked_on(db.conn())?.len()))
 }
 
 /// Drain the outbox in the background — what `unlock` runs, so a message a

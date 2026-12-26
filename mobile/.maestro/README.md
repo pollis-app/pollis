@@ -366,6 +366,11 @@ then waits with a tight timeout: a message into the open DM is on screen within
 the DM opens, with no loading line; and after 35 s in the background one is in
 the DM within 3 s of opening it on resume.
 
+**Send and leave (automated, #2590, Android only):** `mobile/scripts/maestro-send-and-leave.sh <emulator>`
+— one device plus the same peer. The device sends with the link down and leaves; the peer must get
+the message without the app being reopened, first with Data Saver on and the link back mid-send,
+then with the app's process killed. Run it after changing sending, networking or the Android services.
+
 **New messages (automated, #2125):** `mobile/scripts/maestro-new-messages.sh <device>`
 — one device plus the same `live_message_peer` (`scripts/peer-send.js`, and
 `scripts/peer-send-many.js` for a run of numbered messages). The device opens a DM

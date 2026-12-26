@@ -846,6 +846,9 @@ const ADDITIVE_COLUMNS: &[(&str, &str, &str)] = &[
             OR (send_state IN ('pending', 'failed', 'rejected') AND undecryptable IS NULL AND content IS NOT NULL)
         )",
     ),
+    // The deletion capability hash of an unsent row, kept so it can be sent while the app is
+    // locked. Must match `local_schema.sql`.
+    ("message", "delete_hash", "ALTER TABLE message ADD COLUMN delete_hash TEXT"),
     // History transfer (#1735). Must match `local_schema.sql`.
     (
         "message",

@@ -352,6 +352,25 @@ fn hide_window(window: tauri::Window) {
     let _ = window.close();
 }
 
+/// The longest a quit waits for messages still going out.
+#[cfg(feature = "native-shell")]
+const QUIT_SEND_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Hide the windows at once, then let the sends in flight finish, for at most [`QUIT_SEND_WAIT`].
+#[cfg(feature = "native-shell")]
+fn finish_sends_before_exit(app: &tauri::AppHandle) {
+    use pollis_core::notify::lock::suspend;
+    if suspend::sends_in_flight() == 0 {
+        return;
+    }
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    if !suspend::wait_for_sends(QUIT_SEND_WAIT) {
+        eprintln!("[quit] a message is still unsent; it goes out at the next start");
+    }
+}
+
 #[cfg(feature = "native-shell")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -954,6 +973,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &_event {
                 join_links::receive(_app, urls.iter().map(|u| u.to_string()));
+            }
+            // A message sent just before quitting still goes out; an unsent one waits in the outbox.
+            if let tauri::RunEvent::ExitRequested { .. } = _event {
+                finish_sends_before_exit(_app);
             }
             // Wipe the whole media cache on exit; readers treat a missing file as a miss.
             if let tauri::RunEvent::ExitRequested { .. } = _event {

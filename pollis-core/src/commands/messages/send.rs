@@ -533,8 +533,12 @@ pub(super) async fn deliver_queued(
 
     // Post via the DS; on an epoch-behind refusal (#1041) `post_resealing` re-seals and retries.
     // The deletion capability (#1086), computed once: re-seals keep the envelope id.
-    let delete_token_hash =
-        super::delete_capability::envelope_delete_token_hash(state, &id).await;
+    // A send that outlived the app has no account key: it carries the hash stored with the row.
+    let delete_token_hash = if super::delete_capability::has_delete_capability(state).await {
+        super::delete_capability::envelope_delete_token_hash(state, &id).await
+    } else {
+        super::outbox::stored_delete_hash(state, &id).await
+    };
 
     super::seal::post_resealing(
         state,
