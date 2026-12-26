@@ -36,6 +36,41 @@ object PollisNotify {
   @JvmStatic
   private external fun nativeSettle(timeoutMs: Int): Boolean
 
+  @JvmStatic
+  private external fun nativeSendsInFlight(): Boolean
+
+  @JvmStatic
+  private external fun nativeHasUnsent(): Boolean
+
+  @JvmStatic
+  private external fun nativeWaitForSends(timeoutMs: Int): Boolean
+
+  @JvmStatic
+  private external fun nativeFlushOutbox(dataDir: String, budgetMs: Int): Boolean
+
+  /** Whether a send is in flight in this process. Quick. Never throws. */
+  fun sendsInFlight(): Boolean = guarded(false) { nativeSendsInFlight() }
+
+  /** Whether the unlocked app here still has a message to send. Reads the database. Never throws. */
+  fun hasUnsent(): Boolean = guarded(false) { nativeHasUnsent() }
+
+  /** Block up to [timeoutMs] for the sends in flight; true when none is left. Never throws. */
+  fun waitForSends(timeoutMs: Int): Boolean = guarded(true) { nativeWaitForSends(timeoutMs) }
+
+  /** Send what is still unsent, app running or not; true when something is left. Never throws. */
+  fun flushOutbox(dataDir: String, budgetMs: Int): Boolean = guarded(false) { nativeFlushOutbox(dataDir, budgetMs) }
+
+  private fun guarded(fallback: Boolean, call: () -> Boolean): Boolean {
+    if (!ensureLoaded()) {
+      return fallback
+    }
+    return try {
+      call()
+    } catch (t: Throwable) {
+      fallback
+    }
+  }
+
   /** Add a line to the core's diagnostics log under `[notify]`; never content. Never throws. */
   fun note(line: String) {
     if (!ensureLoaded()) {

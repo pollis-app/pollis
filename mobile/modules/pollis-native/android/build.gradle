@@ -176,8 +176,12 @@ def pollisRequiredExports = [
   "Java_com_pollisnative_PollisNotify_nativeFetch",
   "Java_com_pollisnative_PollisNotify_nativeNote",
   "Java_com_pollisnative_PollisNotify_nativeSettle",
+  "Java_com_pollisnative_PollisNotify_nativeSendsInFlight",
+  "Java_com_pollisnative_PollisNotify_nativeHasUnsent",
+  "Java_com_pollisnative_PollisNotify_nativeWaitForSends",
+  "Java_com_pollisnative_PollisNotify_nativeFlushOutbox",
 ]
-// The required six plus a little room; without the version script it is ~74,000.
+// The required ten plus a little room; without the version script it is ~74,000.
 def pollisMaxExports = 16
 
 def pollisReadelf = {

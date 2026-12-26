@@ -3,6 +3,7 @@
 package com.pollisnative
 
 import com.pollisnative.push.PollisPushStateModule
+import com.pollisnative.send.SendKeeper
 import com.pollisnative.share.PollisShareModule
 import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.NativeModule
@@ -14,7 +15,11 @@ import java.util.HashMap
 class PollisNativePackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
     return when (name) {
-      PollisNativeModule.NAME -> PollisNativeModule(reactContext)
+      PollisNativeModule.NAME -> {
+        // Finishes a message sent just before the user leaves the app.
+        SendKeeper.install(reactContext)
+        PollisNativeModule(reactContext)
+      }
       // #1599: tells the rich-push handler which conversation is on screen.
       PollisPushStateModule.NAME -> PollisPushStateModule(reactContext)
       // #1837: a video's still frame for its poster.

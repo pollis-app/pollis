@@ -18,6 +18,11 @@
       android:name="com.pollisnative.push.PushFetchService"
       android:exported="false"
       android:foregroundServiceType="remoteMessaging" />
+    <!-- Sends what the app left unsent once there is a network, with the app closed. -->
+    <service
+      android:name="com.pollisnative.send.SendJobService"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
     <!-- #1614: the tap target of every notification the rich-push handler posts. Invisible and out
          of Recents; it hands the tap to expo-notifications and brings the app forward. -->
     <activity

@@ -160,7 +160,7 @@ pub use outbox::{
     discard_unsent_message, flush_outbox, new_message_id, retry_message, OutboxReport,
 };
 pub(crate) use outbox::{
-    deliver as deliver_queued_message, mark_suspended_sends_on, send_state_of, spawn_outbox_flush,
+    deliver as deliver_queued_message, drain_while_locked, has_unsent, mark_suspended_sends_on, send_state_of, spawn_outbox_flush,
     sweep_orphan_attachments_on,
 };
 pub(crate) use outbox::claim::{

@@ -695,7 +695,7 @@ so the app, not the system, posts the notification.
   starts the service within two minutes of a deferred one shows it at once for
   as long as the service runs (usually under 100 ms; seen on API 36 as
   `notification_enqueue` for id 1804 in `logcat -b events`). Silent, no
-  status-bar icon, so only an open shade shows it. Only message pushes use it. Tests: `PushFetchKeeperTest`, `tests/android-permissions.test.ts`.
+  status-bar icon, so only an open shade shows it. Message pushes use it, and `SendKeeper` holds it to finish a send after the user leaves (#2590; its text is then the channel's name, "Message delivery"). Tests: `PushFetchKeeperTest`, `tests/android-permissions.test.ts`.
 - **Post.** `RichPushNotifier`: `MessagingStyle` on channel `default`, **tag =
   `h`, id 0** (what FCM used), so all three #1508 paths keep finding it through
   the foreign identifier. One notification per conversation: a new one folds the

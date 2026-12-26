@@ -1181,6 +1181,26 @@ the sender is not a member, or a DS 400/403/404/410/422 — typed as
 with Retry / Discard. An unsent row cannot be edited (there is no envelope to
 target).
 
+**Leaving the app mid-send (#2590).** The row survives, but something has to send it:
+
+- **iOS** asks for background time and finishes the sends in flight (#1678). One it has no time
+  for waits for the next foreground.
+- **Android, process alive:** `SendKeeper` sees the last activity stop and, if a send is in
+  flight (`pollis_sends_in_flight`), holds the push fetch's foreground service (#1804) until it
+  finishes, which keeps the network open, Data Saver included.
+- **Android, process gone or retries spent:** `SendJobService`, a persisted job that needs a
+  network, calls `pollis_outbox_flush`. An unlocked app in the process drains its own outbox;
+  otherwise `notify::outbox` opens the database with the notification key escrow and makes one
+  attempt per message. While something is left the job reschedules itself with a growing delay.
+- **Desktop:** quitting hides the windows and waits up to 5 s for the sends in flight.
+
+The background send holds no account key. The one thing a send needs it for is the deletion
+capability's hash (#1086), so `message.delete_hash` stores that hash when the row is queued. Edits,
+Vault saves and receipts do need the key, and wait for the app. Two cases still wait for the app
+to be opened: notification content "Nothing" (no escrow), and Android's "Force stop", which
+cancels jobs. Checked by the flow `a_message_left_by_a_closed_app_is_sent_without_it` and, on an
+emulator by hand, `mobile/scripts/maestro-send-and-leave.sh`.
+
 **Silent retries before "Not sent" (#2055).** A send or Retry whose attempt
 fails transiently (`ds_client::is_transient`: the link, a timeout or a DS 5xx)
 does not write `failed` yet. `outbox::deliver` keeps the row `pending`, so every

@@ -524,6 +524,24 @@ pub mod suspend {
         }
     }
 
+    /// Wait up to `timeout` for the sends in flight, for a host that needs no gate: Android
+    /// holding the network open, the desktop about to quit. True when none is left.
+    pub fn wait_for_sends(timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut s = sends();
+        while s.count > 0 {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            s = SENDS_CHANGED
+                .wait_timeout(s, left)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        true
+    }
+
     /// What [`enter`] managed.
     #[derive(Debug, Default, PartialEq, Eq)]
     pub struct Entered {

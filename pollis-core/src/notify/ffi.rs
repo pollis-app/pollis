@@ -110,6 +110,56 @@ pub unsafe extern "C" fn pollis_set_keychain_access_group(group: *const c_char) 
     let _ = group;
 }
 
+/// Whether a send is in flight in this process. Never blocks on the network or the database.
+#[no_mangle]
+pub extern "C" fn pollis_sends_in_flight() -> bool {
+    std::panic::catch_unwind(|| super::lock::suspend::sends_in_flight() > 0).unwrap_or(false)
+}
+
+/// Whether the app in this process still has a message to send; false when it is locked or not
+/// running. Reads the database: call it off the main thread.
+#[no_mangle]
+pub extern "C" fn pollis_outbox_has_unsent() -> bool {
+    std::panic::catch_unwind(|| {
+        let Some(app) = crate::bridge::app_state() else {
+            return false;
+        };
+        let rt = crate::bridge::worker_runtime();
+        rt.block_on(rt.spawn(async move { crate::commands::messages::has_unsent(&app).await }))
+            .ok()
+            .flatten()
+            .unwrap_or(false)
+    })
+    .unwrap_or(false)
+}
+
+/// Block up to `timeout_ms` for the sends in flight. True when none is left.
+#[no_mangle]
+pub extern "C" fn pollis_sends_wait(timeout_ms: u32) -> bool {
+    std::panic::catch_unwind(|| {
+        super::lock::suspend::wait_for_sends(Duration::from_millis(u64::from(timeout_ms)))
+    })
+    .unwrap_or(true)
+}
+
+/// Send what is still unsent, with or without the app running ([`super::outbox`]). Blocks for
+/// about `budget_ms`. True when something is left and the host should try again.
+///
+/// # Safety
+/// `data_dir` must be NULL or a valid NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn pollis_outbox_flush(data_dir: *const c_char, budget_ms: u32) -> bool {
+    let data_dir = opt_str(data_dir).filter(|d| !d.is_empty());
+    std::panic::catch_unwind(move || {
+        let Some(data_dir) = data_dir else {
+            return false;
+        };
+        flush_outbox(std::path::PathBuf::from(data_dir), Duration::from_millis(u64::from(budget_ms)))
+            == super::outbox::Flushed::Remaining
+    })
+    .unwrap_or(false)
+}
+
 /// The app is entering the background: call SYNCHRONOUSLY in `applicationDidEnterBackground`,
 /// before dispatching anything, and pass the result to [`pollis_app_will_suspend`].
 #[no_mangle]
@@ -146,6 +196,43 @@ pub extern "C" fn pollis_app_did_resume() {
     let _ = std::panic::catch_unwind(crate::bridge::resume_after_suspend);
 }
 
+/// Set this process up for headless work in `data_dir`, unless the app already runs here.
+/// `None` when the app has never started on this build.
+fn headless_config(data_dir: &std::path::Path) -> Option<crate::config::Config> {
+    super::host::adopt_data_dir(data_dir);
+    crate::diag::ensure_init(&crate::diag::log_dir(data_dir));
+    // An extension never mints a keystore key; see `keystore::forbid_key_creation`. Only when
+    // the app is not running in this process (Android may call this in-process).
+    if !crate::bridge::is_initialized() {
+        crate::keystore::forbid_key_creation();
+    }
+    // #2399: the app's config lives in its server's data dir.
+    crate::server::activate_dirs();
+    super::host::load_config(&crate::db::local::dirs_path())
+}
+
+fn flush_outbox(data_dir: std::path::PathBuf, budget: Duration) -> super::outbox::Flushed {
+    use super::outbox::{self, Flushed};
+    let rt = crate::bridge::worker_runtime();
+    if let Some(app) = crate::bridge::app_state() {
+        let in_app = rt.block_on(rt.spawn(async move { outbox::run_in_app(&app, budget).await }));
+        if let Ok(Some(flushed)) = in_app {
+            return flushed;
+        }
+    }
+    let Some(config) = headless_config(&data_dir) else {
+        return Flushed::Done;
+    };
+    let params = outbox::Params {
+        keystore: crate::keystore::default_os_keystore(),
+        config,
+        budget,
+        #[cfg(any(test, feature = "test-harness"))]
+        local_dir: None,
+    };
+    rt.block_on(rt.spawn(outbox::run(params))).unwrap_or(Flushed::Remaining)
+}
+
 fn fetch_json(data_dir: Option<String>, handle: Option<String>, budget_ms: u32) -> String {
     let Some(data_dir) = data_dir.filter(|d| !d.is_empty()) else {
         return INTERNAL.to_string();
@@ -170,16 +257,7 @@ fn fetch_json(data_dir: Option<String>, handle: Option<String>, budget_ms: u32) 
         }
     }
 
-    super::host::adopt_data_dir(&data_dir);
-    crate::diag::ensure_init(&crate::diag::log_dir(&data_dir));
-    // An extension never mints a keystore key; see `keystore::forbid_key_creation`. Only when
-    // the app is not running in this process (Android may call this in-process).
-    if !crate::bridge::is_initialized() {
-        crate::keystore::forbid_key_creation();
-    }
-    // #2399: the app's config lives in its server's data dir.
-    crate::server::activate_dirs();
-    let Some(config) = super::host::load_config(&crate::db::local::dirs_path()) else {
+    let Some(config) = headless_config(&data_dir) else {
         // The app has never started on this build: nothing is set up for a headless fetch.
         return super::fetch::Outcome::Failed(super::fetch::Reason::NotLoggedIn).to_json();
     };
