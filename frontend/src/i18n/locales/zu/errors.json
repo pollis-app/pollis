@@ -68,7 +68,8 @@
     "serverIdentityChanged": "Le seva akuyona leyo owajoyina kuyo, ngakho i-Pollis iyekile ukuxhuma kuyo. Buza umlawuli wakho.",
     "joinLinkInvalid": "Lokho akusona isixhumanisi sokujoyina i-Pollis. Sihlole, noma ucele esisha.",
     "joinLinkServerMismatch": "Iseva ekuleli kheli akuyona leyo isixhumanisi sokujoyina esenzelwe yona. Cela umlawuli wakho isixhumanisi esisha.",
-    "secretChannelNeedsUpdate": "{{names}} kudingeka abuyekeze i-Pollis kuqala."
+    "secretChannelNeedsUpdate": "{{names}} kudingeka abuyekeze i-Pollis kuqala.",
+    "secretChannelThroughRole": "Ukulesi siteshi ngendima. Umphathi angakukhipha kuleyo ndima."
   },
   "server": {
     "invalidCode": "Leyo khodi ayilungile. Yihlole bese uzama futhi.",

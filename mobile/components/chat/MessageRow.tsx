@@ -12,6 +12,7 @@ import Animated, {
 import { useTranslation } from "react-i18next";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { UserAvatar } from "../UserAvatar";
+import { ImportedAuthorAvatar } from "./ImportedAuthorAvatar";
 import { Icon } from "../icons";
 import { fonts, semantic, type as ty, typeSize } from "../../theme/tokens";
 import { MessageBodyText } from "./MessageBody";
@@ -86,6 +87,7 @@ export function MessageRow({
   selfName,
   mentionLabels,
   botMentions,
+  selfRoles,
   attachments,
   linkPreview,
   onOpenAttachment,
@@ -151,6 +153,8 @@ export function MessageRow({
   mentionLabels?: ReadonlyMap<string, string>;
   // Lowercased handles of the roster's bots (#1182): their mentions carry the Bot badge.
   botMentions?: ReadonlySet<string>;
+  /** Names of the roles the viewer is in (#294). */
+  selfRoles?: ReadonlySet<string>;
   attachments?: MessageAttachment[];
   // The sender's link preview (#1987); pass null where it must not show (an unaccepted request).
   linkPreview?: LinkPreview | null;
@@ -209,9 +213,9 @@ export function MessageRow({
     return findMentions(scanText(text)).some(
       (m) =>
         mentionNames.has(m.name) &&
-        (m.name === "all" || (!!selfName && m.name === selfName)),
+        (m.name === "all" || (!!selfName && m.name === selfName) || (selfRoles?.has(m.name) ?? false)),
     );
-  }, [text, mentionNames, selfName]);
+  }, [text, mentionNames, selfName, selfRoles]);
 
   // Pills that land after the row painted fade in rather than blink (#2115).
   const paintedWithoutReactions = useRef(!reactions || reactions.length === 0);
@@ -408,17 +412,27 @@ export function MessageRow({
               disabled={!onPressAvatar || !!origin}
               hitSlop={4}
             >
-              <UserAvatar
-                // No Pollis account stands behind a forwarded author: the letter, never the bot's
-                // picture, unless a member claimed it (#2465): then that member's.
-                userId={origin ? (claimant?.userId ?? null) : senderId}
-                avatarKey={origin ? (claimant?.avatarKey ?? null) : senderAvatarKey}
-                aliasKey={origin ? (claimant?.aliasKey ?? null) : senderAliasKey}
-                label={av}
-                size={AVATAR}
-                variant={amber ? "self" : "default"}
-                testID={testID ? `${testID}-avatar` : undefined}
-              />
+              {origin && !claimant ? (
+                // No Pollis account stands behind a forwarded author: their picture in the Discord
+                // server when a move brought one (#1180), else the letter, never the bot's picture.
+                <ImportedAuthorAvatar
+                  avatar={origin.author_avatar ?? null}
+                  label={av}
+                  size={AVATAR}
+                  testID={testID ? `${testID}-avatar` : undefined}
+                />
+              ) : (
+                <UserAvatar
+                  // A claimed forwarded author (#2465) is drawn with the member's picture.
+                  userId={origin ? (claimant?.userId ?? null) : senderId}
+                  avatarKey={origin ? (claimant?.avatarKey ?? null) : senderAvatarKey}
+                  aliasKey={origin ? (claimant?.aliasKey ?? null) : senderAliasKey}
+                  label={av}
+                  size={AVATAR}
+                  variant={amber ? "self" : "default"}
+                  testID={testID ? `${testID}-avatar` : undefined}
+                />
+              )}
             </Pressable>
           ) : (
             <View style={{ width: AVATAR }} />
@@ -487,6 +501,7 @@ export function MessageRow({
                 selfName={selfName}
                 mentionLabels={mentionLabels}
                 botMentions={botMentions}
+                selfRoles={selfRoles}
                 trailing={
                   edited ? (
                     <Text style={ty.meta} testID={editUnsent ? "text-edit-unsent" : undefined}>

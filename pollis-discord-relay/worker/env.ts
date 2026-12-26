@@ -54,6 +54,11 @@ export interface Env {
   DS_DEV_KEY?: string | SecretStoreBinding;
   // "1" on the dev relay only: the test servers and sign-in pages (testsignin.ts).
   TEST_SIGNIN?: string;
+  // "1": the Gateway also asks for the Server Members intent (#294), so a role change on Discord
+  // reaches a moved group's roles (`GUILD_MEMBER_UPDATE`). A privileged intent: only set it once
+  // it is switched on for the application in Discord's developer portal, or the Gateway is
+  // refused (close 4014). Off in both configs.
+  DISCORD_MEMBER_INTENT?: string;
 
   // Test hooks; never settable from config.
   DISCORD_FETCH?: (input: Request) => Promise<Response>;

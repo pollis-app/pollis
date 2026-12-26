@@ -17,6 +17,7 @@ import {
   saveAttachmentAs,
   subscribeMediaResolved,
 } from "../../services/r2-upload";
+import { thumbnailUrl } from "../../utils/thumbnailUrl";
 import { AttachmentNotice } from "./AttachmentNotice";
 import { MediaSpotlight } from "./MediaSpotlight";
 import { DownloadStatusIcon } from "./DownloadStatusIcon";
@@ -31,6 +32,7 @@ import { SensitiveHideButton } from "../Media/SensitiveHideButton";
 import { useSensitiveReveal } from "../../hooks/useSensitiveReveal";
 import { IconButton } from "../ui/IconButton";
 import { LightboxActions } from "./LightboxActions";
+import { WindowLayer } from "../ui/WindowLayer";
 
 interface AttachmentDisplayProps {
   attachment: MessageAttachment;
@@ -402,7 +404,7 @@ export const AttachmentDisplay = observer(({
         >
           {downloadUrl ? (
             <img
-              src={downloadUrl}
+              src={thumbnailUrl(downloadUrl)}
               alt={attachment.filename}
               onLoad={() => {
                 // A drawn file wakes any other tile still failing on it (#1826).
@@ -468,35 +470,37 @@ export const AttachmentDisplay = observer(({
         </div>
 
         {viewerOpen && downloadUrl && (
-          <div
-            data-window-viewer=""
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 9999,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexDirection: "column",
-              background: "rgba(0,0,0,0.85)",
-              cursor: "pointer",
-            }}
-            onClick={() => setViewerOpen(false)}
-          >
+          <WindowLayer>
             <div
-              style={{ width: "90vw", maxWidth: 500 }}
-              onClick={(e) => e.stopPropagation()}
+              data-window-viewer=""
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 9999,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexDirection: "column",
+                background: "rgba(0,0,0,0.85)",
+                cursor: "pointer",
+              }}
+              onClick={() => setViewerOpen(false)}
             >
-              <AudioPlayer
-                src={downloadUrl}
-                title={attachment.filename}
-                autoPlay
-              />
+              <div
+                style={{ width: "90vw", maxWidth: 500 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <AudioPlayer
+                  src={downloadUrl}
+                  title={attachment.filename}
+                  autoPlay
+                />
+              </div>
+              <div onClick={(e) => e.stopPropagation()}>
+                {renderLightboxBar()}
+              </div>
             </div>
-            <div onClick={(e) => e.stopPropagation()}>
-              {renderLightboxBar()}
-            </div>
-          </div>
+          </WindowLayer>
         )}
       </>
     );

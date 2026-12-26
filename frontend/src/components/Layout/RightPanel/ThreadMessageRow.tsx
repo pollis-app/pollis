@@ -101,7 +101,7 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
             }`}
           >
             {/* As the timeline draws it (#2143): formatting (#2142), mentions, links, emoji. */}
-            <MessageBody text={message.content_decrypted} ctx={ctx} />
+            <MessageBody text={message.content_decrypted} ctx={ctx} senderId={message.sender_id} />
             {/* An unsent reply (#1335). */}
             {message.status === "failed" && <UnsentMessageActions message={message} />}
           </div>

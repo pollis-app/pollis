@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Ajouter une pièce jointe",
+    "attachmentTooLarge": "{{name}} dépasse 100 Mo et ne peut donc pas être envoyé.",
     "allMentionHint": "notifie tout le monde dans ce canal",
     "filePickerTitle": "Ajouter des fichiers",
     "inputLabel": "Champ de message",

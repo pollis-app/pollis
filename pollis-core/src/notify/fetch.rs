@@ -47,7 +47,7 @@ const MAX_ITEMS: i64 = 5;
 const LOCK_SHARE: f64 = 0.4;
 
 /// The per-user keystore slot `commands::auth` keeps the device id in.
-const DEVICE_ID_SLOT: &str = "device_id";
+pub(super) const DEVICE_ID_SLOT: &str = "device_id";
 
 /// What the host asked for.
 pub struct Params {
@@ -222,6 +222,25 @@ pub async fn run_in_app(app: &Arc<AppState>, handle: Option<&str>, budget: Durat
 /// The in-app fetch's share of its budget for the ingest; the rest is for reading back.
 const IN_APP_INGEST_SHARE: f64 = 0.8;
 
+/// A state that never starts realtime, LiveKit or the media server.
+pub(super) async fn headless_state(
+    config: Config,
+    keystore: Arc<dyn Keystore>,
+    device_id: String,
+    state_lock: Arc<SharedStateLock>,
+    #[cfg(any(test, feature = "test-harness"))] local_dir: Option<std::path::PathBuf>,
+) -> Arc<AppState> {
+    let mut state = AppState::new_with_parts(config, keystore);
+    state.state_lock = state_lock;
+    #[cfg(any(test, feature = "test-harness"))]
+    if let Some(dir) = local_dir {
+        let _ = state.local_dir.set(dir);
+    }
+    let state = Arc::new(state);
+    *state.device_id.lock().await = Some(device_id);
+    state
+}
+
 /// Run one fetch. Never panics on its own account; every failure is a [`Reason`].
 pub async fn run(p: Params) -> Outcome {
     let started = Instant::now();
@@ -265,14 +284,15 @@ pub async fn run(p: Params) -> Outcome {
 
     // 2. A state that never starts realtime, LiveKit or the media server.
 
-    let mut state = AppState::new_with_parts(p.config, p.keystore.clone());
-    state.state_lock = SharedStateLock::new(LockPolicy::HeldByCaller);
-    #[cfg(any(test, feature = "test-harness"))]
-    if let Some(dir) = p.local_dir {
-        let _ = state.local_dir.set(dir);
-    }
-    let state = Arc::new(state);
-    *state.device_id.lock().await = Some(device_id);
+    let state = headless_state(
+        p.config,
+        p.keystore,
+        device_id,
+        SharedStateLock::new(LockPolicy::HeldByCaller),
+        #[cfg(any(test, feature = "test-harness"))]
+        p.local_dir,
+    )
+    .await;
     let (outcome, deferred) =
         run_locked(&state, &user_id, &db_key, p.handle.as_deref(), started, p.budget).await;
 
@@ -918,11 +938,7 @@ async fn finish(
     let names = sender_names(state, &rows, deadline).await;
     // #2003: inside a group the sender is named as that group shows them.
     let aliases = alias_names(state, user_id, &rows, deadline).await;
-    let my_name = crate::accounts::read_accounts_index()
-        .ok()
-        .and_then(|i| i.accounts.into_iter().find(|a| a.user_id == user_id))
-        .map(|a| a.username)
-        .unwrap_or_default();
+    let my_name = crate::accounts::username_of(user_id).unwrap_or_default();
     let mutes = channel_mutes(state, user_id, &rows, target.as_ref(), deadline).await;
 
     let mut items = Vec::with_capacity(rows.len());
@@ -938,13 +954,27 @@ async fn finish(
         // names them, and that set is `send::direct_mentions`; `@all` does not pierce a mute).
         // #2429: a message from another platform never notifies: muted, never a mention. Its
         // sender asks the DS for no push; this covers an older sender that still asked for one.
-        let mention = !is_dm
+        let parsed = crate::commands::messages::Mentions::parse(&row.content);
+        let mut mention = !is_dm
             && !row.from_elsewhere
-            && !crate::commands::messages::direct_mentions(
-                &crate::commands::messages::Mentions::parse(&row.content),
-                &[(user_id.to_string(), my_name.clone())],
-            )
-            .is_empty();
+            && !crate::commands::messages::direct_mentions(&parsed, &[(user_id.to_string(), my_name.clone())])
+                .is_empty();
+        // A `@role` this user is in pierces a mute as `@username` does (#294); the group's roles
+        // are read only for an unread message of a muted channel that names someone else.
+        if !mention
+            && !is_dm
+            && !row.from_elsewhere
+            && !row.read
+            && mutes.contains(&row.conversation_id)
+            && parsed.tokens().iter().any(|t| *t != my_name.to_lowercase())
+        {
+            let read = crate::commands::messages::RoleRoster::read(state, user_id, &row.conversation_id);
+            // Within the deadline; anything failing is no.
+            mention = matches!(
+                tokio::time::timeout_at(deadline.into(), read).await,
+                Ok(Ok(roster)) if roster.names(user_id, &row.sender_id, parsed.tokens())
+            );
+        }
         let read = row.read;
         let muted = read || row.from_elsewhere || (!is_dm && !mention && mutes.contains(&row.conversation_id));
         let sender_name = aliases

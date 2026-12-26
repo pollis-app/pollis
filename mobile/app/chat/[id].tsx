@@ -39,6 +39,7 @@ import { botIds } from "../../lib/bots";
 import { Composer } from "../../components/chat/Composer";
 import { authorName } from "../../lib/authorName";
 import { aliasAvatar, aliasName } from "../../lib/groupAlias";
+import { useAttachmentPicker } from "../../hooks/useAttachmentPicker";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { outgoingText } from "../../lib/messageText";
 import { EditBar } from "../../components/chat/EditBar";
@@ -101,10 +102,8 @@ import { useGroupCommands, useSendCommandRequest } from "../../hooks/queries/use
 import { BOT_REQUESTS_UNAVAILABLE, classifyCommandSend } from "../../lib/slashCommands";
 import { useUsableEmoji } from "../../hooks/queries/useEmoji";
 import * as Clipboard from "expo-clipboard";
-import * as ImagePicker from "expo-image-picker";
 import { formatMessagePermalink } from "../../lib/permalinks";
 import type { PickedAttachment } from "../../lib/attachments";
-import { pickedFromAssets } from "../../lib/composerAttachments";
 import { ensurePushRegistration } from "../../lib/push";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
@@ -126,7 +125,6 @@ import { PerfSummary } from "../../components/chat/PerfSummary";
 import { messageJumpStore } from "../../stores/messageJumpStore";
 import { nextJumpStep } from "../../lib/messageJump";
 import { useTheme, useThemeRerender } from "../../components/theme";
-import { COMPATIBLE_PICK } from "../../lib/pickerOptions";
 import { conversationDraftKey, useDraft } from "../../hooks/useDraft";
 import { useLinkPreviewDraft } from "../../hooks/useLinkPreviewDraft";
 import { ComposerLinkPreview } from "../../components/chat/ComposerLinkPreview";
@@ -192,6 +190,11 @@ function TextChat(props: ChatViewProps = {}) {
   const [pendingAttachments, setPendingAttachments] = useState<
     PickedAttachment[]
   >([]);
+  const addPicked = useCallback(
+    (picked: PickedAttachment[]) => setPendingAttachments((prev) => [...prev, ...picked]),
+    [],
+  );
+  const { onAttach, attachNotice, clearAttachNotice } = useAttachmentPicker(addPicked);
   const [actionTarget, setActionTarget] = useState<Message | null>(null);
   const [pickerTarget, setPickerTarget] = useState<Message | null>(null);
   // Who reacted (long press on a pill): the message and the emoji whose tab opens.
@@ -332,6 +335,7 @@ function TextChat(props: ChatViewProps = {}) {
   const onChangeDraft = useCallback(
     (text: string) => {
       setDraft(text);
+      clearAttachNotice();
       setCommandNotice(null);
       typing.notify(text);
     },
@@ -548,6 +552,7 @@ function TextChat(props: ChatViewProps = {}) {
     // Never waits for a fetch still running: the message goes without it.
     const linkPreview = composerPreview.takeForSend(text);
     setDraft("");
+    clearAttachNotice();
     typing.stop();
     setPendingAttachments([]);
     setReplyTarget(null);
@@ -565,20 +570,6 @@ function TextChat(props: ChatViewProps = {}) {
     );
     return true;
   };
-
-  const onAttach = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      allowsMultipleSelection: true,
-      quality: 1,
-      ...COMPATIBLE_PICK,
-    });
-    if (result.canceled) {
-      return;
-    }
-    const picked = pickedFromAssets(result.assets, Date.now());
-    setPendingAttachments((prev) => [...prev, ...picked]);
-  }, []);
 
   // The bar closes on submit (#2141): the core stores the edit before it posts (#1555), so a
   // stored edit that then fails is labelled on its row. Only one the core never stored brings
@@ -666,6 +657,9 @@ function TextChat(props: ChatViewProps = {}) {
     selfName,
     mentionLabels: aliasMentionLabels,
     botMentions,
+    selfRoles,
+    memberMentionNames,
+    adminIds,
   } = useMessageBodyContext(kind, conversationId, groupId ?? null);
 
   // Inverted-list items, newest first; an unchanged row keeps its item (lib/chatItems.ts).
@@ -989,7 +983,10 @@ function TextChat(props: ChatViewProps = {}) {
       botSenders,
       botGroup: group?.name,
       botMentions,
+      selfRoles,
       mentionNames,
+      memberMentionNames,
+      adminIds,
       selfName,
       mentionLabels: aliasMentionLabels,
       viewerJoinedAtMs,
@@ -1010,7 +1007,10 @@ function TextChat(props: ChatViewProps = {}) {
       botSenders,
       group?.name,
       botMentions,
+      selfRoles,
       mentionNames,
+      memberMentionNames,
+      adminIds,
       selfName,
       aliasMentionLabels,
       viewerJoinedAtMs,
@@ -1365,6 +1365,7 @@ function TextChat(props: ChatViewProps = {}) {
             commands={kind === "channel" ? groupCommands : undefined}
             channelId={kind === "channel" ? conversationId ?? null : null}
             commandNotice={commandNotice}
+            attachNotice={attachNotice}
             sendPending={sendCommandRequest.isPending}
             customEmoji={usableEmoji}
             onAttach={() => void onAttach()}

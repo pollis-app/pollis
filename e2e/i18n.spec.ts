@@ -665,7 +665,7 @@ test.describe("keyboard glyphs are translated", () => {
 /** Roles are translated, not echoed from the wire (synthetic: English copy equals the wire value). */
 test.describe("member roles are translated, not echoed from the wire", () => {
   const ROLE_LANG = "qtr";
-  const MEMBER_TRANSLATED = "ROLE-MEMBER-TEST";
+  const ADMIN_TRANSLATED = "ROLE-ADMIN-TEST";
   const BOB = "u-bob";
 
   const ROLE_LOCALE: TestLocaleShape = {
@@ -673,11 +673,11 @@ test.describe("member roles are translated, not echoed from the wire", () => {
     label: "Rôlish",
     dir: "ltr",
     catalogues: {
-      channels: { members: { role: { member: MEMBER_TRANSLATED } } },
+      channels: { roles: { adminName: ADMIN_TRANSLATED } },
     },
   };
 
-  /** The signed-in user is NOT an admin, so every row shows its role. */
+  /** The signed-in user is NOT an admin; Bob is. A row's role line (#2580) names the built-in role. */
   const rosterPreload = {
     groups: [
       {
@@ -715,10 +715,10 @@ test.describe("member roles are translated, not echoed from the wire", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", ROLE_LANG);
     await gotoMembers(page);
 
-    const selfRow = page.getByTestId(`member-row-${USER.id}`);
-    await expect(selfRow).toContainText(MEMBER_TRANSLATED);
-    // The raw wire token is gone from that row.
-    await expect(selfRow).not.toContainText(/\bmember\b/);
+    const bobRoles = page.getByTestId(`member-roles-${BOB}`);
+    await expect(bobRoles).toHaveText(ADMIN_TRANSLATED);
+    // The raw wire token is not shown.
+    await expect(page.getByTestId(`member-row-${BOB}`)).not.toContainText(/\badmin\b/);
   });
 
   test("English still renders the English role label", async ({ page }) => {
@@ -728,7 +728,7 @@ test.describe("member roles are translated, not echoed from the wire", () => {
       preload: rosterPreload,
     });
     await gotoMembers(page);
-    await expect(page.getByTestId(`member-row-${USER.id}`)).toContainText("member");
+    await expect(page.getByTestId(`member-roles-${BOB}`)).toHaveText("Admin");
   });
 });
 

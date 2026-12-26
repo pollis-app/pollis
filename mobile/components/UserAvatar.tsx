@@ -12,7 +12,8 @@ import { presenceStore } from "../stores/presenceStore";
 
 type Size = "sm" | "md" | "lg" | number;
 
-function points(size: Size): number {
+/** The box a `UserAvatar` of `size` takes, for a glyph that stands in its column. */
+export function avatarPoints(size: Size): number {
   return typeof size === "number" ? size : size === "sm" ? 30 : size === "lg" ? 64 : 40;
 }
 
@@ -51,7 +52,7 @@ export function usePrefetchAvatars(
   rows: Array<{ userId: string; key?: string | null; aliasKey?: string | null }>,
   size: Size,
 ): void {
-  const px = renditionFor(points(size) * PixelRatio.get());
+  const px = renditionFor(avatarPoints(size) * PixelRatio.get());
   const sig = rows.map((r) => `${r.userId}:${r.key ?? ""}:${r.aliasKey ?? ""}`).join(",");
   useEffect(() => {
     if (rows.length > 0) {
@@ -149,7 +150,7 @@ export function UserAvatar({
   presence?: boolean;
   on?: "bg" | "panel" | "raised" | "high";
 }) {
-  const dim = points(size);
+  const dim = avatarPoints(size);
   const px = renditionFor(dim * PixelRatio.get());
   const stored = useAvatarUri(userId, avatarKey, aliasKey, px);
   const status = useObserver(() => presenceStore.status(userId));

@@ -1,0 +1,146 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# GROUP ROLES (#294) with someone else in the group — part 3, driven by
+# scripts/maestro-secret-channels.sh after part 2 (this account is an admin,
+# on Group settings). Make @crew with the peer in it; the composer offers the
+# peer and the role side by side. #2581: New channel → Secret gives the channel to
+# @crew (the peer shows as chosen through it); its member page says the peer is
+# there through @crew and lists the role; taking the role off takes the peer
+# out; Add people or roles gives it back, and the peer returns.
+
+- scrollUntilVisible:
+    element:
+      id: "row-group-roles"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-roles"
+- tapOn:
+    id: "btn-new-role"
+- tapOn:
+    id: "input-role-name"
+- inputText: "crew"
+- tapOn: "Who can mention it"
+- tapOn: "@${MAESTRO_PEER_HANDLE}"
+- takeScreenshot: roles-two-01-new-with-peer
+- tapOn:
+    id: "btn-create-role"
+- extendedWaitUntil:
+    visible:
+      id: "row-role-crew"
+    timeout: 20000
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+
+# The composer: a person and a role, each as it reads.
+- tapOn: "General"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- tapOn:
+    id: "input-composer"
+- inputText: "@"
+- extendedWaitUntil:
+    visible:
+      id: "row-mention-crew"
+    timeout: 15000
+- assertVisible:
+    id: "row-mention-${MAESTRO_PEER_HANDLE}"
+- takeScreenshot: roles-two-02-mention-picker
+- tapOn:
+    id: "row-mention-crew"
+- inputText: "ready?"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: ".*@crew ready\\?.*"
+    timeout: 30000
+- runFlow: ../../subflows/hide-chat-keyboard.yaml
+- takeScreenshot: roles-two-03-mention-message
+- tapOn:
+    id: "btn-back"
+
+# #2581 New channel → Secret: the role above the people gives the channel to @crew; the peer,
+# who has it, shows as chosen through the role.
+- tapOn:
+    id: "btn-create-channel"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-create-channel"
+    timeout: 10000
+- tapOn:
+    id: "input-channel-name"
+- inputText: "ops"
+- tapOn:
+    id: "radio-channel-secret"
+- scrollUntilVisible:
+    element:
+      id: "row-pick-role-crew"
+    timeout: 20000
+- assertVisible: ".*A role adds everyone with it, now and later.*"
+- takeScreenshot: roles-two-04-secret-picker
+- tapOn:
+    id: "row-pick-role-crew"
+- scrollUntilVisible:
+    element: ".*In through @crew.*"
+    timeout: 10000
+- takeScreenshot: roles-two-05-secret-picker-picked
+- tapOn:
+    id: "btn-create-channel-submit"
+- extendedWaitUntil:
+    visible:
+      id: "screen-chat"
+    timeout: 60000
+
+# Its member page: the peer is there through @crew, and the channel lists its role.
+- tapOn:
+    id: "btn-members"
+- extendedWaitUntil:
+    visible: ".*through @crew.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "row-secret-role-crew"
+    timeout: 20000
+- assertVisible: ".*People with these roles are in this channel.*"
+- takeScreenshot: roles-two-06-secret-members-roles
+
+# Taking the role off (two taps) takes the peer out: they were in only through it.
+- tapOn:
+    id: "btn-remove-secret-role-crew"
+- tapOn:
+    id: "btn-remove-secret-role-crew"
+- extendedWaitUntil:
+    visible:
+      id: "secret-roles-empty"
+    timeout: 30000
+- assertNotVisible: ".*through @crew.*"
+- takeScreenshot: roles-two-07-secret-members-no-roles
+
+# Add people or roles gives it to @crew again; the peer is back, through the role.
+- scrollUntilVisible:
+    element:
+      id: "btn-secret-add-people"
+    direction: UP
+    timeout: 10000
+- assertVisible: "Add people or roles"
+- tapOn:
+    id: "btn-secret-add-people"
+- extendedWaitUntil:
+    visible:
+      id: "row-pick-role-crew"
+    timeout: 20000
+- takeScreenshot: roles-two-08-secret-add
+- tapOn:
+    id: "row-pick-role-crew"
+- tapOn:
+    id: "btn-secret-add-submit"
+- extendedWaitUntil:
+    visible: ".*through @crew.*"
+    timeout: 30000
+- takeScreenshot: roles-two-09-secret-members

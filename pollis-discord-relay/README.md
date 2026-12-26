@@ -12,7 +12,7 @@ secret, claim key and move ticket key; never a Pollis key. It has no Turso, R2 o
 
 | Durable Object | One per | Holds |
 |---|---|---|
-| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the Discord ids of the messages it last saw pinned, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL |
+| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the Discord ids of the messages it last saw pinned, the Discord ids of the messages whose reactions changed and are still to be read again, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL, each copied author's server name and picture path with the stored picture's reference (`worker/authors.ts`) |
 | `Guild` | Discord server | which group's move the server is bound to, and the mapped channel ids |
 | `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global quota for claim sign-ins |
 | `Gateway` | singleton (shard 0) | one Gateway connection; its session id, resume URL and sequence number |
@@ -59,10 +59,22 @@ Workers Logs and Logpush are off in both configs.
    `worker/files.ts`) and uploaded only when the DS has none. What became of each file is
    counted (per move and over all moves; counts only). Record ids are derived from the Discord ids
    (`worker/ids.ts`), so a message seen twice is stored once and an edit names its target.
+   Each record names its author as Discord shows them in the server (nickname, global name,
+   username) and carries their server (else own) picture, fetched from the CDN once, sealed and
+   stored like a file (`worker/authors.ts`; `docs/discord-move.md` → "Imported authors"). The
+   backfill reads each author once with Get Guild Member; a live message's `member` refreshes it.
 5. Live: the Gateway's new messages, edits and deletes are forwarded the same way. A message
    pinned on Discord gets a `pin` record after it in the backfill, and a pin or unpin seen live
    (`MESSAGE_UPDATE`'s `pinned`, when it changes from what the `Move` object last saw) gets one
-   too; a member's device makes it a Pollis pin (`docs/discord-move.md` → "Pins").
+   too; a member's device makes it a Pollis pin (`docs/discord-move.md` → "Pins"). A message's
+   reaction counts follow as a `reactions` snapshot: after it in the backfill (Discord's
+   `reactions`), and live from the Gateway's `MESSAGE_REACTION_*` events (intent
+   `GUILD_MESSAGE_REACTIONS`), which name only the message: the `Move` object reads it again
+   shortly after, once per burst (`docs/discord-move.md` → "Reactions").
+   With `DISCORD_MEMBER_INTENT=1` (off in both configs: the Server Members intent is
+   privileged and must be on in Discord's developer portal first), a member's role change
+   (`GUILD_MEMBER_UPDATE`) goes to the DS as `/v1/relay/member-roles`, which updates the roles of
+   whoever claimed that account (`docs/discord-move.md` → "Discord roles come across as roles"). Nothing of it is kept.
 6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` (at
    most daily) retries the files a move noted as missed, by Discord ids, and posts edits adding
    them; `finish` locks the
@@ -72,7 +84,7 @@ Workers Logs and Logpush are off in both configs.
 ## Endpoints
 
 App (`{ group_id, ticket, … }`, all `POST`): `/v1/moves/begin`, `/v1/moves/preview`,
-`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/refetch`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/key`
+`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/refetch`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/member-roles` (#294), `/v1/moves/key`
 (admin key ticket). Shapes:
 `docs/discord-move.md` → "Relay API".
 
@@ -95,8 +107,11 @@ Claims (#2465, `worker/claim.ts`; no auth):
   `"pollis-discord-claim-attestation-v1\0" ‖ {"v":1,"kid","discord_user_id","n","iat"[,"guild"]}`.
   With `g` (a server moving into Pollis), `guild: {id, manage}` says the person is a member and
   whether they own it or hold Administrator or Manage Server: the proof that admits them to the
-  moved group (as an admin when `manage`). The apps and the DS hold the public keys
-  (`pollis-api/src/discord_claim.rs`, `CLAIM_KEYS`).
+  moved group (as an admin when `manage`). It also lists `channels` (#2555), `roles` (#294) and
+  `profile: {name, avatar?}`, the person's name and picture in the server for their alias (the
+  picture stored as an imported author's is). A token never passes 1024 characters, the bound
+  every app checks: the picture, then the profile, is left out to fit. The apps and the DS hold
+  the public keys (`pollis-api/src/discord_claim.rs`, `CLAIM_KEYS`).
 
 The dev relay's stand-ins for Discord (`TEST_SIGNIN`, dev only, `worker/testsignin.ts`):
 `/test-signin/add`, `/test-signin/add/confirm`, `/test-signin/claim`.

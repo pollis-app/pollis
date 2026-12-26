@@ -63,6 +63,7 @@ pub mod profile;
 pub mod reads;
 pub mod redact;
 pub mod reports;
+pub mod roles;
 pub mod vault;
 pub mod writes;
 
@@ -214,6 +215,7 @@ endpoints! {
     Client   groups::MoveChannelBody            => "/v1/channels/move",                  StatusOk;
     Client   groups::AddSecretChannelMembersBody => "/v1/channels/secret/add",           StatusOk;
     Client   groups::LeaveSecretChannelBody     => "/v1/channels/secret/leave",          StatusOk;
+    Client   groups::SetSecretChannelRolesBody  => "/v1/channels/secret/roles",          StatusOk;
     Client   directory::SecretChannelMembersBody => "/v1/read/secret-channel-members",   directory::SecretChannelMembersResponse, read;
     Client   groups::CreateChannelCategoryBody  => "/v1/channel-categories/create",      StatusOk;
     Client   groups::RenameChannelCategoryBody  => "/v1/channel-categories/rename",      StatusOk;
@@ -252,6 +254,7 @@ endpoints! {
     Client   ingest::MoveInviteBody             => "/v1/ingest/invite",                  StatusOk;
     Client   ingest::IngestFetchBody            => "/v1/read/ingest",                    ingest::IngestFetchResponse, read;
     Client   ingest::IngestPinsBody             => "/v1/read/ingest-pins",               ingest::IngestPinsResponse, read;
+    Client   ingest::IngestReactionsBody        => "/v1/read/ingest-reactions",          ingest::IngestReactionsResponse, read;
     Client   ingest::DiscordClaimRoleBody       => "/v1/ingest/claim-role",              ingest::DiscordClaimRoleResponse;
     Relay    ingest::RelayRegisterWriterBody    => "/v1/relay/writer",                   ingest::RelayWriterRegistered;
     Relay    ingest::RelayIngestKeyBody         => "/v1/relay/key",                      ingest::RelayIngestKeyResponse;
@@ -262,6 +265,7 @@ endpoints! {
     Relay    ingest::RelayAttachmentClaimBody   => "/v1/relay/attachments/claim",        ingest::RelayAttachmentClaimResponse;
     Relay    ingest::RelayAttachmentRegisterBody => "/v1/relay/attachments/register",    StatusOk, idempotent;
     Relay    ingest::RelayFinishBody            => "/v1/relay/finish",                   StatusOk;
+    Relay    roles::RelayMemberRolesBody         => "/v1/relay/member-roles",             StatusOk;
 
     Client   vault::SaveVaultMessageBody        => "/v1/vault/save",                     StatusOk, idempotent;
     Client   vault::DeleteVaultMessageBody      => "/v1/vault/delete",                   StatusOk, idempotent;
@@ -293,6 +297,13 @@ endpoints! {
     Client   profile::ResetGroupAliasBody       => "/v1/group-aliases/reset",            StatusOk;
     Client   profile::GroupAliasesBody          => "/v1/read/group-aliases",             profile::GroupAliasesResponse, read;
     Client   profile::MyAliasesBody             => "/v1/read/my-aliases",                profile::MyAliasesResponse, read;
+
+    // #294: group tags.
+    Client   roles::CreateGroupRoleBody           => "/v1/roles/create",                    StatusOk;
+    Client   roles::UpdateGroupRoleBody           => "/v1/roles/update",                    StatusOk;
+    Client   roles::DeleteGroupRoleBody           => "/v1/roles/delete",                    StatusOk;
+    Client   roles::GroupRoleMembersBody          => "/v1/roles/members",                   StatusOk;
+    Client   roles::GroupRolesBody                => "/v1/read/roles",                      roles::GroupRolesResponse, read;
 
     Client   devices::PublishKeyPackagesBody    => "/v1/key-packages",                   StatusOk;
     Client   devices::ClaimKeyPackageBody       => "/v1/key-packages/claim",             devices::ClaimKeyPackageResponse;

@@ -68,7 +68,8 @@
     "serverIdentityChanged": "Wannan sabar ba ita ce wadda ka shiga ba, don haka Pollis ya daina haɗawa da ita. Tambayi mai gudanarwa.",
     "joinLinkInvalid": "Wannan ba hanyar haɗin shiga Pollis ba ce. Duba ta, ko ka nemi sabuwa.",
     "joinLinkServerMismatch": "Sabar da ke wannan adireshi ba ita ce aka yi hanyar haɗin shiga dominta ba. Nemi sabuwar hanyar haɗi daga mai gudanarwa.",
-    "secretChannelNeedsUpdate": "{{names}} yana buƙatar sabunta Pollis tukuna."
+    "secretChannelNeedsUpdate": "{{names}} yana buƙatar sabunta Pollis tukuna.",
+    "secretChannelThroughRole": "Kana cikin wannan tashar ta hanyar matsayi. Mai gudanarwa zai iya cire ka daga matsayin."
   },
   "server": {
     "invalidCode": "Wannan lambar ba daidai ba ce. Ku duba ta sannan ku sake gwadawa.",

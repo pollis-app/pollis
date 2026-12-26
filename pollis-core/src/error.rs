@@ -178,6 +178,20 @@ pub enum UserError {
     /// as [`Error::UserDetail`] with [`secret_channel_needs_update_english`], which the apps
     /// read the names back out of.
     SecretChannelNeedsUpdate,
+    /// #2581: the leaver is in the secret channel through one of its roles, which only an admin
+    /// changes.
+    SecretChannelThroughRole,
+    /// #294: a role name has no letter or digit to keep.
+    RoleNameInvalid,
+    /// #294: another role of the group already has that name.
+    RoleNameTaken,
+    /// #294: the name is reserved: `admin` (the built-in Admin role, and `admins`), or `all`,
+    /// `everyone` and `here`, which already mean everyone.
+    RoleNameReserved,
+    /// #294: the built-in Admin role keeps its name and cannot be deleted.
+    RoleBuiltIn,
+    /// #2580: the only admin of a group can't stop being one; a group always has an admin.
+    LastAdmin,
     /// The group no longer exists.
     GroupGone,
     /// A group-alias update that changes nothing.
@@ -286,6 +300,12 @@ impl UserError {
             UserError::ChannelGone => "channel_gone",
             UserError::ChannelNameTaken => "channel_name_taken",
             UserError::SecretChannelNeedsUpdate => "secret_channel_needs_update",
+            UserError::SecretChannelThroughRole => "secret_channel_through_role",
+            UserError::RoleNameInvalid => "role_name_invalid",
+            UserError::RoleNameTaken => "role_name_taken",
+            UserError::RoleNameReserved => "role_name_reserved",
+            UserError::RoleBuiltIn => "role_built_in",
+            UserError::LastAdmin => "last_admin",
             UserError::GroupGone => "group_gone",
             UserError::NothingToChange => "nothing_to_change",
             UserError::MessageNotSentYet => "message_not_sent_yet",
@@ -372,6 +392,16 @@ impl UserError {
             UserError::ChannelGone => "channel not found",
             UserError::ChannelNameTaken => "There's already a channel with that name.",
             UserError::SecretChannelNeedsUpdate => "Someone needs to update Pollis first.",
+            UserError::SecretChannelThroughRole => {
+                "You're in this channel through a role. An admin can take you out of the role."
+            }
+            UserError::RoleNameInvalid => "A role name needs a letter or a number.",
+            UserError::RoleNameTaken => "There's already a role with that name.",
+            UserError::RoleNameReserved => {
+                "That name is taken by Pollis: Admin is built in, and @all, @everyone and @here mean everyone."
+            }
+            UserError::RoleBuiltIn => "The Admin role is built in: it keeps its name and can't be deleted.",
+            UserError::LastAdmin => "A group needs at least one admin. Make someone else an admin first.",
             UserError::GroupGone => "group not found",
             UserError::NothingToChange => "nothing to change",
             UserError::MessageNotSentYet => "message has not been sent yet",
@@ -436,7 +466,7 @@ pub fn secret_channel_needs_update_english(names: &str) -> String {
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 68] = [
+    const ALL: [UserError; 74] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -472,6 +502,12 @@ mod user_error_tests {
         UserError::ChannelGone,
         UserError::ChannelNameTaken,
         UserError::SecretChannelNeedsUpdate,
+        UserError::SecretChannelThroughRole,
+        UserError::RoleNameInvalid,
+        UserError::RoleNameTaken,
+        UserError::RoleNameReserved,
+        UserError::RoleBuiltIn,
+        UserError::LastAdmin,
         UserError::GroupGone,
         UserError::NothingToChange,
         UserError::MessageNotSentYet,

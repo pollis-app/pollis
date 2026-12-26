@@ -20,7 +20,9 @@ import {
   useGroupApps,
   sortMembersByRole,
   usePeerVerificationMap,
+  useGroupRoles,
 } from "../../hooks/queries";
+import { roleLine } from "../../lib/roles";
 import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
 import { personName } from "../../lib/personName";
 import { aliasAvatar, hasAlias } from "../../lib/groupAlias";
@@ -50,6 +52,8 @@ function Members() {
   const { data: apps = [] } = useGroupApps(id);
   const devBots = useMemo(() => new Set(apps.filter((a) => a.development).map((a) => a.botUserId)), [apps]);
   const setRole = useSetMemberRole(id);
+  // #2580: each person's roles, under their name.
+  const { data: roles = [] } = useGroupRoles(id);
   const verificationByPeer = usePeerVerificationMap();
   // Pending invites (#1506); the inviter and admins can revoke.
   const { data: invites = [] } = useGroupInvites(id);
@@ -152,10 +156,12 @@ function Members() {
               // A bot (#1182): badged, managed by the group's admins, never given a role.
               const isBot = isBotUser(m);
               const managedBy = t("mobile:bots.managedBy", { group: groupName });
+              // #2580: their roles ("Admin · Moderators"), else when they joined.
+              const held = roleLine(roles, m.user_id, t("channels:roles.adminName"));
               const role = isOwner
                 ? t("mobile:group.members.roleOwner")
-                : isAdmin
-                  ? t("mobile:group.members.roleAdmin")
+                : held
+                  ? held
                   : t("mobile:group.members.joined", {
                       date: new Date(m.joined_at).toLocaleDateString(activeLocale()),
                     });
@@ -295,6 +301,11 @@ function Members() {
               );
             })}
           </Group>
+        ) : null}
+        {setRole.isError ? (
+          <ErrorText testID="text-member-role-error">
+            {(setRole.error as Error).message || t("members.roleFailed")}
+          </ErrorText>
         ) : null}
         {/* Discord authors no member holds yet, and an admin's assign action (#1180). */}
         {id ? (

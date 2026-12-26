@@ -46,6 +46,16 @@ for (const variant of VARIANTS) {
         assert.ok(contrast(t.onAccent, t.accent) >= 4.5, `onAccent on accent ${contrast(t.onAccent, t.accent).toFixed(2)}:1`);
         assert.ok(contrast(t.onDanger, t.danger) >= 4.5, `onDanger on danger ${contrast(t.onDanger, t.danger).toFixed(2)}:1`);
       });
+
+      // #2580: a picked list row (`ChoiceRow`) is the accent label and ✓ on the `active` tint, over
+      // the grounds a list sits on (pages and panels; never a popover).
+      test(`${name}: a picked choice row's accent label reads on its tint`, () => {
+        for (const surface of ["bg", "surface", "surfaceRaised"] as const) {
+          const tint = flatten(t.active, t[surface]);
+          const ratio = contrast(t.accent, tint);
+          assert.ok(ratio >= 4.5, `accent on active over ${surface} is ${ratio.toFixed(2)}:1`);
+        }
+      });
     }
   }
 }

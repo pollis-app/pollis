@@ -71,10 +71,10 @@ function count(page: Page, command: string): Promise<number> {
   );
 }
 
-/** A message from bob lands in `channelId`, announced as the DS would. */
-async function arrive(page: Page, channelId: string, id: string) {
+/** A message from bob lands in `channelId`, announced as the DS would; `live: false`: during an outage. */
+async function arrive(page: Page, channelId: string, id: string, { content = `chatter ${id}`, live = true } = {}) {
   await page.evaluate(
-    ({ channelId, id }) => {
+    ({ channelId, id, content, live }) => {
       const w = window as unknown as {
         __tauriMock: { messages: Record<string, unknown[]> };
         __emitRealtimeEvent: (event: unknown) => number;
@@ -84,9 +84,12 @@ async function arrive(page: Page, channelId: string, id: string) {
         conversation_id: channelId,
         sender_id: "u_bob",
         sender_username: "bob",
-        content: `chatter ${id}`,
+        content,
         sent_at: new Date().toISOString(),
       });
+      if (!live) {
+        return;
+      }
       w.__emitRealtimeEvent({
         type: "new_message",
         channel_id: channelId,
@@ -94,7 +97,7 @@ async function arrive(page: Page, channelId: string, id: string) {
         sender_id: "u_bob",
       });
     },
-    { channelId, id },
+    { channelId, id, content, live },
   );
 }
 
@@ -223,6 +226,46 @@ for (const skin of SKINS) {
       await page.waitForTimeout(1000);
       expect(await count(page, "plugin:notification|notify")).toBe(2);
       expect(await count(page, "play_sfx")).toBe(2);
+    });
+
+    // The mention's own ping was lost with the connection; the reconnect has to stand in for it.
+    agnosticTest("a mention missed while offline alerts as one on reconnect, even in a muted channel", async ({ page }) => {
+      await boot(page, skin, {
+        mutedChannels: [GENERAL],
+        notificationPermission: true,
+        preferences: { skin, allow_desktop_notifications: true, allow_sound_effects: true },
+      });
+      await expect(sidebarMark(page, GENERAL)).toBeVisible();
+      await page.evaluate(() => {
+        (window as unknown as { __resetTauriInvokeCounts: () => void }).__resetTauriInvokeCounts();
+      });
+      const reconnect = () =>
+        page.evaluate((room_id) => {
+          (window as unknown as { __emitRealtimeEvent: (event: unknown) => number }).__emitRealtimeEvent({
+            type: "realtime_reconnected",
+            room_id,
+          });
+        }, GROUP_ID);
+
+      await arrive(page, RANDOM, "m_r1", { live: false });
+      await reconnect();
+      await expect.poll(() => count(page, "plugin:notification|notify")).toBe(1);
+      await expect(page.getByTestId("status-bar-alert")).toHaveCount(0);
+
+      // At once after that banner, a mention sitting behind newer chatter still gets its own.
+      await arrive(page, GENERAL, "m_g1", { content: "can you look @mia", live: false });
+      await arrive(page, GENERAL, "m_g2", { live: false });
+      await reconnect();
+      await expect.poll(() => count(page, "plugin:notification|notify")).toBe(2);
+      await expect(page.getByTestId("status-bar-alert")).toBeVisible();
+
+      // Missed chatter in the muted channel stays silent, past the shared cooldown.
+      await page.waitForTimeout(2600);
+      await arrive(page, GENERAL, "m_g3", { live: false });
+      await reconnect();
+      await expect.poll(() => count(page, "ingest_missed_channel_envelopes")).toBe(3);
+      await page.waitForTimeout(500);
+      expect(await count(page, "plugin:notification|notify")).toBe(2);
     });
   });
 }

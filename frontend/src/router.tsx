@@ -45,6 +45,10 @@ import { AddBotPage } from "./pages/AddBotPage";
 import { BotPage } from "./pages/BotPage";
 import { AddBotHostPage } from "./pages/AddBotHostPage";
 import { DeleteBotPage } from "./pages/DeleteBotPage";
+import { RolesPage } from "./pages/RolesPage";
+import { NewRolePage } from "./pages/NewRolePage";
+import { RolePage } from "./pages/RolePage";
+import { AddRoleMembersPage } from "./pages/AddRoleMembersPage";
 import { BringInHistoryPage } from "./pages/BringInHistoryPage";
 import { ConnectedAccountsPage } from "./pages/ConnectedAccountsPage";
 import { DiscordClaimsPage, validateDiscordClaimsSearch } from "./pages/DiscordClaimsPage";
@@ -205,6 +209,31 @@ const deleteBotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/$groupId/bots/$botId/delete",
   component: DeleteBotPage,
+});
+
+// Group roles (#294): group menu → Roles, every member reads them; admins manage them (#2580).
+const tagsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/roles",
+  component: RolesPage,
+});
+
+const newTagRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/roles/new",
+  component: NewRolePage,
+});
+
+const tagRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/roles/$roleId",
+  component: RolePage,
+});
+
+const addRoleMembersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/roles/$roleId/add",
+  component: AddRoleMembersPage,
 });
 
 // Moving a group (#1180): group settings → Bring in history, admins only. Discord runs here;
@@ -509,6 +538,10 @@ const routeTree = rootRoute.addChildren([
   botRoute,
   addBotHostRoute,
   deleteBotRoute,
+  tagsRoute,
+  newTagRoute,
+  tagRoute,
+  addRoleMembersRoute,
   bringInHistoryRoute,
   discordClaimsRoute,
   inviteMemberRoute,

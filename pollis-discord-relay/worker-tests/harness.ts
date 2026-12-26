@@ -139,8 +139,14 @@ export const U_MOD = "200000000000000002";
 export const U_PLAIN = "200000000000000003";
 export const U_ADMIN_EVERYONE = "200000000000000004";
 export const U_OWNER2 = "200000000000000005";
+/** A Discord user as the mock shows them everywhere: a message's author, a member, `/users/@me`. */
+export function mockUser(id: string): { id: string; username: string; global_name: string | null; avatar: string } {
+  return { id, username: `user${id.slice(-1)}`, global_name: id === U_OWNER ? "Owner" : null, avatar: "abc" };
+}
 export const R_MOD = "300000000000000001";
 export const R_MEMBER = "300000000000000002";
+export const R_BOT = "300000000000000003";
+export const R_BOOSTER = "300000000000000004";
 
 export const CH = {
   CATEGORY: "400000000000000001",
@@ -159,12 +165,17 @@ interface MockGuild {
   id: string;
   name: string;
   owner_id: string;
-  roles: { id: string; name: string; permissions: string }[];
+  roles: { id: string; name: string; permissions: string; managed?: boolean; mentionable?: boolean; position?: number; tags?: Record<string, unknown> }[];
   members: Map<string, string[]>;
   channels: Record<string, unknown>[];
   /** The server's custom emoji (`GET /guilds/{id}` → `emojis`); absent: one, `:dragon:`. */
   emojis?: { id: string; name: string; animated: boolean }[];
+  /** Members' server nicknames and pictures (Get Guild Member's `nick`, `avatar`). */
+  profiles?: Map<string, { nick?: string; avatar?: string }>;
 }
+
+/** A real picture (an 8 × 8 PNG): what the CDN serves for any profile picture. */
+export const AVATAR_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EaCBFTEMLQkAaplQAc/OcKAAAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
 
 export interface Logged {
   method: string;
@@ -204,12 +215,15 @@ export class MockDiscord {
       owner_id: U_OWNER,
       roles: [
         everyone("1024"),
-        { id: R_MOD, name: "Mods", permissions: "32" },
-        { id: R_MEMBER, name: "Members", permissions: "66560" },
+        { id: R_MOD, name: "Mods", permissions: "32", position: 3, mentionable: true },
+        { id: R_MEMBER, name: "Members", permissions: "66560", position: 1 },
+        // #294: an integration's own role (a bot's) and the booster role, which never become tags.
+        { id: R_BOT, name: "Some Bot", permissions: "0", position: 4, managed: true, tags: { bot_id: "400000000000000001" } },
+        { id: R_BOOSTER, name: "Server Booster", permissions: "0", position: 2, managed: true, tags: { premium_subscriber: null } },
       ],
       members: new Map([
         [U_OWNER, []],
-        [U_MOD, [R_MOD]],
+        [U_MOD, [R_MOD, R_BOOSTER]],
         [U_PLAIN, [R_MEMBER]],
         [U_ADMIN_EVERYONE, []],
       ]),
@@ -265,7 +279,7 @@ export class MockDiscord {
       id,
       channel_id: channelId,
       type,
-      author: { id: author, username: `user${author.slice(-1)}`, global_name: author === U_OWNER ? "Owner" : null, avatar: "abc", discriminator: "0" },
+      author: { ...mockUser(author), discriminator: "0" },
       content,
       timestamp: new Date(ms).toISOString(),
       edited_timestamp: null,
@@ -370,7 +384,7 @@ export class MockDiscord {
       if (!auth?.startsWith("Bearer ") || !user) {
         return this.respond(401, { message: "401: Unauthorized" }, route);
       }
-      return this.respond(200, { id: user, username: "someone", global_name: null }, route);
+      return this.respond(200, mockUser(user), route);
     }
 
     // Everything below is a bot call.
@@ -403,7 +417,7 @@ export class MockDiscord {
         if (!roles) {
           return this.respond(404, { message: "Unknown Member", code: 10007 }, route);
         }
-        return this.respond(200, { user: { id: m[3] }, roles, joined_at: "2020-01-01T00:00:00Z" }, route);
+        return this.respond(200, { user: mockUser(m[3]), roles, joined_at: "2020-01-01T00:00:00Z", ...(g.profiles?.get(m[3]) ?? {}) }, route);
       }
       return this.respond(200, {
         id: g.id,
@@ -527,6 +541,8 @@ export class FakeDs {
   /** Groups whose writer was registered with `name_from_server` (#2545). */
   nameFromServer = new Set<string>();
   bucket = new Map<string, Uint8Array>();
+  /** The role changes the relay reported (`/v1/relay/member-roles`, #294). */
+  memberRoles: { group_id: string; discord_user_id: string; roles: string[] }[] = [];
   log: string[] = [];
 
   async sha(s: string): Promise<string> {
@@ -625,6 +641,10 @@ export class FakeDs {
           this.linkErrors.set(g, String(body.error));
         }
         return ok();
+      case "/v1/relay/member-roles":
+        // A claimed member's roles changed on Discord (#294).
+        this.memberRoles.push({ group_id: g, discord_user_id: String(body.discord_user_id), roles: body.roles as string[] });
+        return ok();
       case "/v1/relay/finish":
         this.finished.set(g, body.lock_channels === true);
         this.states.set(g, "finished");
@@ -679,7 +699,8 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
       if (status !== undefined) {
         return new Response(null, { status, headers: status >= 300 && status < 400 ? { location: "https://elsewhere.test/" } : {} });
       }
-      const bytes = mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
+      const picture = /\/avatars\/(?:[0-9]+\/)?[A-Za-z0-9_]+\.png$/.test(url.pathname) ? AVATAR_PNG : null;
+      const bytes = mock.cdn.get(url.origin + url.pathname) ?? picture ?? new TextEncoder().encode(`file at ${url.pathname}`);
       return new Response(bytes, { status: 200 });
     }
     if (url.hostname === "r2.test" && req.method === "PUT") {

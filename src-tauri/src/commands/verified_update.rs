@@ -26,6 +26,9 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use pollis_core::commands::update::UpdateCheckPlan;
 use pollis_core::state::AppState;
 
+/// The desktop's launch waits for the check, so a server that never answers must not hold it.
+const CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The update the last [`check_for_update`] found, waiting for [`install_verified_update`].
 #[derive(Default)]
 pub struct PendingUpdate(Mutex<Option<Update>>);
@@ -103,7 +106,8 @@ pub async fn check_for_update<R: tauri::Runtime>(
     let plan = pollis_core::commands::update::get_update_check_plan(&state)
         .await
         .map_err(|e| e.to_string())?;
-    let mut builder = app.updater_builder();
+    // Bounds the check only: the plugin does not carry it over to the download.
+    let mut builder = app.updater_builder().timeout(CHECK_TIMEOUT);
     match plan {
         UpdateCheckPlan::Direct => {}
         UpdateCheckPlan::Proxy { url } => {
@@ -115,7 +119,10 @@ pub async fn check_for_update<R: tauri::Runtime>(
         }
     }
     let updater = builder.build().map_err(|e| e.to_string())?;
-    let update = updater.check().await.map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| {
+        pollis_core::diag!("[update] check failed: {e}");
+        e.to_string()
+    })?;
     let info = update.as_ref().map(|u| UpdateInfo {
         version: u.version.clone(),
         current_version: u.current_version.clone(),

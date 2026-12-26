@@ -5,12 +5,16 @@
 //
 // What it stores, and only while the move runs: the group ↔ server binding, the channel map,
 // one cursor per channel, the newest ingest public key and its id, job state and counters, the
-// writer secret, the invite URL, and the server's emoji map (Discord id → the group's shortcode
-// and picture hash). No message content, no attachment, no member list, no client address. Everything is deleted at once on Undo, and 7 days after Finish.
+// writer secret, the invite URL, the server's emoji map (Discord id → the group's shortcode
+// and picture hash), each copied author's server name and picture (`authors.ts`), and the ids
+// of messages whose reactions changed and are still to be read again (never who reacted, nor
+// with what). No message content, no attachment, no member list, no client address. Everything
+// is deleted at once on Undo, and 7 days after Finish.
 //
 // Flow: `begin` (an admin's ticket) → Discord's Add to server → `oauth` binds the server →
 // `preview` / `configure` (channel map, invite) → the alarm backfills, oldest first, as fast as
-// Discord's rate limits allow → `live`: the Gateway's creates, edits and deletes are forwarded →
+// Discord's rate limits allow → `live`: the Gateway's creates, edits and deletes are forwarded,
+// and a message whose reactions changed is read again for its counts →
 // `finish` locks the channels (optional), the bot leaves.
 
 import { randomId } from "./crypto.ts";
@@ -26,21 +30,24 @@ import {
   type RelayAttachment,
   type RelayMessage,
   SEND_MESSAGES,
+  serverProfile,
   snowflakeGt,
+  importableRoles,
 } from "./discord.ts";
+import { AUTHOR_PREFIX, type AuthorProfile, AVATAR_MAX_BYTES, AVATAR_PREFIX, avatarPath, avatarUrl, PROFILE_TTL_MS, serverName } from "./authors.ts";
 import { discord, type DiscordResult } from "./discord-api.ts";
 import { dsPost } from "./ds.ts";
 import { type DoState, type Env, now, SINGLETON } from "./env.ts";
 import { download, type FileOutcome, type FileOutcomes, type FileRef, sealFile, storeFile } from "./files.ts";
 import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } from "./http.ts";
-import { deleteId, editId, messageId, pinId } from "./ids.ts";
+import { deleteId, editId, messageId, pinId, reactionsId } from "./ids.ts";
 import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
 import { resultPage } from "./page.ts";
 import { announceChannel, escapeMarkdown, everyonePermissions, visibleToEveryone } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
-import { EMOJI_KEY, type EmojiMap, parseEmojiMap, serverEmojiIds, withEmoji } from "./emoji.ts";
+import { EMOJI_KEY, type EmojiMap, parseEmojiMap, reactionCounts, serverEmojiIds, withEmoji } from "./emoji.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
 export const REVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -221,7 +228,7 @@ export interface MoveChannel {
 interface Pending {
   id: string;
   conversation_id: string;
-  kind: "message" | "edit" | "delete" | "pin";
+  kind: "message" | "edit" | "delete" | "pin" | "reactions";
   target_id: string | null;
   quiet: boolean;
   sent_at_ms: number;
@@ -253,9 +260,41 @@ type StepOutcome = { kind: "progress" | "failed" | "stopped" } | { kind: "rate_l
 
 const chanKey = (id: string) => `chan:${id}`;
 
+/** The most files one record may reference (the DS's cap; Discord allows 10 a message). */
+const MAX_RECORD_FILES = 10;
+
+/** One page's profiles and pictures, by author id and CDN path (null: none to be had). */
+interface PageProfiles {
+  profiles: Map<string, AuthorProfile | null>;
+  avatars: Map<string, FileRef | null>;
+}
+
+function newPageProfiles(): PageProfiles {
+  return { profiles: new Map(), avatars: new Map() };
+}
+
 /** A Discord message the move last saw pinned: a pin record went for it, and no unpin since. */
 export const PIN_PREFIX = "pin:";
 const pinKey = (channelId: string, messageId: string) => `${PIN_PREFIX}${channelId}:${messageId}`;
+
+/**
+ * A Discord message whose reactions changed while the move runs (#1180): read again for its
+ * counts once `due` (a burst of reactions is one read), `n` changes seen since it was noted,
+ * `tries` reads Discord did not answer. Ids only: never who reacted, nor with what.
+ */
+export const REACT_PREFIX = "react:";
+const reactKey = (channelId: string, messageId: string) => `${REACT_PREFIX}${channelId}:${messageId}`;
+interface ReactNote {
+  due: number;
+  n: number;
+  tries: number;
+}
+/** How long after a reaction change its message is read again (more changes meanwhile join it). */
+export const REACT_DELAY_MS = 2_000;
+/** At most this many messages are read again per step. */
+export const REACT_PER_STEP = 25;
+/** A message Discord does not answer for this many reads is given up. */
+export const REACT_MAX_TRIES = 5;
 
 function rateLimited(ms: number): HttpError {
   return new HttpError(429, "rate_limited", "Discord is rate limiting the relay; try again shortly.", { retry_after_ms: ms });
@@ -367,6 +406,7 @@ export class Move {
   state: DoState;
   env: Env;
   pumping = false;
+  flushing = false;
 
   constructor(state: DoState, env: Env) {
     this.state = state;
@@ -399,6 +439,8 @@ export class Move {
           return json(await this.event(body));
         case "key":
           return json(await this.rotateKey(body));
+        case "member_roles":
+          return json(await this.memberRoles(body));
         case "guild_removed":
           return json(await this.guildRemoved());
         case "status":
@@ -410,6 +452,9 @@ export class Move {
               .filter((c) => c.secret === true)
               .map((c) => ({ discord_id: c.discord_id, pollis_channel_id: c.pollis_channel_id })),
           });
+        case "claim_avatar":
+          // For a claim: the claimer's picture, stored as an author's is, for their alias.
+          return json({ ref: await this.claimAvatar(body) });
         default:
           return json({ error: "not_found", message: "Unknown operation." }, 404);
       }
@@ -1100,14 +1145,27 @@ export class Move {
     }
   }
 
-  /** The record for a Discord message, or null for a kind the move does not copy. */
-  private async messageRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage, quiet: boolean): Promise<Pending | null> {
+  /**
+   * The record for a Discord message, or null for a kind the move does not copy. `seen` holds
+   * the profiles and pictures already worked out for this page, so each is read once.
+   */
+  private async messageRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage, quiet: boolean, seen: PageProfiles = newPageProfiles()): Promise<Pending | null> {
     if (!COPIED_TYPES.has(m.type) || m.author.id === this.env.DISCORD_CLIENT_ID) {
       return null;
     }
     const id = await messageId(meta.group_id, ch.discord_id, m.id);
     const { refs, missing, settle } = await this.files(meta, ch.discord_id, m.id, m.attachments);
     const deleted = m.author.id === DELETED_USER_ID || /^deleted_user_[0-9a-f]+$/.test(m.author.username);
+    const profile = deleted ? null : await this.authorProfile(meta, m, seen);
+    // The author's picture rides as one more file reference; a message with Discord's full 10
+    // files has no room for it, and carries no profile (its name is still the server's).
+    const room = refs.length < MAX_RECORD_FILES;
+    const avatar = profile?.path && room ? await this.avatarRef(meta, profile.path, seen) : null;
+    const complete = profile !== null && room && (profile.path === null || avatar !== null);
+    const files = refs.map((r) => r.id);
+    if (complete && avatar && !files.includes(avatar.id)) {
+      files.push(avatar.id);
+    }
     return {
       id,
       conversation_id: ch.pollis_channel_id,
@@ -1115,7 +1173,7 @@ export class Move {
       target_id: null,
       quiet,
       sent_at_ms: m.timestamp,
-      attachments: refs.map((r) => r.id),
+      attachments: files,
       settle,
       body: {
         v: 1,
@@ -1123,10 +1181,13 @@ export class Move {
         discord_message_id: m.id,
         author: {
           id: m.author.id,
-          name: (m.author.global_name ?? m.author.username) || "Unknown",
+          // The name Discord shows in the server: an older app shows it as it is.
+          name: profile?.name ?? ((m.author.global_name ?? m.author.username) || "Unknown"),
           username: m.author.username || null,
           bot: m.author.bot,
           deleted,
+          // When the profile was read, and its picture: the apps keep the newest per author.
+          ...(complete && profile ? { profile_at: profile.at, avatar } : {}),
         },
         sent_at: m.timestamp,
         edited_at: m.edited_timestamp,
@@ -1138,6 +1199,119 @@ export class Move {
         stickers: m.sticker_names,
       },
     };
+  }
+
+  /**
+   * The server profile of `m`'s author: the one the message carries (live), else the one kept,
+   * read again from Discord when missing or a day old. Null when Discord does not answer and
+   * none is kept: the record then carries none, and the apps keep what they hold.
+   */
+  private async authorProfile(meta: MoveMeta, m: RelayMessage, seen: PageProfiles): Promise<AuthorProfile | null> {
+    const guildId = meta.guild_id;
+    if (!guildId) {
+      return null;
+    }
+    const key = AUTHOR_PREFIX + m.author.id;
+    if (m.member) {
+      const fresh: AuthorProfile = {
+        name: serverName(m.member.nick, m.author.global_name, m.author.username),
+        path: avatarPath(guildId, m.author.id, m.member, m.author.avatar),
+        at: now(this.env),
+      };
+      await this.state.storage.put(key, fresh);
+      seen.profiles.set(m.author.id, fresh);
+      return fresh;
+    }
+    if (seen.profiles.has(m.author.id)) {
+      return seen.profiles.get(m.author.id) ?? null;
+    }
+    const kept = (await this.state.storage.get<AuthorProfile>(key)) ?? null;
+    let profile = kept;
+    if (!kept || now(this.env) - kept.at > PROFILE_TTL_MS) {
+      const r = await discord(this.env, { method: "GET", path: `/guilds/${guildId}/members/${m.author.id}`, auth: "bot" });
+      if (r.kind === "ok" && r.body && typeof r.body === "object") {
+        const body = r.body as Record<string, unknown>;
+        const user = (body.user ?? {}) as Record<string, unknown>;
+        const globalName = typeof user.global_name === "string" ? user.global_name : m.author.global_name;
+        const username = typeof user.username === "string" && user.username !== "" ? user.username : m.author.username;
+        const userAvatar = typeof user.avatar === "string" ? user.avatar : m.author.avatar;
+        const member = serverProfile(body);
+        profile = {
+          name: serverName(member?.nick ?? null, globalName, username),
+          path: avatarPath(guildId, m.author.id, member, userAvatar),
+          at: now(this.env),
+        };
+      } else if (r.kind === "error" && r.status === 404) {
+        // No longer in the server (or a webhook): Discord shows their own name and picture.
+        profile = {
+          name: serverName(null, m.author.global_name, m.author.username),
+          path: avatarPath(guildId, m.author.id, null, m.author.avatar),
+          at: now(this.env),
+        };
+      }
+      if (profile && profile !== kept) {
+        await this.state.storage.put(key, profile);
+      }
+    }
+    seen.profiles.set(m.author.id, profile);
+    return profile;
+  }
+
+  /**
+   * The stored picture at CDN `path`: fetched from Discord once, sealed as a shared object and
+   * stored through the DS (claimed again for each page, so the object is held until the page's
+   * records reference it). Null when it cannot be brought; the move goes on without it.
+   */
+  private async avatarRef(meta: MoveMeta, path: string, seen: PageProfiles): Promise<FileRef | null> {
+    if (seen.avatars.has(path)) {
+      return seen.avatars.get(path) ?? null;
+    }
+    const got = await this.storeAvatar(meta, path);
+    seen.avatars.set(path, got);
+    return got;
+  }
+
+  /**
+   * The picture at CDN `path` for a claim's proof (the claimer's alias in Pollis): stored as an
+   * imported author's is, and held by the DS's lease until the claimer's device copies it into
+   * their own avatar. Null before the move has a writer, or when it cannot be brought.
+   */
+  private async claimAvatar(body: Record<string, unknown>): Promise<{ id: string; sha256: string } | null> {
+    const meta = await this.meta();
+    const path = typeof body.path === "string" ? body.path : "";
+    if (!meta || path === "") {
+      return null;
+    }
+    const ref = await this.storeAvatar(meta, path);
+    return ref ? { id: ref.id, sha256: ref.sha256 } : null;
+  }
+
+  private async storeAvatar(meta: MoveMeta, path: string): Promise<FileRef | null> {
+    const writer = meta.writer;
+    if (!writer) {
+      return null;
+    }
+    const key = AVATAR_PREFIX + path;
+    const kept = await this.state.storage.get<{ ref: FileRef; sealed: number }>(key);
+    if (kept) {
+      const claim = await dsPost(this.env, "/v1/relay/attachments/claim", { group_id: meta.group_id, content_hash: kept.ref.id, size: kept.sealed }, writer);
+      if (claim.status === 200 && claim.body.status === "stored") {
+        return kept.ref;
+      }
+      // Gone from the store meanwhile (its last reference went): brought again below.
+    }
+    const got = await download(this.env, avatarUrl(path), 0);
+    if (got.kind !== "ok" || got.bytes.length === 0 || got.bytes.length > AVATAR_MAX_BYTES) {
+      return null;
+    }
+    const sealed = await sealFile(got.bytes);
+    const stored = await storeFile(this.env, meta.group_id, writer, sealed);
+    if (stored.kind !== "stored") {
+      return null;
+    }
+    const ref: FileRef = { id: sealed.id, sha256: sealed.sha256, name: "avatar.png", size: got.bytes.length, content_type: "image/png" };
+    await this.state.storage.put(key, { ref, sealed: sealed.ciphertext.length });
+    return ref;
   }
 
   /**
@@ -1160,6 +1334,26 @@ export class Move {
       sent_at_ms: t,
       attachments: [],
       body: { v: 1, discord_message_id: discordId, pinned },
+    };
+  }
+
+  /**
+   * The snapshot of Discord message `m`'s reactions (#1180): every emoji as the group draws it,
+   * with its count (empty: none left). Read at `now`, which orders it against the message's
+   * other snapshots on the DS.
+   */
+  private async reactionsRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage): Promise<Pending> {
+    const t = now(this.env);
+    const emoji = (await this.state.storage.get<EmojiMap>(EMOJI_KEY)) ?? {};
+    return {
+      id: await reactionsId(meta.group_id, ch.discord_id, m.id, t),
+      conversation_id: ch.pollis_channel_id,
+      kind: "reactions",
+      target_id: await messageId(meta.group_id, ch.discord_id, m.id),
+      quiet: true,
+      sent_at_ms: t,
+      attachments: [],
+      body: { v: 1, discord_message_id: m.id, reactions: reactionCounts(m.reactions, emoji) },
     };
   }
 
@@ -1226,14 +1420,19 @@ export class Move {
       .sort((a, b) => (BigInt(a.id as string) < BigInt(b.id as string) ? -1 : 1))
       .map((m) => normalizeMessage(m, ch.discord_id));
     const pending: Pending[] = [];
+    const seen = newPageProfiles();
     for (const m of batch) {
-      const rec = await this.messageRecord(meta, ch, m, true);
+      const rec = await this.messageRecord(meta, ch, m, true, seen);
       if (rec) {
         pending.push(rec);
         // Pinned on Discord: pinned in Pollis too, once its message is stored (the same post).
         const pin = m.pinned ? await this.pinRecord(meta, ch, m.id, true) : null;
         if (pin) {
           pending.push(pin);
+        }
+        // Its reaction counts, the same way (#1180).
+        if (m.reactions.length > 0) {
+          pending.push(await this.reactionsRecord(meta, ch, m));
         }
       }
     }
@@ -1296,6 +1495,57 @@ export class Move {
     }
   }
 
+  // ---- roles (#294) ----
+
+  /**
+   * `/v1/moves/member-roles` (admins): the roles `discord_user_id` holds on the server, the
+   * ones the group has roles for (`importableRoles`), so an admin assigning that Discord author to a
+   * member can put the member in those roles. Empty when they are no longer in the server.
+   */
+  private async memberRoles(body: Record<string, unknown>) {
+    const { meta } = await this.admin(body);
+    if (!meta.guild_id || meta.state === "finished" || meta.state === "linking") {
+      throw new HttpError(409, "not_linked", "The bot is not in the server.");
+    }
+    if (!isSnowflake(body.discord_user_id)) {
+      throw badRequest("discord_user_id is not a Discord id.");
+    }
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    if (guild.kind !== "ok") {
+      throw discordFailure(guild);
+    }
+    const member = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}/members/${body.discord_user_id}`, auth: "bot" });
+    if (member.kind === "error" && member.status === 404) {
+      return { roles: [] };
+    }
+    if (member.kind !== "ok") {
+      throw discordFailure(member);
+    }
+    return { roles: importableRoles(guild.body as { id: string; roles?: [] }, member.body as { roles?: unknown }) };
+  }
+
+  /**
+   * A member's roles changed on Discord while the move copies or is live (`GUILD_MEMBER_UPDATE`,
+   * only with the Server Members intent, `DISCORD_MEMBER_INTENT`): the DS sets the roles of the
+   * member who claimed that account, if anyone did, to match. The relay never learns who.
+   */
+  private async memberUpdate(meta: MoveMeta, body: Record<string, unknown>) {
+    if (!meta.writer || !meta.guild_id || !isSnowflake(body.user_id) || !Array.isArray(body.roles)) {
+      return { forwarded: false };
+    }
+    // The server's roles, to leave out `@everyone` and the managed ones, as a claim does.
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    if (guild.kind !== "ok") {
+      return { forwarded: false };
+    }
+    const roles = importableRoles(guild.body as { id: string; roles?: [] }, { roles: body.roles });
+    const r = await dsPost(this.env, "/v1/relay/member-roles", { group_id: meta.group_id, discord_user_id: body.user_id, roles }, meta.writer);
+    if (r.status === 401 && (await this.current(meta))) {
+      await this.stop(meta);
+    }
+    return { forwarded: r.status === 200 };
+  }
+
   // ---- live forwarding ----
 
   private async event(body: Record<string, unknown>) {
@@ -1303,11 +1553,28 @@ export class Move {
     if (!meta || (meta.state !== "copying" && meta.state !== "live")) {
       return { forwarded: false };
     }
+    if (body.kind === "member_roles") {
+      return await this.memberUpdate(meta, body);
+    }
     const ch = await this.state.storage.get<MoveChannel>(chanKey(String(body.channel_id)));
     if (!ch) {
       return { forwarded: false };
     }
     const t = now(this.env);
+    if (body.kind === "reaction") {
+      // Reactions changed (#1180): the message is read again for its counts shortly, once for
+      // a burst. A message not copied yet gets them with its copy, and a later read changes
+      // nothing a device shows; one the move does not copy is left out when it is read.
+      if (!isSnowflake(body.id)) {
+        return { forwarded: false };
+      }
+      const key = reactKey(ch.discord_id, body.id);
+      const held = await this.state.storage.get<ReactNote>(key);
+      const note: ReactNote = held ? { ...held, n: held.n + 1 } : { due: t + REACT_DELAY_MS, n: 0, tries: 0 };
+      await this.state.storage.put(key, note);
+      await this.alarmBy(note.due);
+      return { forwarded: true };
+    }
     let rec: Pending | null = null;
     // A pin or unpin comes as an update (Discord's `pinned`), with or without an edit.
     let pin: Pending | null = null;
@@ -1740,11 +2007,10 @@ export class Move {
     }
     await this.state.storage.delete(chans.map((c) => chanKey(c.discord_id)));
     await this.state.storage.delete([...(await this.state.storage.list({ prefix: MISSED_PREFIX })).keys()]);
-    // A delete takes at most 128 keys; a server may have more pins than that.
-    const pins = [...(await this.state.storage.list({ prefix: PIN_PREFIX })).keys()];
-    for (let i = 0; i < pins.length; i += 128) {
-      await this.state.storage.delete(pins.slice(i, i + 128));
-    }
+    await this.deletePrefix(PIN_PREFIX);
+    await this.deletePrefix(REACT_PREFIX);
+    await this.deletePrefix(AUTHOR_PREFIX);
+    await this.deletePrefix(AVATAR_PREFIX);
     const t = now(this.env);
     meta.state = "finished";
     meta.refetch = null;
@@ -1756,6 +2022,14 @@ export class Move {
     await this.save(meta);
     await this.state.storage.setAlarm(t + FINISHED_TTL_MS);
     return { ok: true };
+  }
+
+  /** Every key under `prefix` (a delete takes at most 128 keys; a server may hold more). */
+  private async deletePrefix(prefix: string): Promise<void> {
+    const keys = [...(await this.state.storage.list({ prefix })).keys()];
+    for (let i = 0; i < keys.length; i += 128) {
+      await this.state.storage.delete(keys.slice(i, i + 128));
+    }
   }
 
   /** `@everyone` may no longer send in `channelId`. */
@@ -1802,9 +2076,120 @@ export class Move {
     return { ok: true };
   }
 
+  // ---- reactions (#1180) ----
+
+  /** The alarm runs by `t` at the latest (an earlier one stays). */
+  private async alarmBy(t: number): Promise<void> {
+    const at = await this.state.storage.getAlarm();
+    if (at === null || at > t) {
+      await this.state.storage.setAlarm(t);
+    }
+  }
+
+  /**
+   * Read again the messages whose reactions changed, once due, and post each one's snapshot.
+   * A rate limit, or a post the DS refuses, waits and keeps the notes; a message gone from
+   * Discord, or one Discord does not answer `REACT_MAX_TRIES` times, is given up. A note that
+   * saw more changes while its message was read stays, for one more read.
+   */
+  private async flushReactions(): Promise<void> {
+    const meta = await this.meta();
+    if (!meta || (meta.state !== "copying" && meta.state !== "live")) {
+      return;
+    }
+    const notes = await this.state.storage.list<ReactNote>({ prefix: REACT_PREFIX });
+    if (notes.size === 0) {
+      return;
+    }
+    const t = now(this.env);
+    const due = [...notes].filter(([, n]) => n.due <= t).slice(0, REACT_PER_STEP);
+    const chans = new Map((await this.channels()).map((c) => [c.discord_id, c]));
+    const pending: Pending[] = [];
+    const read: string[] = [];
+    const retry: string[] = [];
+    let wait: number | null = null;
+    for (const [key] of due) {
+      const [channelId, discordId] = key.slice(REACT_PREFIX.length).split(":");
+      const ch = chans.get(channelId);
+      if (!ch || !isSnowflake(discordId)) {
+        read.push(key);
+        continue;
+      }
+      const r = await discord(this.env, { method: "GET", path: `/channels/${channelId}/messages/${discordId}`, auth: "bot" });
+      if (r.kind === "rate_limited") {
+        wait = t + rateLimitWait(r.retry_after_ms);
+        break;
+      }
+      if (r.kind !== "ok" || typeof r.body !== "object" || r.body === null) {
+        // Gone (deleted, or a channel the bot cannot read now): its delete takes its counts.
+        if (r.kind === "error" && (r.status === 404 || r.status === 403)) {
+          read.push(key);
+        } else {
+          retry.push(key);
+        }
+        continue;
+      }
+      const m = normalizeMessage(r.body as Record<string, unknown>, channelId);
+      if (COPIED_TYPES.has(m.type) && m.author.id !== this.env.DISCORD_CLIENT_ID) {
+        pending.push(await this.reactionsRecord(meta, ch, m));
+      }
+      read.push(key);
+    }
+    if (!(await this.current(meta))) {
+      return;
+    }
+    if (pending.length > 0 && (await this.post(meta, pending)) === false) {
+      if (await this.current(meta)) {
+        await this.alarmBy(now(this.env) + 5_000);
+      }
+      return;
+    }
+    // Undone (or begun again) meanwhile: write nothing back.
+    if (!(await this.current(meta))) {
+      return;
+    }
+    const later = now(this.env);
+    for (const key of read) {
+      const was = notes.get(key) as ReactNote;
+      const held = await this.state.storage.get<ReactNote>(key);
+      if (held && held.n !== was.n) {
+        await this.state.storage.put(key, { due: later + REACT_DELAY_MS, n: 0, tries: 0 } satisfies ReactNote);
+      } else {
+        await this.state.storage.delete(key);
+      }
+    }
+    for (const key of retry) {
+      const held = await this.state.storage.get<ReactNote>(key);
+      if (!held || held.tries + 1 >= REACT_MAX_TRIES) {
+        await this.state.storage.delete(key);
+      } else {
+        await this.state.storage.put(key, { ...held, due: later + 30_000, tries: held.tries + 1 } satisfies ReactNote);
+      }
+    }
+    const left = [...(await this.state.storage.list<ReactNote>({ prefix: REACT_PREFIX })).values()];
+    if (wait !== null) {
+      await this.alarmBy(wait);
+    } else if (left.length > 0) {
+      await this.alarmBy(Math.max(later, Math.min(...left.map((n) => n.due))));
+    }
+  }
+
   // ---- retention ----
 
   async alarm(): Promise<void> {
+    await this.alarmStep();
+    // Reactions to read again (#1180), whatever else the alarm was for.
+    if (!this.flushing) {
+      this.flushing = true;
+      try {
+        await this.flushReactions();
+      } finally {
+        this.flushing = false;
+      }
+    }
+  }
+
+  private async alarmStep(): Promise<void> {
     const meta = await this.meta();
     const t = now(this.env);
     if (!meta) {

@@ -24,6 +24,9 @@ import { BotBadge } from "../components/ui/BotBadge";
 import { AppMark } from "../components/Bots/AppMark";
 import { useGroupApps } from "../hooks/queries/useBotApps";
 import { ImportedAuthorsSection } from "../components/Move/ImportedAuthorsSection";
+import { useGroupRoles } from "../hooks/queries/useGroupRoles";
+import { roleLine } from "../utils/roles";
+import { errorMessage } from "../utils/errorMessage";
 
 interface MembersProps {
   groupId: string;
@@ -44,6 +47,8 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
   const devBots = new Set(apps.filter((a) => a.development).map((a) => a.botUserId));
   // Same query as the DM sidebar, so badges agree everywhere.
   const verificationByPeer = usePeerVerificationMap();
+  // #2580: each person's roles, under their name.
+  const { data: roles = [] } = useGroupRoles(groupId);
 
   return (
     <>
@@ -75,9 +80,11 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
           const badge = isSelf ? null : (
             <PeerShield state={verification} testIdPrefix="member-verification" id={m.user_id} />
           );
+          const line = roleLine(roles, m.user_id, t("roles.adminName"));
           return (
+            <span className="flex min-w-0 flex-1 flex-col">
             <span
-              className="flex-1 truncate flex items-center gap-2 text-fg"
+              className="truncate flex items-center gap-2 text-fg"
             >
               <bdi data-testid={`member-name-${m.user_id}`} className="truncate">
                 {aliasName(aliases, m.user_id, m.display_name || m.username || m.user_id)}
@@ -100,6 +107,12 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
                   {t("members.self")}
                 </span>
               )}
+            </span>
+            {line && (
+              <span className="truncate text-secondary text-muted" data-testid={`member-roles-${m.user_id}`}>
+                {line}
+              </span>
+            )}
             </span>
           );
         }}
@@ -167,21 +180,12 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
             </Button>,
           ];
         }}
-        trailing={(m) => {
-          const isSelf = m.user_id === currentUser?.id;
-          if (isAdmin && !isSelf) {
-            return null;
-          }
-          // `m.role` is a wire value; two literal keys for `scripts/i18n-check.mjs`, raw value as fallback.
-          const roleLabel =
-            m.role === "admin"
-              ? t("members.role.admin")
-              : m.role === "member"
-                ? t("members.role.member")
-                : m.role;
-          return <span>{roleLabel}</span>;
-        }}
       />
+      {setRoleMutation.isError && (
+        <p role="alert" className="text-secondary text-danger" data-testid="members-role-error">
+          {errorMessage(setRoleMutation.error, t("members.roleFailed"))}
+        </p>
+      )}
       <InvitedSection groupId={groupId} isAdmin={isAdmin} />
       {/* People whose messages a move brought in from Discord (#1180). */}
       <ImportedAuthorsSection groupId={groupId} isAdmin={isAdmin} />

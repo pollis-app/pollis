@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { ATTESTATION_DOMAIN, attest, recordSigMessage, returnTarget } from "../worker/claim.ts";
+import { ATTESTATION_DOMAIN, ATTESTATION_MAX_LEN, attest, recordSigMessage, returnTarget } from "../worker/claim.ts";
 import { base64url } from "../worker/crypto.ts";
 import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
 import type { Env } from "../worker/env.ts";
@@ -17,6 +17,14 @@ import { canViewChannel } from "../worker/discord.ts";
 import { CH, CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, claimState, configureMove, drain, G1, G2, linkMove, makeRelay, ORIGIN, R_MEMBER, R_MOD, TEST_PUBLIC_KEY, U_ADMIN_EVERYONE, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
 const N = "A".repeat(43);
+/** A guild proof without its `profile`, which the claimer's alias test checks on its own. */
+function bare(guild: unknown): unknown {
+  if (!guild || typeof guild !== "object") {
+    return guild;
+  }
+  const { profile: _, ...rest } = guild as Record<string, unknown>;
+  return rest;
+}
 const VECTOR =
   "eyJ2IjoxLCJraWQiOiJ0ZXN0LTEiLCJkaXNjb3JkX3VzZXJfaWQiOiIxMDAxIiwibiI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEiLCJpYXQiOjE4MDAwMDAwMDAwMDB9.M5NCHRCIH8Hkmg5hWfcICmDQLPHbggAgF-LtmybIQ8WXCuD5eB8B0ObqnEbYw2bRhx4G1ef5UB-cHKkeM5sMDg";
 
@@ -141,8 +149,8 @@ test("a claim for a moving server proves membership, and says who manages it (#1
     const token = new URL(r.headers.get("location") as string).searchParams.get("attestation") as string;
     return verify(token, CLAIM_KEY_PAIR.publicKey);
   };
-  assert.deepEqual((await claimAs(U_PLAIN))?.guild, { id: G1, manage: false });
-  assert.deepEqual((await claimAs(U_MOD))?.guild, { id: G1, manage: true });
+  assert.deepEqual(bare((await claimAs(U_PLAIN))?.guild), { id: G1, manage: false, roles: [R_MEMBER] });
+  assert.deepEqual(bare((await claimAs(U_MOD))?.guild), { id: G1, manage: true, roles: [R_MOD] });
   assert.equal((await claimAs(U_OWNER2))?.guild, undefined, "not a member: no proof");
   // A server that is not moving proves nothing.
   assert.equal((await claimAs(U_PLAIN, await claimState(relay, N, "app", G2)))?.guild, undefined);
@@ -182,11 +190,11 @@ test("a claim lists the private channels its holder could view, by the Pollis ch
     const code = relay.mock.identify(user);
     const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
     const token = new URL(back.headers.get("location") as string).searchParams.get("attestation") as string;
-    return (await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild;
+    return bare((await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild);
   };
   // A public channel is never listed: everyone in the group reads it anyway.
-  assert.deepEqual(await claimAs(U_PLAIN), { id: G1, manage: false }, "a member who could not view it");
-  assert.deepEqual(await claimAs(U_MOD), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] });
+  assert.deepEqual(await claimAs(U_PLAIN), { id: G1, manage: false, roles: [R_MEMBER] }, "a member who could not view it");
+  assert.deepEqual(await claimAs(U_MOD), { id: G1, manage: true, channels: ["01JPOLLISQUIET"], roles: [R_MOD] });
   assert.deepEqual(await claimAs(U_OWNER), { id: G1, manage: true, channels: ["01JPOLLISQUIET"] }, "the owner sees every channel");
 });
 
@@ -204,7 +212,51 @@ test("a channel the app made secret is a secret channel, though Discord now show
   const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
   const token = new URL(back.headers.get("location") as string).searchParams.get("attestation") as string;
   // Everyone who can view it is admitted by their claim, not left out of a channel nobody joins.
-  assert.deepEqual((await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild, { id: G1, manage: false, channels: ["01JPOLLISGENERAL"] });
+  assert.deepEqual(bare((await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild), { id: G1, manage: false, channels: ["01JPOLLISGENERAL"], roles: [R_MEMBER] });
+});
+
+test("a claim's proof carries the claimer's server name and picture, the picture stored in Pollis, never its link", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  await drain(relay);
+  const g1 = relay.mock.guilds.get(G1)!;
+  g1.profiles = new Map([[U_MOD, { nick: "Mod of the Den", avatar: "modpic" }]]);
+  const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
+  const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
+  const claimAs = async (user: string) => {
+    const code = relay.mock.identify(user);
+    const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
+    const token = new URL(back.headers.get("location") as string).searchParams.get("attestation") as string;
+    assert.ok(token.length <= ATTESTATION_MAX_LEN, `${token.length}`);
+    return { token, guild: (await verify(token, CLAIM_KEY_PAIR.publicKey))?.guild as Record<string, any> };
+  };
+  const { token, guild } = await claimAs(U_MOD);
+  assert.equal(guild.profile.name, "Mod of the Den");
+  assert.match(guild.profile.avatar.id, /^v2-[0-9a-f]{64}$/);
+  assert.match(guild.profile.avatar.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(relay.ds.objects.has(guild.profile.avatar.id), "stored as a shared object, as an author's picture is");
+  assert.ok(!atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")).includes("cdn.discordapp.com"));
+  // Claimed again: the same object, kept, so nothing is uploaded again.
+  const uploads = relay.ds.uploads;
+  const again = await claimAs(U_MOD);
+  assert.equal(again.guild.profile.avatar.id, guild.profile.avatar.id);
+  assert.equal(relay.ds.uploads, uploads);
+
+  // Roles enough to crowd an app's limit: the profile is left out, whole, and the token fits,
+  // so every app in the stores still takes the claim (and keeps the profile it holds).
+  const many = Array.from({ length: 40 }, (_, i) => (300000000000000100n + BigInt(i)).toString());
+  g1.roles.push(...many.map((id, i) => ({ id, name: `Role ${i}`, permissions: "0", position: 10 + i })));
+  g1.members.set(U_MOD, [R_MOD, ...many.slice(0, 20)]);
+  const crowded = await claimAs(U_MOD);
+  assert.equal(crowded.guild.profile, undefined);
+  assert.equal(crowded.guild.roles.length, 21, "the roles stay");
+
+  // A picture that cannot be brought: no profile either, never one without its picture.
+  g1.members.set(U_MOD, [R_MOD]);
+  g1.profiles = new Map([[U_MOD, { nick: "Mod of the Den", avatar: "otherpic" }]]);
+  relay.mock.cdnStatus.set(`https://cdn.discordapp.com/guilds/${G1}/users/${U_MOD}/avatars/otherpic.png`, 404);
+  assert.equal((await claimAs(U_MOD)).guild.profile, undefined);
 });
 
 test("a channel's visibility follows Discord's own order: everyone, roles, then the member", () => {

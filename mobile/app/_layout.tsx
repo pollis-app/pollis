@@ -316,6 +316,9 @@ export default function RootLayout() {
               <Stack.Screen name="group/settings" />
               <Stack.Screen name="group/emoji" />
               <Stack.Screen name="group/bots" />
+              <Stack.Screen name="group/roles" />
+              <Stack.Screen name="group/role" />
+              <Stack.Screen name="group/role-add" />
               <Stack.Screen name="group/bot" />
               <Stack.Screen name="group/add-bot" />
               <Stack.Screen name="group/history" />

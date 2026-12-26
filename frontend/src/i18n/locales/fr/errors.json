@@ -68,7 +68,8 @@
     "serverIdentityChanged": "Ce serveur n'est pas celui que vous avez rejoint : Pollis a donc cessé de s'y connecter. Demandez à votre administrateur.",
     "joinLinkInvalid": "Ce n'est pas un lien d'accès Pollis. Vérifiez-le ou demandez-en un nouveau.",
     "joinLinkServerMismatch": "Le serveur à cette adresse n'est pas celui pour lequel le lien d'accès a été créé. Demandez un nouveau lien à votre administrateur.",
-    "secretChannelNeedsUpdate": "{{names}} doit d'abord mettre Pollis à jour."
+    "secretChannelNeedsUpdate": "{{names}} doit d'abord mettre Pollis à jour.",
+    "secretChannelThroughRole": "Vous êtes dans ce canal via un rôle. Un admin peut vous retirer du rôle."
   },
   "server": {
     "invalidCode": "Ce code n'est pas le bon. Vérifiez-le et réessayez.",

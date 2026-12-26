@@ -58,8 +58,19 @@ pub mod test_key {
         guild: Option<(&str, bool)>,
         channels: &[&str],
     ) -> String {
-        use base64::Engine as _;
-        use ed25519_dalek::Signer as _;
+        attest_with_roles(discord_user_id, n, iat, guild, channels, &[])
+    }
+
+    /// [`attest_with_channels`], the guild proof also listing the Discord `roles` the holder has
+    /// there (#294), as the relay signs them.
+    pub fn attest_with_roles(
+        discord_user_id: &str,
+        n: &str,
+        iat: i64,
+        guild: Option<(&str, bool)>,
+        channels: &[&str],
+        roles: &[&str],
+    ) -> String {
         let mut payload =
             serde_json::json!({ "v": 1, "kid": KID, "discord_user_id": discord_user_id, "n": n, "iat": iat });
         if let Some((id, manage)) = guild {
@@ -67,7 +78,18 @@ pub mod test_key {
             if !channels.is_empty() {
                 payload["guild"]["channels"] = serde_json::json!(channels);
             }
+            if !roles.is_empty() {
+                payload["guild"]["roles"] = serde_json::json!(roles);
+            }
         }
+        sign_payload(&payload)
+    }
+
+    /// `payload` as the relay signs it, with the test key: any shape, for what a newer relay
+    /// may add.
+    pub fn sign_payload(payload: &serde_json::Value) -> String {
+        use base64::Engine as _;
+        use ed25519_dalek::Signer as _;
         let payload = payload.to_string();
         let key = ed25519_dalek::SigningKey::from_bytes(&SEED);
         let mut msg = super::ATTESTATION_DOMAIN.to_vec();
@@ -133,7 +155,40 @@ pub struct GuildProof {
     /// a secret channel of the group. Absent from a relay before secret channels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub channels: Vec<String>,
+    /// The Discord roles this person holds there (#294): role ids, `@everyone` and managed
+    /// roles left out. The DS adds the person to each of the group's tags a move seeded from
+    /// one of them. Absent from a relay before tags.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
+    /// The person's name and picture in the server (#1180), as their imported messages would
+    /// show them: their device sets their group alias from it, once per claim. Absent from a
+    /// relay before it, and left out by the relay when the attestation would not fit
+    /// [`MAX_ATTESTATION_LEN`]. The DS ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<ClaimProfile>,
 }
+
+/// A claimer's server profile in a [`GuildProof`]: the name Discord shows there (server
+/// nickname, else global name, else username) and the picture (server picture, else their own).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimProfile {
+    pub name: String,
+    /// The picture as a shared object (#2109) the relay stored from Discord's CDN, as it stores
+    /// an imported author's: `id` the object, `sha256` the plaintext digest that opens it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<ClaimAvatar>,
+}
+
+/// A shared object reference: the object's id and its plaintext's SHA-256 (hex).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimAvatar {
+    pub id: String,
+    pub sha256: String,
+}
+
+/// The longest attestation token accepted. Every app in the stores checks this same bound, so
+/// the relay keeps its tokens inside it (`ATTESTATION_MAX_LEN` in `pollis-discord-relay`).
+pub const MAX_ATTESTATION_LEN: usize = 1024;
 
 /// A verified attestation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,7 +219,7 @@ pub fn is_snowflake(s: &str) -> bool {
 /// Verify `<payload b64url>.<signature b64url>` against the built-in keys. `None` for anything
 /// malformed, unknown or not signed by the named key.
 pub fn verify_attestation(token: &str) -> Option<Attestation> {
-    if token.len() > 1024 {
+    if token.len() > MAX_ATTESTATION_LEN {
         return None;
     }
     let (payload_b64, sig_b64) = token.split_once('.')?;
@@ -326,13 +381,41 @@ mod tests {
         let att = test_key::attest_with("1001", &n, now, Some(("555", true)));
         let proof = DiscordProof { attestation: att, r: B64.encode(r) };
         let ok = check_proof(&proof, "g1", "alice", "555", now, true).unwrap();
-        assert_eq!(ok.guild, Some(GuildProof { id: "555".into(), manage: true, channels: Vec::new() }));
+        assert_eq!(ok.guild, Some(GuildProof { id: "555".into(), manage: true, channels: Vec::new(), roles: Vec::new(), profile: None }));
         assert_eq!(check_proof(&proof, "g1", "bob", "555", now, true), Err(ProofError::Invalid));
         assert_eq!(check_proof(&proof, "g2", "alice", "555", now, true), Err(ProofError::Invalid));
         assert_eq!(check_proof(&proof, "g1", "alice", "556", now, true), Err(ProofError::WrongServer));
         assert_eq!(check_proof(&proof, "g1", "alice", "555", now + FRESH_MS + 1, true), Err(ProofError::Stale));
         let bare = DiscordProof { attestation: test_key::attest("1001", &n, now), r: B64.encode(r) };
         assert_eq!(check_proof(&bare, "g1", "alice", "555", now, true), Err(ProofError::WrongServer));
+    }
+
+    /// The claimer's server profile rides in the guild proof; a field this build does not know
+    /// is ignored, which is how a build from before the profile reads one that carries it.
+    #[test]
+    fn a_guild_proof_carries_the_claimers_profile_and_unknown_fields_are_ignored() {
+        let n = "A".repeat(43);
+        let token = test_key::sign_payload(&serde_json::json!({
+            "v": 1, "kid": test_key::KID, "discord_user_id": "1001", "n": n, "iat": 5,
+            "guild": {
+                "id": "555", "manage": false, "roles": ["301"],
+                "profile": { "name": "Ash", "avatar": { "id": "v2-ab", "sha256": "cd" } },
+                "later": true,
+            },
+        }));
+        let g = verify_attestation(&token).expect("verifies").guild.expect("a guild proof");
+        assert_eq!(g.roles, vec!["301".to_string()]);
+        assert_eq!(
+            g.profile,
+            Some(ClaimProfile { name: "Ash".into(), avatar: Some(ClaimAvatar { id: "v2-ab".into(), sha256: "cd".into() }) })
+        );
+        let bare = test_key::attest_with("1001", &n, 5, Some(("555", false)));
+        assert_eq!(verify_attestation(&bare).unwrap().guild.unwrap().profile, None);
+        let long = test_key::sign_payload(&serde_json::json!({
+            "v": 1, "kid": test_key::KID, "discord_user_id": "1001", "n": n, "iat": 5,
+            "guild": { "id": "555", "manage": false, "profile": { "name": "x".repeat(MAX_ATTESTATION_LEN) } },
+        }));
+        assert!(verify_attestation(&long).is_none(), "past the bound every app checks");
     }
 
     #[test]

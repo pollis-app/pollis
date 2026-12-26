@@ -138,3 +138,11 @@ test("other messages are untouched", () => {
   assert.deepEqual(after.get("m2"), [pill("🎉", THEM)]);
   assert.notEqual(after, before);
 });
+
+test("a Discord count (#1180) stays in its pill: a tap adds to it, an undo leaves it", () => {
+  const imported: Reaction = { emoji: "👍", user_ids: [], count: 3, imported: 3 };
+  const added = applyReactionToggle(map([[MSG, [imported]]]), { messageId: MSG, emoji: "👍", userId: ME, mode: "add" });
+  assert.deepEqual(added.get(MSG), [{ emoji: "👍", user_ids: [ME], count: 4, imported: 3 }]);
+  const undone = applyReactionToggle(added, { messageId: MSG, emoji: "👍", userId: ME, mode: "remove" });
+  assert.deepEqual(undone.get(MSG), [imported]);
+});

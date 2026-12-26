@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "अटॅचमेंट जोडा",
+    "attachmentTooLarge": "{{name}} 100 MB पेक्षा मोठी आहे, त्यामुळे ती पाठवता येणार नाही.",
     "allMentionHint": "या चॅनेलमधील सर्वांना सूचना पाठवते",
     "filePickerTitle": "फाइल जोडा",
     "inputLabel": "मेसेज इनपुट",

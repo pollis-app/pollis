@@ -508,8 +508,7 @@
     "lockLabel": "Tashar sirri",
     "picker": {
       "search": "Nemi mutane",
-      "noMatch": "Babu wanda ya dace.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "noMatch": "Babu wanda ya dace."
     },
     "create": {
       "visibilityLabel": "Wa zai iya ganinta",
@@ -530,7 +529,18 @@
       "heading": "Waɗanda ke ciki",
       "lead": "Waɗannan mutanen ne kaɗai za su iya gani ko karanta wannan tashar.",
       "loadFailed": "An kasa loda waɗanda ke ciki.",
-      "addPeople": "Ƙara mutane"
+      "addPeople": "Ƙara mutane",
+      "addPeopleOrRoles": "Ƙara mutane ko matsayai",
+      "throughRole": "ta hanyar {{roles}}"
+    },
+    "roles": {
+      "heading": "Matsayai",
+      "lead": "Duk wanda ke da ɗaya daga cikin waɗannan matsayai yana cikin wannan tashar. Wanda aka ba shi matsayin zai shiga. Wanda ya rasa shi zai fita, sai dai idan an ƙara shi da kansa.",
+      "empty": "Ba a ba wa wani matsayi wannan tashar ba. \"Ƙara mutane ko matsayai\" zai iya ba wa ɗaya.",
+      "remove": "Cire",
+      "removeLabel": "Cire @{{role}} daga wannan tashar",
+      "removing": "Ana cirewa…",
+      "removeFailed": "An kasa cire matsayin."
     },
     "leave": {
       "heading": "Fita",
@@ -540,7 +550,8 @@
       "confirm": "Fita daga tashar",
       "confirmLast": "Fita ka goge",
       "leaving": "Ana fita…",
-      "failed": "An kasa fita daga tashar."
+      "failed": "An kasa fita daga tashar.",
+      "throughRole": "Kana cikin wannan tashar ta hanyar {{roles}}. Mai gudanarwa zai iya cire ka daga matsayin."
     },
     "add": {
       "pageTitle": "Ƙara mutane — {{channel}}",

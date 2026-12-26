@@ -114,7 +114,7 @@ export const PinnedPanel: React.FC<PinnedPanelProps> = observer(
                       isTerminal ? "text-row" : "text-body"
                     }`}
                   >
-                    <MessageBody text={parsed.text} ctx={ctx} />
+                    <MessageBody text={parsed.text} ctx={ctx} senderId={pin.sender_id} />
                   </p>
                 ) : null}
                 {parsed.text ? (

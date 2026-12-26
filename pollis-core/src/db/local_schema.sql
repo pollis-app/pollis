@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS message (
         send_state IS NULL
         OR (send_state IN ('pending', 'failed', 'rejected') AND undecryptable IS NULL AND content IS NOT NULL)
     ),
+    -- What the DS stores so only the author can delete the message (#1086): a hash, not the
+    -- capability. Written with an outgoing row, while the app is unlocked, so a send that
+    -- outlives the app can still carry it (`notify::outbox`). Also added to existing DBs.
+    delete_hash TEXT,
     -- 'transfer' on a row copied from another of this account's devices
     -- (#1735), NULL on every row this device received or sent itself. A
     -- notification never previews a transferred row (`notify::fetch`). Also
@@ -952,6 +956,33 @@ CREATE TABLE IF NOT EXISTS ingest_edit_seen (
     at_ms     INTEGER NOT NULL
 );
 
+-- The Discord reactions of an imported message (#1180), as the relay's newest snapshot said:
+-- one row per emoji, in Discord's order (`position`), counts only, never who reacted. Merged
+-- with the message's Pollis reactions when they are read (one pill per emoji).
+CREATE TABLE IF NOT EXISTS imported_reaction (
+    message_id TEXT NOT NULL,
+    group_id   TEXT NOT NULL,
+    emoji      TEXT NOT NULL,
+    count      INTEGER NOT NULL CHECK (count >= 1),
+    position   INTEGER NOT NULL,
+    PRIMARY KEY (message_id, emoji)
+);
+CREATE INDEX IF NOT EXISTS idx_imported_reaction_group ON imported_reaction(group_id);
+
+-- The time of the newest reaction snapshot shown for an imported message: an older one
+-- changes nothing.
+CREATE TABLE IF NOT EXISTS imported_reaction_seen (
+    message_id TEXT PRIMARY KEY,
+    group_id   TEXT NOT NULL,
+    at_ms      INTEGER NOT NULL
+);
+
+-- How far this device has read a group's Discord reaction stream (`/v1/read/ingest-reactions`).
+CREATE TABLE IF NOT EXISTS ingest_reaction_cursor (
+    group_id TEXT PRIMARY KEY,
+    seq      INTEGER NOT NULL
+);
+
 -- When this device last rotated a group's ingest ring to repair it (at most hourly).
 CREATE TABLE IF NOT EXISTS ingest_repair (
     group_id TEXT PRIMARY KEY,
@@ -989,4 +1020,31 @@ CREATE TABLE IF NOT EXISTS ingest_entry_bad (
     group_id TEXT NOT NULL,
     key_id   INTEGER NOT NULL,
     PRIMARY KEY (group_id, key_id)
+);
+
+-- The newest server profile of each author of a moved group's imported messages (#1180): the
+-- name and picture Discord shows for them in that server, from the record that read it last
+-- (`profile_at`, the relay's time). Every message of theirs is drawn with it
+-- (`discord_move::profiles`). The picture is a shared object the relay stored (#2109).
+CREATE TABLE IF NOT EXISTS ingest_author (
+    group_id      TEXT NOT NULL,
+    author_id     TEXT NOT NULL CHECK (length(author_id) BETWEEN 1 AND 64),
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 512),
+    avatar_id     TEXT,
+    avatar_sha256 TEXT,
+    avatar_type   TEXT,
+    profile_at    INTEGER NOT NULL,
+    PRIMARY KEY (group_id, author_id),
+    CHECK ((avatar_id IS NULL) = (avatar_sha256 IS NULL) AND (avatar_id IS NULL) = (avatar_type IS NULL))
+);
+
+-- A claim or an admin's assignment that attributes an imported author to `user_id`, made or
+-- received on this device, whose Discord name and picture that member's own device still has
+-- to set as their group alias (`discord_move::alias`). Applied once, then deleted.
+CREATE TABLE IF NOT EXISTS discord_alias_owed (
+    event_id    TEXT PRIMARY KEY CHECK (length(event_id) BETWEEN 1 AND 64),
+    group_id    TEXT NOT NULL,
+    user_id     TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    owed_at_ms  INTEGER NOT NULL
 );

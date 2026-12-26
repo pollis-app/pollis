@@ -491,21 +491,37 @@ pub(super) async fn deliver_queued(
     // the audience and the direct mentions.
     let mentions = Mentions::parse(&content);
     // The owning group rides on the mention pings: a secret channel's MLS group is not it (#2555).
-    let (owning_group, members): (String, Vec<(String, String)>) =
+    let (owning_group, members, sender_is_admin): (String, Vec<(String, String)>, bool) =
         if is_channel && mentions.names_anyone() {
             channel_roster(state, &mls_group_id, &conversation_id, &sender_id).await?
         } else {
-            (mls_group_id.clone(), Vec::new())
+            (mls_group_id.clone(), Vec::new(), false)
         };
+    // `@role` (#294): the role's members among the people who can see this channel. The group's
+    // roles are read only when a token names no member.
+    let tagged: Vec<String> = if is_channel && !mentions.tokens().is_empty() {
+        let usernames: Vec<String> = members.iter().map(|(_, u)| u.to_lowercase()).collect();
+        let tags = crate::commands::groups::roles_for_tokens(state, &sender_id, &owning_group, mentions.tokens(), &usernames).await;
+        crate::commands::groups::role_mention_audience(mentions.tokens(), &tags, sender_is_admin, &members)
+    } else {
+        Vec::new()
+    };
     let audience = if is_channel {
-        mention_audience(is_channel, &mentions, &members)
+        with_tagged(mention_audience(is_channel, &mentions, &members), &tagged)
     } else {
         MentionAudience::Everyone
     };
 
-    // Push fan-out is on the DS (#987, #1431); `direct` names who gets through a mute.
+    // Push fan-out is on the DS (#987, #1431); `direct` names who gets through a mute: the
+    // members named by `@username` and those a `@role` reaches.
     let direct: Vec<String> = if is_channel {
-        direct_mentions(&mentions, &members)
+        let mut direct = direct_mentions(&mentions, &members);
+        for id in &tagged {
+            if !direct.contains(id) {
+                direct.push(id.clone());
+            }
+        }
+        direct
     } else {
         Vec::new()
     };
@@ -517,8 +533,12 @@ pub(super) async fn deliver_queued(
 
     // Post via the DS; on an epoch-behind refusal (#1041) `post_resealing` re-seals and retries.
     // The deletion capability (#1086), computed once: re-seals keep the envelope id.
-    let delete_token_hash =
-        super::delete_capability::envelope_delete_token_hash(state, &id).await;
+    // A send that outlived the app has no account key: it carries the hash stored with the row.
+    let delete_token_hash = if super::delete_capability::has_delete_capability(state).await {
+        super::delete_capability::envelope_delete_token_hash(state, &id).await
+    } else {
+        super::outbox::stored_delete_hash(state, &id).await
+    };
 
     super::seal::post_resealing(
         state,
@@ -590,7 +610,7 @@ pub(super) async fn deliver_queued(
             // Notify via LiveKit (non-fatal); the wake-up carries routing only, no sender.
             if is_channel {
                 // One room per group; receivers filter by channel_id.
-                if let Err(e) = crate::commands::livekit::publish_new_message_to_room(
+                if let Err(e) = crate::commands::livekit::publish_sent_message_to_room(
                     state,
                     &mls_group_id,
                     Some(&conversation_id),
@@ -600,7 +620,7 @@ pub(super) async fn deliver_queued(
                 }
             } else {
                 // DM: publish to the shared DM room.
-                if let Err(e) = crate::commands::livekit::publish_new_message_to_room(
+                if let Err(e) = crate::commands::livekit::publish_sent_message_to_room(
                     state,
                     &conversation_id,
                     None,
@@ -682,7 +702,7 @@ async fn channel_roster(
     mls_group_id: &str,
     conversation_id: &str,
     sender_id: &str,
-) -> Result<(String, Vec<(String, String)>)> {
+) -> Result<(String, Vec<(String, String)>, bool)> {
     let secret_members = if mls_group_id == conversation_id {
         crate::commands::groups::secret_channel_member_ids(state, conversation_id, sender_id).await?
     } else {
@@ -690,6 +710,8 @@ async fn channel_roster(
     };
     // A channel id resolves to its owning group, whose roster carries the usernames.
     let group = crate::commands::ds_reads::group(state, conversation_id, sender_id, false).await?;
+    // Whether the sender may mention a role only admins may (#294).
+    let sender_is_admin = group.members.iter().any(|m| m.user_id == sender_id && m.role == "admin");
     let members = group
         .members
         .into_iter()
@@ -698,7 +720,7 @@ async fn channel_roster(
         // A member with no `users` row still counts for `@all`.
         .map(|m| (m.user_id, m.username.unwrap_or_default()))
         .collect();
-    Ok((group.group_id, members))
+    Ok((group.group_id, members, sender_is_admin))
 }
 
 /// The DS push fields for a send: `(push_to, push_mentions)`. `push_to: Some([])` pushes every
@@ -870,6 +892,15 @@ impl Mentions {
         }
     }
 
+    pub(crate) fn says_all(&self) -> bool {
+        self.all
+    }
+
+    /// The `@name` tokens, lower case: usernames and role names alike (#294).
+    pub(crate) fn tokens(&self) -> &[String] {
+        &self.tokens
+    }
+
     /// Whether it names anyone, so the roster is needed: exactly when the audience can be
     /// other than [`MentionAudience::Nobody`] or a direct mention can exist.
     pub(crate) fn names_anyone(&self) -> bool {
@@ -911,6 +942,25 @@ pub(crate) fn mention_audience(
         MentionAudience::Nobody
     } else {
         MentionAudience::Only(ids)
+    }
+}
+
+/// `audience` widened by the members a `@role` reaches (#294): they are woken as if named.
+pub(crate) fn with_tagged(audience: MentionAudience, tagged: &[String]) -> MentionAudience {
+    if tagged.is_empty() {
+        return audience;
+    }
+    match audience {
+        MentionAudience::Everyone => MentionAudience::Everyone,
+        MentionAudience::Nobody => MentionAudience::Only(tagged.to_vec()),
+        MentionAudience::Only(mut ids) => {
+            for id in tagged {
+                if !ids.contains(id) {
+                    ids.push(id.clone());
+                }
+            }
+            MentionAudience::Only(ids)
+        }
     }
 }
 
@@ -1019,6 +1069,20 @@ mod tests {
 
     // An `@name` nobody in this conversation answers to resolves to nothing.
     // This is the no-leak property: mentions never reach outside the room.
+    #[test]
+    fn a_tag_mention_widens_the_audience_without_duplicates() {
+        let tagged = vec!["u_bob".to_string(), "u_ann".to_string()];
+        assert_eq!(with_tagged(MentionAudience::Nobody, &tagged), MentionAudience::Only(tagged.clone()));
+        assert_eq!(
+            with_tagged(MentionAudience::Only(vec!["u_bob".into()]), &tagged),
+            MentionAudience::Only(vec!["u_bob".into(), "u_ann".into()])
+        );
+        assert_eq!(with_tagged(MentionAudience::Everyone, &tagged), MentionAudience::Everyone);
+        assert_eq!(with_tagged(MentionAudience::Nobody, &[]), MentionAudience::Nobody);
+        // A role's name is a token like any `@name`.
+        assert_eq!(Mentions::parse("ping @raid-team now").tokens(), ["raid-team".to_string()]);
+    }
+
     #[test]
     fn unknown_and_embedded_mentions_resolve_to_nobody() {
         assert_eq!(

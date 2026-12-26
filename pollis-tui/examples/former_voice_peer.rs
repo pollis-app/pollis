@@ -121,6 +121,7 @@ async fn admin(email: &str, phone: &str) -> Result<()> {
         visibility: None,
         member_ids: Vec::new(),
         discord_move: false,
+        role_ids: Vec::new(),
     };
     pollis_core::commands::mls::ds_post_json_for_test(&state, &body)
         .await

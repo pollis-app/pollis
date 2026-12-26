@@ -459,6 +459,8 @@ pub async fn apply_leave_group_noting(
     let tx = crate::db::write_tx(conn).await?;
     // #2555: out of every secret channel of the group first, explicitly.
     let left_secret = crate::secret_channels::leave_all_in_group(&tx, &body.group_id, &user).await?;
+    // #294: and out of its roles.
+    crate::roles::leave_all_in_group(&tx, &body.group_id, &user).await?;
     tx.execute(
         "DELETE FROM group_member WHERE group_id = ?1 AND user_id = ?2",
         libsql::params![body.group_id.clone(), user.clone()],
@@ -576,6 +578,20 @@ pub async fn apply_create_channel(
     } else if !body.member_ids.is_empty() {
         return Ok(WriteOutcome::Invalid("member_ids are for a secret channel"));
     }
+    // #2581: giving a secret channel to roles is an admin's, as every role write is.
+    if !body.role_ids.is_empty() {
+        if !secret {
+            return Ok(WriteOutcome::Invalid("role_ids are for a secret channel"));
+        }
+        if authed.is_some() && !is_admin(conn, &body.group_id, &creator).await? {
+            return Ok(WriteOutcome::Forbidden);
+        }
+        if let Some(refused) =
+            crate::secret_channels::check_role_ids(conn, &body.group_id, &body.role_ids).await?
+        {
+            return Ok(refused);
+        }
+    }
     // A Discord move's secret channel: made by an admin, for a move in review (#2555).
     if body.discord_move {
         if !secret {
@@ -639,6 +655,8 @@ pub async fn apply_create_channel(
     crate::channel_order::renumber_block(&tx, category, &block).await?;
     if secret {
         crate::secret_channels::insert_members(&tx, &body.id, &members, &creator).await?;
+        // Its roles' people join with it, in the same transaction (the triggers add them).
+        crate::secret_channels::replace_roles(&tx, &body.id, &body.role_ids, &creator).await?;
         if body.discord_move {
             tx.execute(
                 "INSERT INTO discord_move_secret_channel (channel_id, group_id) VALUES (?1, ?2)",
@@ -902,6 +920,8 @@ pub async fn apply_remove_member_noting(
     // #2555: out of every secret channel of the group, explicitly, with the membership.
     let left_secret =
         crate::secret_channels::leave_all_in_group(&tx, &body.group_id, &body.user_id).await?;
+    // #294: and out of its roles.
+    crate::roles::leave_all_in_group(&tx, &body.group_id, &body.user_id).await?;
     tx.execute(
         "DELETE FROM group_member WHERE group_id = ?1 AND user_id = ?2",
         libsql::params![body.group_id.clone(), body.user_id.clone()],
@@ -926,7 +946,15 @@ pub async fn set_member_role(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
-    outcome_response::<SetMemberRoleBody>(apply_set_member_role(&conn, authed.as_deref(), &parsed).await?)
+    // #2581: secret channels given to the Admin role follow it.
+    let before = crate::secret_channels::before_role_write(&conn, &parsed.group_id).await;
+    let outcome = apply_set_member_role(&conn, authed.as_deref(), &parsed).await?;
+    // The admins are the built-in Admin role's members (#294): the group's roles changed too.
+    if matches!(outcome, WriteOutcome::Ok) {
+        crate::roles::spawn_changed_wakes(&state, parsed.group_id.clone());
+        crate::secret_channels::settle_role_sync_logged(&state, before).await;
+    }
+    outcome_response::<SetMemberRoleBody>(outcome)
 }
 
 /// Promote/demote a member. Authz: the actor is a re-derived admin, the target
@@ -956,12 +984,21 @@ pub async fn apply_set_member_role(
     if body.role == "admin" && crate::bots::is_bot(conn, &body.user_id).await? {
         return Ok(WriteOutcome::Forbidden);
     }
-    conn.execute(
-        "UPDATE group_member SET role = ?1 WHERE group_id = ?2 AND user_id = ?3",
-        libsql::params![body.role.clone(), body.group_id.clone(), body.user_id.clone()],
-    )
-    .await?;
-    Ok(WriteOutcome::Ok)
+    // #2580: a group always has an admin. The schema's trigger refuses the write under any path
+    // (two admins demoting each other at once included); here it is answered as `last_admin`.
+    match conn
+        .execute(
+            "UPDATE group_member SET role = ?1 WHERE group_id = ?2 AND user_id = ?3",
+            libsql::params![body.role.clone(), body.group_id.clone(), body.user_id.clone()],
+        )
+        .await
+    {
+        Ok(_) => Ok(WriteOutcome::Ok),
+        Err(e) if e.to_string().contains(pollis_api::groups::LAST_ADMIN) => {
+            Ok(WriteOutcome::Invalid(pollis_api::groups::LAST_ADMIN))
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 pub async fn create_invite(
@@ -1826,6 +1863,8 @@ pub async fn apply_redeem_invite_link_with(
     let mut admin = false;
     // The secret channels the proof says they could view on Discord (#2555).
     let mut discord_channels: Vec<String> = Vec::new();
+    // The checked proof, for the roles made from the Discord roles it lists (#294).
+    let mut discord_att: Option<pollis_api::discord_claim::Attestation> = None;
     if discord_gated {
         let guild = crate::ingest::move_guild(conn, &group_id).await?;
         let checked = match (guild, body.discord_proof.as_ref()) {
@@ -1844,10 +1883,11 @@ pub async fn apply_redeem_invite_link_with(
             record_redemption(conn, &body.attempt_id, Some(&link_id), &user, false).await?;
             return Ok(RedeemOutcome::Rejected);
         };
-        if let Some(g) = att.guild {
+        if let Some(g) = att.guild.as_ref() {
             admin = g.manage;
-            discord_channels = g.channels;
+            discord_channels = g.channels.clone();
         }
+        discord_att = Some(att);
     }
 
     // Already a member: idempotent success, no use burned.
@@ -1860,6 +1900,9 @@ pub async fn apply_redeem_invite_link_with(
             .await?;
         }
         crate::secret_channels::admit_from_discord(conn, &group_id, &user, &discord_channels).await?;
+        if let Some(att) = discord_att.as_ref() {
+            crate::roles::apply_discord_proof(conn, &group_id, &user, att).await?;
+        }
         let group_name = group_name(conn, &group_id).await?;
         return Ok(RedeemOutcome::Joined {
             group_id,
@@ -1903,6 +1946,10 @@ pub async fn apply_redeem_invite_link_with(
     .await?;
     // Now a member: into the secret channels they could view on Discord (#2555).
     crate::secret_channels::admit_from_discord(&tx, &group_id, &user, &discord_channels).await?;
+    // And into the roles of the Discord roles they hold (#294).
+    if let Some(att) = discord_att.as_ref() {
+        crate::roles::apply_discord_proof(&tx, &group_id, &user, att).await?;
+    }
     tx.commit().await?;
 
     let group_name = group_name(conn, &group_id).await?;

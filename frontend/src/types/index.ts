@@ -104,6 +104,33 @@ export interface SecretChannelMember {
   avatar_url?: string | null;
   added_by: string;
   added_at: string;
+  /** #2581: added directly; `false` when they are in it only through the channel's roles. */
+  direct: boolean;
+  /** #2581: the channel's roles they hold, which keep them in it. */
+  role_ids: string[];
+}
+
+/** #2581: a secret channel's members and the roles it is given to (Rust `SecretChannelMembers`). */
+export interface SecretChannelMembers {
+  members: SecretChannelMember[];
+  /** `admin` (the built-in Admin role) or ids of the group's roles. */
+  role_ids: string[];
+}
+
+/** #294: a group role, as `list_group_roles` answers (Rust `GroupRole`). */
+export interface GroupRole {
+  id: string;
+  group_id: string;
+  /** What follows `@`: `a-z`, `0-9`, `_` and `-`. */
+  name: string;
+  /** False: only the group's admins may mention it. */
+  mentionable: boolean;
+  /** The Discord role a move made it from (#1180). */
+  discord_role_id: string | null;
+  /** Its members, current members of the group, oldest first. */
+  member_ids: string[];
+  /** The built-in Admin role (id `admin`): its members are the group's admins; no rename, no delete. */
+  builtin: boolean;
 }
 
 /** A group's channel category (#2031): group-wide, admin-managed. */
@@ -185,7 +212,10 @@ export interface PresignedUploadResponse {
 export interface Reaction {
   emoji: string;
   user_ids: string[];
+  // The Pollis reactors plus `imported`.
   count: number;
+  // Reactions a message moved from Discord has there (#1180): counts, never people. Absent from older cores.
+  imported?: number;
 }
 
 // Mirrors `pollis_core::commands::emoji::CustomEmoji` (#848). `content_hash` is the identity and resolves without membership.
@@ -413,7 +443,7 @@ interface ReleaseArtifact {
   payload_sha256: string; // lowercase hex
   artifact_sha256: string; // lowercase hex
   provenance_uri: string;
-  // "unknown" for tags before #939 (append-only); treat as absent.
+  // "unknown" for roles before #939 (append-only); treat as absent.
   toolchain: Toolchain;
   included: boolean; // inclusion proof verified against the latest binaries STH
 }

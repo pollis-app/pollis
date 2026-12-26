@@ -192,7 +192,8 @@ async fn only_a_current_admin_of_the_bots_group_stores_an_approval() {
         "on the admin and on the bot"
     );
 
-    // Demoted: no longer.
+    // Demoted: no longer. Bob takes over first: a group always keeps an admin (#2580).
+    exec(&w.c, "UPDATE group_member SET role = 'admin' WHERE group_id = 'g1' AND user_id = 'bob'").await;
     exec(&w.c, "UPDATE group_member SET role = 'member' WHERE group_id = 'g1' AND user_id = 'alice'").await;
     let (s, _) = call(&w, &w.alice, "/v1/bots/app/approve", approve_body(&w.bot, 2)).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
@@ -536,7 +537,9 @@ async fn a_narrowed_grant_applies_from_the_next_request() {
     assert_eq!(post("c-ops").await, StatusCode::OK);
     assert_eq!(post("c-alerts").await, StatusCode::FORBIDDEN);
 
-    // The approving admin is demoted: their approval no longer stands.
+    // The approving admin is demoted: their approval no longer stands. Bob takes over first: a
+    // group always keeps an admin (#2580).
+    exec(&w.c, "UPDATE group_member SET role = 'admin' WHERE group_id = 'g1' AND user_id = 'bob'").await;
     exec(&w.c, "UPDATE group_member SET role = 'member' WHERE group_id = 'g1' AND user_id = 'alice'").await;
     assert_eq!(post("c-ops").await, StatusCode::FORBIDDEN);
 }

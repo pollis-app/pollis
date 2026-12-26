@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AdminGrants, AppManifest } from "../../types";
 import { appAccess, type GrantNarrowing } from "../../utils/botApps";
-import { Checkbox } from "../ui/Checkbox";
+import { CheckList } from "../ui/CheckList";
 import { Switch } from "../ui/Switch";
 import { TextInput } from "../ui/TextInput";
 import { actionLineText, channelLabel, formatBytes, historyText, triggerLineText } from "./appText";
@@ -84,21 +84,16 @@ export const AppAccess: React.FC<AppAccessProps> = ({
           ceiling.channels.length === 0 ? (
             <p className="text-body text-dim">{t("bots.app.access.noChannels")}</p>
           ) : (
-            <fieldset className="flex flex-col gap-2" disabled={disabled}>
-              <legend className="sr-only">{t("bots.app.access.reads")}</legend>
-              {ceiling.channels.map((c) => (
-                <Checkbox
-                  key={c.id}
-                  data-testid={`${testId}-channel-${c.id}`}
-                  label={`#${c.name}`}
-                  checked={!narrowing.droppedChannelIds.includes(c.id)}
-                  disabled={disabled}
-                  onChange={(on) =>
-                    onChange({ ...narrowing, droppedChannelIds: toggle(narrowing.droppedChannelIds, c.id, !on) })
-                  }
-                />
-              ))}
-            </fieldset>
+            <CheckList
+              aria-label={t("bots.app.access.reads")}
+              options={ceiling.channels.map((c) => ({ value: c.id, label: `#${c.name}` }))}
+              selected={new Set(ceiling.channels.map((c) => c.id).filter((id) => !narrowing.droppedChannelIds.includes(id)))}
+              disabled={disabled}
+              optionTestId={(o) => `${testId}-channel-${o.value}`}
+              onToggle={(id, on) =>
+                onChange({ ...narrowing, droppedChannelIds: toggle(narrowing.droppedChannelIds, id, !on) })
+              }
+            />
           )
         ) : access.channels.length === 0 ? (
           <p className="text-body text-dim">{t("bots.app.access.readsNothing")}</p>

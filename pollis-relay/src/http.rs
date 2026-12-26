@@ -287,6 +287,9 @@ mod seam_tests {
         // import downloads: no automatic redirects (each hop is checked against
         // the source's hosts), built once per process in a `OnceLock`
         "pollis-core/src/commands/import/history.rs",
+        // emoji pictures of a Discord move (#2568): no redirects, one client per
+        // move shared by all of its downloads
+        "pollis-core/src/commands/discord_move/emoji.rs",
     ];
 
     fn workspace_root() -> PathBuf {

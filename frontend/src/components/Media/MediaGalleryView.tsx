@@ -13,7 +13,9 @@ import { useSensitiveReveal } from "../../hooks/useSensitiveReveal";
 import { SensitiveCover } from "./SensitiveCover";
 import { BlurhashCanvas } from "./BlurhashCanvas";
 import { SensitiveHideButton } from "./SensitiveHideButton";
+import { thumbnailUrl } from "../../utils/thumbnailUrl";
 import { EmptyState } from "../ui/EmptyState";
+import { WindowLayer } from "../ui/WindowLayer";
 
 interface MediaGalleryViewProps {
   /** Newest first; the caller orders. */
@@ -182,7 +184,7 @@ const GalleryTile = observer(({
     >
       {url && !isVideo ? (
         <img
-          src={url}
+          src={thumbnailUrl(url)}
           alt={attachment.filename}
           loading="lazy"
           className="h-full w-full object-cover"
@@ -265,87 +267,89 @@ const GalleryViewer = observer(({
   }, [attachment.object_key, attachment.content_hash, attachment.content_type]);
 
   return (
-    <div
-      data-testid="media-gallery-viewer"
-      data-window-viewer=""
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        background: "rgba(0,0,0,0.92)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <div className="absolute start-4 top-3 text-secondary text-muted">
-        <span className="me-3">{position}</span>
-        <span>{attachment.filename}</span>
-      </div>
-      <IconButton size="md" onClick={onClose} aria-label={t("media.close")} className="absolute end-4 top-3">
-        <X size={22} aria-hidden />
-      </IconButton>
-
-      {hasMultiple && (
-        <IconButton
-          size="md"
-          data-testid="media-gallery-prev"
-          onClick={(event) => {
-            event.stopPropagation();
-            onStep(-1);
-          }}
-          aria-label={t("media.previous")}
-          className="absolute start-3 top-1/2 -translate-y-1/2"
-        >
-          <ChevronLeft size={24} aria-hidden className="rtl-mirror" />
+    <WindowLayer>
+      <div
+        data-testid="media-gallery-viewer"
+        data-window-viewer=""
+        onClick={onClose}
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          background: "rgba(0,0,0,0.92)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div className="absolute start-4 top-3 text-secondary text-muted">
+          <span className="me-3">{position}</span>
+          <span>{attachment.filename}</span>
+        </div>
+        <IconButton size="md" onClick={onClose} aria-label={t("media.close")} className="absolute end-4 top-3">
+          <X size={22} aria-hidden />
         </IconButton>
-      )}
 
-      <div onClick={(event) => event.stopPropagation()}>
-        {sensitivity.hidden ? (
-          <PressButton
-            activateOn="click"
-            data-testid="media-gallery-viewer-cover"
-            onClick={sensitivity.reveal}
-            aria-label={tChat("attachment.sensitiveReveal", { filename: attachment.filename })}
-            className={`relative block h-[60vh] w-[60vh] max-w-[90vw] overflow-hidden rounded-panel ${FOCUS_RING}`}
+        {hasMultiple && (
+          <IconButton
+            size="md"
+            data-testid="media-gallery-prev"
+            onClick={(event) => {
+              event.stopPropagation();
+              onStep(-1);
+            }}
+            aria-label={t("media.previous")}
+            className="absolute start-3 top-1/2 -translate-y-1/2"
           >
-            <SensitiveCover blurhash={attachment.blurhash} />
-          </PressButton>
-        ) : url && isVideo ? (
-          // eslint-disable-next-line jsx-a11y/media-has-caption
-          <video
-            src={url}
-            controls
-            autoFocus
-            style={{ maxWidth: "90vw", maxHeight: "85vh" }}
-          />
-        ) : url ? (
-          <img
-            src={url}
-            alt={attachment.filename}
-            style={{ maxWidth: "90vw", maxHeight: "85vh", objectFit: "contain" }}
-          />
-        ) : (
-          <div className="p-8 text-body text-muted">{attachment.filename}</div>
+            <ChevronLeft size={24} aria-hidden className="rtl-mirror" />
+          </IconButton>
+        )}
+
+        <div onClick={(event) => event.stopPropagation()}>
+          {sensitivity.hidden ? (
+            <PressButton
+              activateOn="click"
+              data-testid="media-gallery-viewer-cover"
+              onClick={sensitivity.reveal}
+              aria-label={tChat("attachment.sensitiveReveal", { filename: attachment.filename })}
+              className={`relative block h-[60vh] w-[60vh] max-w-[90vw] overflow-hidden rounded-panel ${FOCUS_RING}`}
+            >
+              <SensitiveCover blurhash={attachment.blurhash} />
+            </PressButton>
+          ) : url && isVideo ? (
+            // eslint-disable-next-line jsx-a11y/media-has-caption
+            <video
+              src={url}
+              controls
+              autoFocus
+              style={{ maxWidth: "90vw", maxHeight: "85vh" }}
+            />
+          ) : url ? (
+            <img
+              src={url}
+              alt={attachment.filename}
+              style={{ maxWidth: "90vw", maxHeight: "85vh", objectFit: "contain" }}
+            />
+          ) : (
+            <div className="p-8 text-body text-muted">{attachment.filename}</div>
+          )}
+        </div>
+
+        {hasMultiple && (
+          <IconButton
+            size="md"
+            data-testid="media-gallery-next"
+            onClick={(event) => {
+              event.stopPropagation();
+              onStep(1);
+            }}
+            aria-label={t("media.next")}
+            className="absolute end-3 top-1/2 -translate-y-1/2"
+          >
+            <ChevronRight size={24} aria-hidden className="rtl-mirror" />
+          </IconButton>
         )}
       </div>
-
-      {hasMultiple && (
-        <IconButton
-          size="md"
-          data-testid="media-gallery-next"
-          onClick={(event) => {
-            event.stopPropagation();
-            onStep(1);
-          }}
-          aria-label={t("media.next")}
-          className="absolute end-3 top-1/2 -translate-y-1/2"
-        >
-          <ChevronRight size={24} aria-hidden className="rtl-mirror" />
-        </IconButton>
-      )}
-    </div>
+    </WindowLayer>
   );
 });

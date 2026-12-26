@@ -28,7 +28,7 @@ pub use publish::{
     cancel_call, dismiss_call_on_my_devices, publish_deleted_message_to_room,
     publish_edited_message_to_room, publish_join_requests_changed_to_room,
     publish_member_role_changed_to_room,
-    publish_membership_changed_to_room, publish_new_message_to_room,
+    publish_membership_changed_to_room, publish_new_message_to_room, publish_sent_message_to_room,
     publish_to_room_server, publish_to_user_inbox, publish_typing, publish_voice_presence,
     publish_voice_roster_changed,
     start_call, StartCallResult,
@@ -121,6 +121,9 @@ pub(super) struct MembershipWake {
     pub(super) conversation_id: String,
     /// `true` for a leave: the leaver can't commit its removal, so we must (#1081).
     pub(super) is_leave: bool,
+    /// `true` when the wake named a GROUP (`group_id`): one of its secret channels may have taken
+    /// this account in through a role (#2581), so the device joins any it holds no group for.
+    pub(super) names_group: bool,
 }
 
 /// What the renderer receives for one data packet the DS published with no participant (the
@@ -184,6 +187,7 @@ pub(super) fn dispatch_data(
             }
         }
         Some("membership_changed") => {
+            let names_group = data.get("group_id").and_then(|v| v.as_str()).is_some();
             let conv_id = data
                 .get("group_id")
                 .or_else(|| data.get("conversation_id"))
@@ -206,6 +210,7 @@ pub(super) fn dispatch_data(
             return conv_id.map(|conversation_id| MembershipWake {
                 conversation_id,
                 is_leave,
+                names_group,
             });
         }
         Some("discord_move_status") => {
@@ -363,6 +368,17 @@ pub(super) fn dispatch_data(
             }
             if let Some(group_id) = data.get("group_id").and_then(|v| v.as_str()) {
                 let _ = channel.send(RealtimeEvent::BotsChanged {
+                    group_id: group_id.to_owned(),
+                });
+            }
+        }
+        Some("roles_changed") => {
+            // DS-originated only (#294), like `bots_changed`.
+            if !source.is_server() {
+                return None;
+            }
+            if let Some(group_id) = data.get("group_id").and_then(|v| v.as_str()) {
+                let _ = channel.send(RealtimeEvent::RolesChanged {
                     group_id: group_id.to_owned(),
                 });
             }
@@ -631,6 +647,8 @@ mod tests {
         let plain = wake(crate::commands::livekit_signalling::membership_changed_payload("g1"))
             .expect("a plain membership change still names its conversation");
         assert!(!plain.is_leave, "a plain membership change needs no remove commit here");
+        assert!(plain.names_group, "a group's wake: its secret channels may have taken us in (#2581)");
+        assert!(!dm_leave.names_group);
 
         let invite = wake(crate::commands::livekit_signalling::group_invite_inbox_payload(
             "g1",
@@ -912,6 +930,19 @@ mod tests {
         ));
         let own = run(serde_json::json!({ "type": "group_aliases_changed" }), None);
         assert!(matches!(own[..], [RealtimeEvent::GroupAliasesChanged { group_id: None }]));
+        let someone = PacketSender {
+            user_id: "alice".into(),
+            username: None,
+        };
+        assert!(run(payload, Some(&someone)).is_empty());
+    }
+
+    /// #294: the roles nudge is forwarded from the DS with its group; dropped from a participant.
+    #[test]
+    fn roles_changed_is_honoured_only_from_the_ds() {
+        let payload = serde_json::json!({ "type": "roles_changed", "group_id": "g1" });
+        let events = run(payload.clone(), None);
+        assert!(matches!(&events[..], [RealtimeEvent::RolesChanged { group_id }] if group_id == "g1"));
         let someone = PacketSender {
             user_id: "alice".into(),
             username: None,

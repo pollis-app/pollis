@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "አባሪ አክል",
+    "attachmentTooLarge": "{{name}} ከ100 MB በላይ ስለሆነ መላክ አይቻልም።",
     "allMentionHint": "በዚህ ቻናል ውስጥ ያሉትን ሁሉ ያሳውቃል",
     "filePickerTitle": "ፋይሎችን አክል",
     "inputLabel": "የመልዕክት ማስገቢያ",

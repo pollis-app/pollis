@@ -508,8 +508,7 @@
     "lockLabel": "Canal secret",
     "picker": {
       "search": "Rechercher des personnes",
-      "noMatch": "Personne ne correspond.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "noMatch": "Personne ne correspond."
     },
     "create": {
       "visibilityLabel": "Qui peut le voir",
@@ -530,7 +529,18 @@
       "heading": "Qui en fait partie",
       "lead": "Seules ces personnes peuvent voir ou lire ce canal.",
       "loadFailed": "Impossible de charger qui en fait partie.",
-      "addPeople": "Ajouter des personnes"
+      "addPeople": "Ajouter des personnes",
+      "addPeopleOrRoles": "Ajouter des personnes ou des rôles",
+      "throughRole": "via {{roles}}"
+    },
+    "roles": {
+      "heading": "Rôles",
+      "lead": "Tous ceux qui ont l'un de ces rôles font partie de ce canal. Une personne qui reçoit le rôle le rejoint. Une personne qui le perd le quitte, sauf si elle a été ajoutée individuellement.",
+      "empty": "Ce canal n'est donné à aucun rôle. « Ajouter des personnes ou des rôles » permet de le donner à un rôle.",
+      "remove": "Retirer",
+      "removeLabel": "Retirer @{{role}} de ce canal",
+      "removing": "Retrait…",
+      "removeFailed": "Impossible de retirer le rôle."
     },
     "leave": {
       "heading": "Quitter",
@@ -540,7 +550,8 @@
       "confirm": "Quitter le canal",
       "confirmLast": "Quitter et supprimer",
       "leaving": "Départ…",
-      "failed": "Impossible de quitter le canal."
+      "failed": "Impossible de quitter le canal.",
+      "throughRole": "Vous êtes dans ce canal via {{roles}}. Un admin peut vous retirer du rôle."
     },
     "add": {
       "pageTitle": "Ajouter des personnes — {{channel}}",

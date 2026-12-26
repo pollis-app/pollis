@@ -160,7 +160,7 @@ pub use outbox::{
     discard_unsent_message, flush_outbox, new_message_id, retry_message, OutboxReport,
 };
 pub(crate) use outbox::{
-    deliver as deliver_queued_message, mark_suspended_sends_on, send_state_of, spawn_outbox_flush,
+    deliver as deliver_queued_message, drain_while_locked, has_unsent, mark_suspended_sends_on, send_state_of, spawn_outbox_flush,
     sweep_orphan_attachments_on,
 };
 pub(crate) use outbox::claim::{
@@ -195,9 +195,11 @@ pub use search::{
 
 pub use ingest::{
     catch_up_mls_group_before_seal, catch_up_mls_group_interleaved, ConversationMeta,
-    ingest_channel_envelopes, ingest_channel_envelopes_inner,
+    ingest_channel_envelopes, ingest_channel_envelopes_inner, ingest_missed_channel_envelopes,
     ingest_dm_envelopes, ingest_dm_envelopes_inner,
 };
+pub use news::MissedNews;
+pub(crate) use news::RoleRoster;
 // The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST,
 // and with v1 attachment downloads so they skip the group lookup (#2166).
 pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};

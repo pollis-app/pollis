@@ -508,8 +508,7 @@
     "lockLabel": "Isiteshi esiyimfihlo",
     "picker": {
       "search": "Sesha abantu",
-      "noMatch": "Akekho ofanayo.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "noMatch": "Akekho ofanayo."
     },
     "create": {
       "visibilityLabel": "Ubani ongakubona",
@@ -530,7 +529,18 @@
       "heading": "Abakuso",
       "lead": "Laba bantu kuphela abangabona noma bafunde lesi siteshi.",
       "loadFailed": "Akukwazanga ukulayisha abakuso.",
-      "addPeople": "Engeza abantu"
+      "addPeople": "Engeza abantu",
+      "addPeopleOrRoles": "Engeza abantu noma izindima",
+      "throughRole": "nge-{{roles}}"
+    },
+    "roles": {
+      "heading": "Izindima",
+      "lead": "Wonke umuntu onenye yalezi zindima ukulesi siteshi. Onikwa indima uyajoyina. Oyilahlayo uyaphuma, ngaphandle uma engezwe yedwa.",
+      "empty": "Lesi siteshi asinikezwanga noma iyiphi indima. \"Engeza abantu noma izindima\" ingasinika eyodwa.",
+      "remove": "Susa",
+      "removeLabel": "Susa i-@{{role}} kulesi siteshi",
+      "removing": "Kuyasuswa…",
+      "removeFailed": "Akukwazanga ukususa indima."
     },
     "leave": {
       "heading": "Phuma",
@@ -540,7 +550,8 @@
       "confirm": "Phuma esiteshini",
       "confirmLast": "Phuma futhi ususe",
       "leaving": "Kuyaphuma…",
-      "failed": "Akukwazanga ukuphuma esiteshini."
+      "failed": "Akukwazanga ukuphuma esiteshini.",
+      "throughRole": "Ukulesi siteshi nge-{{roles}}. Umphathi angakukhipha kuleyo ndima."
     },
     "add": {
       "pageTitle": "Engeza abantu — {{channel}}",

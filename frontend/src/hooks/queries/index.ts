@@ -5,6 +5,7 @@
 export * from "./useUserProfile";
 export * from "./useGroups";
 export * from "./useGroupAliases";
+export * from "./useGroupRoles";
 export * from "./useMessages";
 export * from "./useSearchMessages";
 export * from "./useEmoji";

@@ -67,6 +67,20 @@ void pollis_notify_note(const char *line);
 // nothing behind, so it never needs this.
 bool pollis_notify_settle(uint32_t timeout_ms);
 
+// Whether a send is in flight in this process. Quick; safe on the main thread.
+bool pollis_sends_in_flight(void);
+
+// Whether the app in this process still has a message to send; false when it is locked or not
+// running. Reads the database: off the main thread.
+bool pollis_outbox_has_unsent(void);
+
+// Block up to `timeout_ms` for the sends in flight. True when none is left.
+bool pollis_sends_wait(uint32_t timeout_ms);
+
+// Send what is still unsent, with or without the app running (Android's SendJobService). Blocks
+// for about `budget_ms`. True when something is left and the host should try again later.
+bool pollis_outbox_flush(const char *data_dir, uint32_t budget_ms);
+
 // Free a string returned above. NULL is a no-op.
 void pollis_string_free(char *s);
 

@@ -12,18 +12,21 @@ mod invites;
 mod join_requests;
 mod membership;
 mod secret_channels;
+mod roles;
 mod types;
 
 pub use types::{
     Channel, ChannelCategory, CreatedInviteLink, Group, GroupInvite, GroupMember, GroupPreview,
     GroupWithChannels, HiddenSecretChannel, InviteLinkSummary, InvitePreview, JoinRequest,
-    PendingInvite, RedeemedInvite, SecretChannelMember,
+    PendingInvite, RedeemedInvite, SecretChannelMember, SecretChannelMembers,
 };
 
 pub use secret_channels::{
     add_secret_channel_members, leave_secret_channel, list_secret_channel_members,
+    set_secret_channel_roles, join_new_secret_channels,
 };
 pub(crate) use secret_channels::member_ids as secret_channel_member_ids;
+pub(crate) use secret_channels::join_unjoined as join_unjoined_secret_channels;
 pub(crate) use channels::create_channel_for;
 
 pub use groups::{
@@ -35,6 +38,15 @@ pub use aliases::{
     list_group_aliases, list_my_aliases, reset_group_alias, set_group_alias, GroupAlias,
 };
 pub(crate) use aliases::{cache_group_aliases, cached_alias_name};
+
+pub use roles::{
+    ADMIN_ROLE_ID,
+    create_group_role, delete_group_role, list_group_roles, set_group_role_members, update_group_role, GroupRole,
+};
+pub(crate) use roles::{
+    add_to_discord_seeded_roles, mention_audience as role_mention_audience, read_roles as roles_of, seed_from_discord_roles, roles_for_tokens,
+    DiscordRole,
+};
 
 pub use channels::{
     create_channel, create_channel_category, delete_channel, delete_channel_category,

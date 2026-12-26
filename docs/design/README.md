@@ -73,7 +73,7 @@ Cool, Green, Purple. Both colours sync across devices as `accent_color` and `bac
 | `textMuted` | `text-muted` | `muted` | `#b5a07d` | `#a99b84` | Tertiary: timestamps, hints, placeholders. |
 | `border` | `border-line` | `hair` | accent 16% | accent 22% | Decorative separators only. |
 | `borderSoft` | `border-line-soft` | `hairSoft` | accent 10% | accent 12% | Quiet separators inside a group. |
-| `borderStrong` | `border-line-strong` | `edge` | `#a78956` | accent 66% | The control-edge tone (3:1 on every ground): an unchecked checkbox's and an unselected radio's fill, the off track of a switch. Never drawn as a border on a control (#2545). |
+| `borderStrong` | `border-line-strong` | `edge` | `#a78956` | accent 66% | The control-edge tone (3:1 on every ground): the off track of a switch. Never drawn as a border on a control (#2545). |
 | `accent` | `bg-accent`, `text-accent` | `accent` | `#fabf5a` | `#fabf5a` | The primary action, the selected marker, unread badges, focus. |
 | `onAccent` | `text-on-accent` | `onAccent` | `#0a0907` | `#0a0907` | Ink on an accent fill. Never white. |
 | `accentFaint` / `Soft` / `Mid` | `bg-accent-faint` … | `accentFaint` … | accent over bg at 10 / 16 / 22% | same | Tinted fills (pressed rows, a reacted pill). |
@@ -94,25 +94,37 @@ background the ramp flips toward black.
   background preset (`frontend/tests/theme-contrast.test.ts`, `mobile/tests/theme-contrast.test.ts`).
   A recipe change that breaks it does not merge.
 - **The accent is rare.** In Modern and Mobile, it marks the one primary action on a screen, the
-  current selection, unread counts and focus. A selection is the `active` tint plus a marker (the
-  radio dot, the sidebar's edge), never a solid accent fill, in every look: not a selected radio
-  row, not a focused composer, not the status bar (#1965). The small pressable things are the
-  exception (#2545): a chosen chip or segment, a checked checkbox and a selected radio dot are the
-  accent fill with the dark glyph. It is not a text colour for names, headings or
+  current selection, unread counts and focus. A selection is the `active` tint plus a marker (a
+  list choice's accent label and ✓, the sidebar's edge), never a solid accent fill, in every look:
+  not a picked list row, not a focused composer, not the status bar (#1965). The small pressable
+  things are the exception (#2545): a chosen chip or segment is the accent fill with the dark
+  glyph. It is not a text colour for names, headings or
   links in running text. (Terminal is the exception: its text is the accent by design.)
 - **One red.** Every destructive action uses `danger`: remove, kick, revoke, reject, decline,
   block, leave, delete, discard, wipe. Desktop `<Button variant="danger">`; mobile
   `<Button variant="danger">`, `<Chip variant="danger">`, or a `ListRow` whose glyph and name are
   `semantic.danger`. A destructive action never wears the accent, so it can never look like the
-  affirmative choice beside it. The only other red in the app is the Windows title-bar close
+  affirmative choice beside it, nor when armed: a two-tap destructive `Chip` stays red on its
+  second step, where only its label changes ("Remove" → "Confirm"). The only other red in the app is the Windows title-bar close
   hover, which copies the operating system.
 - **Controls are filled, never bordered (#2545).** Buttons, chips and pills, inputs (text
-  fields, text areas, selects, OTP cells), checkboxes, radios and switches draw no edge at rest,
+  fields, text areas, selects, OTP cells), list choices and switches draw no edge at rest,
   in every look; the only edge on a control is the keyboard focus ring. `primary` is the accent
   fill with the dark glyph, `danger` the red fill, `secondary` the `surfaceRaised` fill. Inputs
-  sit on `surfaceRaised`, and an error is said in the line under the field. An unchecked checkbox
-  or an unselected radio is a filled square or circle in `borderStrong` (3:1 on every ground), a
-  checked one the accent with the dark mark; a switch's track is filled either way.
+  sit on `surfaceRaised`, and an error is said in the line under the field. A switch's track is
+  filled either way.
+- **List choices: one row, pick one or pick any (#2580).** Every choice from a list is a column of
+  full-width rows: a setting with one answer (a radio list), and picking several people, roles or
+  channels (a secret channel's members, a role's Add people, a bot's channels, a member's roles on
+  their profile). The picked row is the `active` tint (mobile `accentSoft`) with its label in the
+  accent (bold on mobile) and a ✓ at its end; an unpicked row is plain. No box, no dot: the two
+  kinds look the same and differ only in what a tap does (and in what a screen reader says,
+  radio or checkbox). A lone yes/no setting is a `Switch` / `Toggle`; a consent ("I understand…")
+  is a one-row list choice. Desktop `ChoiceRow` under `RadioList` and `CheckList`; mobile
+  `RadioRow` (`kind="checkbox"` for pick-any), `CheckRow` for a lone consent. The accent label
+  holds 4.5:1 on the tint (`frontend/tests/theme-contrast.test.ts`,
+  `mobile/tests/button-contrast.test.ts`). A picker headed by one line names who is added;
+  its roles come first in the same list as `@name` with a count, then the people.
   `border` / `line` is for separators that carry no meaning. `e2e/filled-controls.spec.ts`
   checks both looks.
 - **Step surfaces in order.** `bg` → `surface` → `surfaceRaised` → `surfaceHigh`. Don't skip a
@@ -398,7 +410,7 @@ primitive cannot do what a screen needs, extend it in its own file and use it ev
 
 - **Desktop** (`frontend/src/components/ui/`): `Button` (`primary`, `secondary`, `ghost`,
   `danger`), `IconButton`, `LinkButton`, `Chip`, `Kbd`, `PanelCloseRow`, `TextInput`, `TextArea`,
-  `InlineInput` (a field edited in place in a list row), `Checkbox`, `Switch`, `RadioList`, `RangeSlider`, `InputOtp`, `PageColumn`, `FormLead`,
+  `InlineInput` (a field edited in place in a list row), `Switch`, `RadioList`, `CheckList` (both `ChoiceRow`), `RangeSlider`, `InputOtp`, `PageColumn`, `FormLead`,
   `FormActions`, `ConfirmBlock` (and `Layout/ConfirmPage`), `ConfirmBar`, `ComposerBarHeader`,
   `Select` (a pick-one dropdown with its label), `SectionHeader` (a panel section's title),
   `SettingsSection` (a settings page's section: the heading with its separator line, a sentence,

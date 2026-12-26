@@ -53,6 +53,10 @@ extern "C" char *pollis_notify_fetch(const char *data_dir, const char *handle, u
 extern "C" void pollis_string_free(char *s);
 extern "C" void pollis_notify_note(const char *line);
 extern "C" bool pollis_notify_settle(uint32_t timeout_ms);
+extern "C" bool pollis_sends_in_flight(void);
+extern "C" bool pollis_outbox_has_unsent(void);
+extern "C" bool pollis_sends_wait(uint32_t timeout_ms);
+extern "C" bool pollis_outbox_flush(const char *data_dir, uint32_t budget_ms);
 
 // Returns UTF-8 bytes, not a jstring: NewStringUTF takes modified UTF-8 and
 // mangles 4-byte sequences (an emoji in a preview).
@@ -109,4 +113,45 @@ Java_com_pollisnative_PollisNotify_nativeSettle(JNIEnv *env, jclass type, jint t
     (void) env;
     (void) type;
     return pollis_notify_settle(timeoutMs > 0 ? static_cast<uint32_t>(timeoutMs) : 0u) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Finishing sends after the user leaves the app (com.pollisnative.send).
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_pollisnative_PollisNotify_nativeSendsInFlight(JNIEnv *env, jclass type) {
+    (void) env;
+    (void) type;
+    return pollis_sends_in_flight() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_pollisnative_PollisNotify_nativeHasUnsent(JNIEnv *env, jclass type) {
+    (void) env;
+    (void) type;
+    return pollis_outbox_has_unsent() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_pollisnative_PollisNotify_nativeWaitForSends(JNIEnv *env, jclass type, jint timeoutMs) {
+    (void) env;
+    (void) type;
+    return pollis_sends_wait(timeoutMs > 0 ? static_cast<uint32_t>(timeoutMs) : 0u) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_pollisnative_PollisNotify_nativeFlushOutbox(JNIEnv *env, jclass type, jstring dataDir, jint budgetMs) {
+    (void) type;
+    if (dataDir == nullptr) {
+        return JNI_FALSE;
+    }
+    const char *dir = env->GetStringUTFChars(dataDir, nullptr);
+    if (dir == nullptr) {
+        return JNI_FALSE;
+    }
+    const bool left = pollis_outbox_flush(dir, budgetMs > 0 ? static_cast<uint32_t>(budgetMs) : 0u);
+    env->ReleaseStringUTFChars(dataDir, dir);
+    return left ? JNI_TRUE : JNI_FALSE;
 }

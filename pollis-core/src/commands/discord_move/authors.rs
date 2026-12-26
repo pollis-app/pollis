@@ -28,6 +28,10 @@ pub struct ImportedAuthor {
     pub assigned_by_admin: bool,
     /// Discord's "Deleted User".
     pub deleted: bool,
+    /// Their picture in the Discord server, stored in Pollis (`profiles`); `display_name` is
+    /// their name there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<super::profiles::AuthorAvatar>,
 }
 
 /// Who a source author's messages are attributed to, for a group.
@@ -114,15 +118,19 @@ fn authors_on(conn: &rusqlite::Connection, group_id: &str) -> Result<Vec<AuthorR
 pub async fn imported_authors(state: &Arc<AppState>, group_id: String) -> Result<Vec<ImportedAuthor>> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
     let attribution = attribution(state, &group_id, &user_id).await?;
-    let rows = with_db(state, |conn| authors_on(conn, &group_id)).await?;
+    let (rows, profiles) =
+        with_db(state, |conn| Ok((authors_on(conn, &group_id)?, super::profiles::of_group(conn, &group_id)?))).await?;
     Ok(rows
         .into_iter()
         .filter(|(_, _, _, _, bot)| !bot)
         .map(|(source, external_id, name, count, _)| {
             let held = attribution.of(&source, &external_id).cloned();
+            let deleted = name == super::ingest::DELETED_USER;
+            let profile = (source == "discord" && !deleted).then(|| profiles.get(&external_id)).flatten();
             ImportedAuthor {
-                deleted: name == super::ingest::DELETED_USER,
-                display_name: name,
+                deleted,
+                avatar: profile.and_then(|p| p.avatar.clone()),
+                display_name: profile.map(|p| p.name.clone()).unwrap_or(name),
                 message_count: count,
                 claimed_by: held.as_ref().map(|h| h.0.clone()),
                 assigned_by_admin: held.is_some_and(|h| h.1),
@@ -160,7 +168,39 @@ pub async fn assign_imported_author(
         }
     }
     let conversation_id = discord_claim::first_channel(state, &group_id, &me).await?;
-    let record = WireRecord::Assign { v: 1, source, external_id, user_id };
+    let record = WireRecord::Assign { v: 1, source: source.clone(), external_id: external_id.clone(), user_id: user_id.clone() };
     discord_claim::post(state, &group_id, &conversation_id, &me, &record).await?;
+    // The member joins the roles of the author's Discord roles (#294), while the bot can still
+    // read them. Best-effort: the assignment stands either way.
+    if let (Some(member), "discord") = (user_id.as_deref(), source.as_str()) {
+        match author_roles(state, &group_id, &me, &external_id).await {
+            Ok(roles) if !roles.is_empty() => {
+                crate::commands::groups::add_to_discord_seeded_roles(state, &group_id, &me, member, &roles).await;
+            }
+            Ok(_) => {}
+            Err(e) => crate::diag!("[discord_move] assign: the author's roles: {e}"),
+        }
+    }
+    // An admin who assigns an author to themself owes their own alias from Discord.
+    super::alias::apply_owed(state, &group_id, &me).await;
     Ok(())
+}
+
+/// The Discord roles `discord_user_id` holds on the group's moving server, as the relay reads
+/// them (`/v1/moves/member-roles`, admins, while the move is copying or live). Empty when they
+/// left the server.
+async fn author_roles(state: &Arc<AppState>, group_id: &str, me: &str, discord_user_id: &str) -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Roles {
+        #[serde(default)]
+        roles: Vec<String>,
+    }
+    let ticket = super::ticket(state, group_id, me).await?;
+    let raw = super::relay_post(
+        state,
+        "/v1/moves/member-roles",
+        serde_json::json!({ "group_id": group_id, "ticket": ticket, "discord_user_id": discord_user_id }),
+    )
+    .await?;
+    Ok(serde_json::from_value::<Roles>(raw).map(|r| r.roles).unwrap_or_default())
 }

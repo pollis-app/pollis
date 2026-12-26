@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "添付ファイルを追加",
+    "attachmentTooLarge": "{{name}} は 100 MB を超えているため送信できません。",
     "allMentionHint": "このチャンネルの全員に通知します",
     "filePickerTitle": "ファイルを追加",
     "inputLabel": "メッセージ入力",

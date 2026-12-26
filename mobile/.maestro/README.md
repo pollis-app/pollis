@@ -179,6 +179,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `channel-categories` | #2031 an admin's Edit mode on the group panel: create a category, a channel from its "+" (the sheet names the category), drag General into it by its ≡ handle, collapse it (both channels hidden, label kept), rename it, delete it through the confirmation sheet (every channel stays). Shots: Edit mode, the normal view, a collapsed category, the delete confirmation | no |
 | `duplicate-channel-name` | #2525 a new channel called "GENERAL!" in a group that has General is refused by pollis-core: the sheet shows "There's already a channel called General." inline under the field (`text-create-channel-error`), changing the name clears it, and a free name is created. Shots: the refusal, the new channel | no |
 | `secret-channels` | #2555 the New channel sheet's Public/Secret radio list (Public first, naming the group; "You can't change this later."), Secret's member picker (no one else in a group of one), the channel opening with the lock in the chat header and on its panel row (`row-channel-<id>-secret`); its member page (only its members, "This is a secret channel…"), Add people with no one to offer, and Leave asking twice with "Leaving deletes the channel and its history" (`text-leave-deletes`), then back on the group with the channel gone. Needs a DS with the #2555 endpoints. Adding someone, leaving with someone still in (`text-leave-hint`), a non-member not seeing it and an admin's "1 secret channel you're not in" + Delete run under `scripts/maestro-secret-channels.sh` (Two-client flows) | no |
+| `group-roles` | #294 Group settings → Roles (the Bots page's shape) with only the built-in Admin role ("1 person · Built in") and its page (no name field, no Delete, no Remove on yourself, "Admins manage the group"), New role ("Night Shift" becomes @night-shift, Only admins, its first person you, "(you)"), the list ("1 person"), the role's page (its people with a two-tap Remove, Add people: the secret channel's add page), a rename with Anyone + Save, the composer's `@night-crew · 1 person`, the sent mention drawn as yours, the Members page listing your roles under your name (#2580, "Admin · Night-crew"), and a two-tap Delete. Also shoots Members, Group settings and Bots beside them. With someone else in the group: parts 3 and 4 of `scripts/maestro-secret-channels.sh` (part 4, #2580: roles on the Members page and a profile, changed from the profile, and the role pages read-only as a member) | no |
 | `group-header-pinned` | #2132 a group with 28 channels, more than fit: scrolled to the end of its list, the panel header (name, member count, "+", invite) is still on screen and its menu opens. Phones and iPad (the persistent left column). Shots: top, scrolled, menu | no |
 | `group-aliases` | #2003 Account → Group aliases: two groups start on the main profile; a name and photo set in one group (photo picked through `subflows/pick-square-photo.yaml`, shared with `profile-photo`); "Apply to all my groups" writes the name to both, not the photo; own messages there carry the alias and its photo; "Use my main profile" in one group resets only that one | no |
 | `bots` | #1182 Group settings → Bots: empty list and the "runs on a machine you control, reads what it receives" copy; a wrong pairing code is refused; the typed code (never pre-filled) creates and pairs the bot. Run by `scripts/maestro-bots.sh`, which starts `pollis-bot` and continues in `two-client/bots/` | yes (`pollis-bot` hosts) |
@@ -233,6 +234,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `enrollment-approval` | #1096 the approver TYPES the code off the new device — the card shows none, approve is gated on eight characters | yes |
 | `scripted/biometric/` (`scripts/maestro-biometric.sh <ios\|ipad\|android>`) | #1685 biometric unlock: off by default, offered once after a PIN unlock, Security shows it on, a cold start tries biometrics first, a failed match falls back to the keypad with no PIN error, linking still checks the PIN, a PIN change keeps it working, the switch asks for the PIN to turn on, off is PIN-only again. Maestro cannot touch a sensor, so the script enrolls the simulator's Face ID (`notifyutil … BiometricKit`) or the emulator's fingerprint (`locksettings set-pin` + `emu finger touch`) and answers each prompt between six parts; it unenrolls on exit so no other flow meets the offer | no |
 | `scripted/apk-verify/` (`scripts/maestro-apk-verify.sh <apk>`, Android) | #2470 the pollis.com APK verifies itself: installs a sideload-channel Release APK, checks Android's installed `base.apk` is byte-for-byte the file, works out from verify.pollis.com what the verdict must be (`pending` / `verified` / `mismatch`, never `unavailable`), then Security → This build → Verify shows exactly that | no |
+| `scripted/oversized-attachment/` (`scripts/maestro-oversized-attachment.sh <device>`) | #2586 a video over 100 MB is refused when it is picked, in the Vault and in a channel: the composer names it and shows no card, and a photo picked next attaches and clears the notice. The script makes the 101 MB video and seeds it | no |
 
 Two-client / special flows (`enrollment-approval`, `realtime`, `blocking`,
 `push-tap`, and the DM accept/reply side) are scaffolded in `_two-client.md` —
@@ -364,6 +366,11 @@ then waits with a tight timeout: a message into the open DM is on screen within
 the DM opens, with no loading line; and after 35 s in the background one is in
 the DM within 3 s of opening it on resume.
 
+**Send and leave (automated, #2590, Android only):** `mobile/scripts/maestro-send-and-leave.sh <emulator>`
+— one device plus the same peer. The device sends with the link down and leaves; the peer must get
+the message without the app being reopened, first with Data Saver on and the link back mid-send,
+then with the app's process killed. Run it after changing sending, networking or the Android services.
+
 **New messages (automated, #2125):** `mobile/scripts/maestro-new-messages.sh <device>`
 — one device plus the same `live_message_peer` (`scripts/peer-send.js`, and
 `scripts/peer-send-many.js` for a run of numbered messages). The device opens a DM
@@ -427,8 +434,19 @@ sees.", with Secret picked; if the promotion already landed, it picks Secret), a
 sees both listed, and leaves: the confirmation is `text-leave-hint` (the peer is still in, so
 nothing is deleted) and the channel is then gone from its list. `2-admin-count-delete.yaml`: as
 an admin it still does not list the channel, Group settings shows "1 secret channel you're not
-in" with one row named "Secret channel", and Delete (two taps) removes the section. Needs a DS
-with the #2555 endpoints for both the build and the peer (`POLLIS_DELIVERY_URL`).
+in" with one row named "Secret channel", and Delete (two taps) removes the section.
+`3-admin-roles.yaml` (#294): the admin makes @crew with the peer in it; the composer offers the
+peer and the role side by side and draws the sent mention. #2581: New channel → Secret gives the
+channel to @crew (the peer shows as chosen "In through @crew"); its member page shows the peer
+"In through @crew" and the Roles section; taking the role off (two taps) takes the peer out; Add
+people or roles gives it back.
+`4-roles-on-people.yaml` (#2580): the Members page lists the peer's roles under their name
+("Admin · Crew"); the peer's profile lists them as pick-any rows and a tap takes @crew away and
+gives it back; the device revokes the pending invite, the peer (`POLLIS_PEER_DEMOTE_PHONE=1`)
+makes it a member again, and as a member it reads Roles (no New role), @crew (no Add people,
+Remove or Delete; who can mention it as a line) and the peer's roles as text. Needs a DS with the
+#2555, #294 and #2581 endpoints for both the build and the peer (`POLLIS_DELIVERY_URL`; until the
+dev DS carries #2581, a local DS).
 
 **Device outside the tree (automated, #1571):** `mobile/scripts/maestro-device-outside-tree.sh <device>`
 — one device plus two dev-DS peers (`pollis-tui`'s `outside_tree_peer`, roles

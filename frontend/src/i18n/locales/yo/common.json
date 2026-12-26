@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Fi àsomọ́ kún un",
+    "attachmentTooLarge": "{{name}} ju 100 MB lọ, nítorí náà a kò lè fi ránṣẹ́.",
     "allMentionHint": "ó ń fi tó gbogbo ènìyàn nínú ìkànnì yìí létí",
     "filePickerTitle": "Fi fáìlì kún un",
     "inputLabel": "Ibi ìkọ̀wé ìfiránṣẹ́",

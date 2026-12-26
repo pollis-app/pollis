@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "অ্যাটাচমেন্ট যোগ করুন",
+    "attachmentTooLarge": "{{name}} 100 MB-এর চেয়ে বড়, তাই এটি পাঠানো যাবে না।",
     "allMentionHint": "এই চ্যানেলের সবাইকে বিজ্ঞপ্তি পাঠায়",
     "filePickerTitle": "ফাইল যোগ করুন",
     "inputLabel": "মেসেজ লেখার জায়গা",

@@ -63,6 +63,7 @@ pub mod redact;
 pub mod room_id;
 pub mod secret_channels;
 pub mod session;
+pub mod roles;
 pub mod teardown;
 pub mod util;
 pub mod vault;
@@ -459,6 +460,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         // Secret channels (#2555).
         .route(<groups::AddSecretChannelMembersBody as DsRequest>::PATH, post(secret_channels::add_members))
         .route(<groups::LeaveSecretChannelBody as DsRequest>::PATH, post(secret_channels::leave))
+        .route(<groups::SetSecretChannelRolesBody as DsRequest>::PATH, post(secret_channels::set_roles))
         .route(<pollis_api::ingest::RegisterChannelKeyBody as DsRequest>::PATH, post(ingest::register_channel_key))
         // Channel categories and order (#2031).
         .route(<channel_order::MoveChannelBody as DsRequest>::PATH, post(channel_order::move_channel))
@@ -504,6 +506,11 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<aliases::SetGroupAliasBody as DsRequest>::PATH, post(aliases::set_group_alias))
         .route(<aliases::ResetGroupAliasBody as DsRequest>::PATH, post(aliases::reset_group_alias))
         .route(<aliases::GroupAliasesBody as DsRequest>::PATH, post(aliases::read_group_aliases))
+        .route(<pollis_api::roles::CreateGroupRoleBody as DsRequest>::PATH, post(roles::create_role))
+        .route(<pollis_api::roles::UpdateGroupRoleBody as DsRequest>::PATH, post(roles::update_role))
+        .route(<pollis_api::roles::DeleteGroupRoleBody as DsRequest>::PATH, post(roles::delete_role))
+        .route(<pollis_api::roles::GroupRoleMembersBody as DsRequest>::PATH, post(roles::set_members))
+        .route(<pollis_api::roles::GroupRolesBody as DsRequest>::PATH, post(roles::read_roles))
         .route(<aliases::MyAliasesBody as DsRequest>::PATH, post(aliases::read_my_aliases))
         // Pinned messages (#99): ciphertext only.
         .route(<pins::UpsertPinKeystateBody as DsRequest>::PATH, post(pins::upsert_keystate))
@@ -522,6 +529,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<ingest::MoveInviteBody as DsRequest>::PATH, post(ingest::set_invite))
         .route(<ingest::IngestFetchBody as DsRequest>::PATH, post(ingest::fetch))
         .route(<ingest::IngestPinsBody as DsRequest>::PATH, post(ingest::fetch_pins))
+        .route(<ingest::IngestReactionsBody as DsRequest>::PATH, post(ingest::fetch_reactions))
         .route(<ingest::DiscordClaimRoleBody as DsRequest>::PATH, post(ingest::claim_role))
         .route(<ingest::RelayRegisterWriterBody as DsRequest>::PATH, post(ingest::relay_register))
         .route(<ingest::RelayBindServerBody as DsRequest>::PATH, post(ingest::relay_bind))
@@ -532,6 +540,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<ingest::RelayAttachmentClaimBody as DsRequest>::PATH, post(ingest::relay_attachment_claim))
         .route(<ingest::RelayAttachmentRegisterBody as DsRequest>::PATH, post(ingest::relay_attachment_register))
         .route(<ingest::RelayFinishBody as DsRequest>::PATH, post(ingest::relay_finish))
+        .route(<pollis_api::roles::RelayMemberRolesBody as DsRequest>::PATH, post(roles::relay_member_roles))
         // The Vault (#107).
         .route(<vault::SaveVaultMessageBody as DsRequest>::PATH, post(vault::save_vault_message))
         .route(<vault::DeleteVaultMessageBody as DsRequest>::PATH, post(vault::delete_vault_message))

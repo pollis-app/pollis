@@ -23,6 +23,7 @@ import { botQueryKeys } from './queries/useBots';
 import { botAppQueryKeys } from './queries/useBotApps';
 import { blocksQueryKeys } from './queries/useBlocks';
 import { aliasQueryKeys, channelAliasName } from './queries/useGroupAliases';
+import { roleQueryKeys } from './queries/useGroupRoles';
 import { notify, setNotifyPrefs, setMutedChannels, loadDeviceCallRingtone } from '../utils/notify';
 import { logIgnored } from '../utils/log';
 import { runMessageWake, type WakeFresh } from '../utils/messageWake';
@@ -127,6 +128,11 @@ type RealtimeEvent =
   | {
     // #1182: a host joined one of this admin's bots; DS-only.
     type: 'bots_changed';
+    group_id: string;
+  }
+  | {
+    // #294: a group's roles or their members changed; DS-only.
+    type: 'roles_changed';
     group_id: string;
   }
   | {
@@ -274,6 +280,8 @@ export function useLiveKitRealtime() {
   }, [groupsWithChannels, dmConversations, currentUser?.id]);
 
   const roomNameMapRef = useRef<Map<string, string>>(new Map());
+  // The channel whose ingest covers each group or secret-channel room; a DM's room is its own.
+  const roomChannelMapRef = useRef<Map<string, string>>(new Map());
   // Bare channel names, for "Alice in #general" (#2531).
   const channelNameMapRef = useRef<Map<string, string>>(new Map());
   // The channels this account can see: a mention for any other is dropped.
@@ -282,17 +290,20 @@ export function useLiveKitRealtime() {
     const map = new Map<string, string>();
     const channelNames = new Map<string, string>();
     const channelIds = new Set<string>();
+    const roomChannels = new Map<string, string>();
     if (groupsWithChannels) {
       for (const group of groupsWithChannels) {
         for (const channel of group.channels) {
           map.set(channel.id, `${group.name} / #${channel.name}`);
           channelNames.set(channel.id, channel.name);
           channelIds.add(channel.id);
+          roomChannels.set(channel.visibility === 'secret' ? channel.id : group.id, channel.id);
         }
       }
     }
     channelNameMapRef.current = channelNames;
     knownChannelIdsRef.current = channelIds;
+    roomChannelMapRef.current = roomChannels;
     if (dmConversations) {
       for (const conv of dmConversations) {
         map.set(conv.id, conv.user2_identifier);
@@ -402,12 +413,14 @@ export function useLiveKitRealtime() {
     const ingestAndInvalidate = (
       channelId: string | null,
       conversationId: string | null,
+      missed = false,
     ): Promise<WakeFresh[] | null> => {
       const targetId = channelId ?? conversationId;
       if (!targetId) {
         return Promise.resolve(null);
       }
-      const command = channelId ? 'ingest_channel_envelopes' : 'ingest_dm_envelopes';
+      const channelCommand = missed ? 'ingest_missed_channel_envelopes' : 'ingest_channel_envelopes';
+      const command = channelId ? channelCommand : 'ingest_dm_envelopes';
       const args = channelId
         ? { userId: currentUser.id, channelId }
         : { userId: currentUser.id, dmChannelId: conversationId };
@@ -437,6 +450,70 @@ export function useLiveKitRealtime() {
             queryKey: messageQueryKeys.threadSummaries(targetId),
           });
         });
+    };
+
+    const notifyMention = (
+      category: 'all_mention' | 'user_mention',
+      channelId: string,
+      senderUsername: string,
+      cooldownKey?: string,
+    ) => {
+      const bodyKey = category === 'all_mention' ? 'chat:notify.allMentionBody' : 'chat:notify.userMentionBody';
+      notify(category, {
+        roomId: channelId,
+        cooldownKey,
+        title: roomNameMapRef.current.get(channelId) ?? i18n.t('chat:notify.mentionTitle'),
+        body: i18n.t(bodyKey, { name: senderUsername }),
+        senderUsername,
+      });
+    };
+
+    // The wake names no sender and may be a receipt (#1628): announce only what the ingest
+    // reports as news. A channel ingest covers the whole group, so siblings may report too.
+    // `missed`: the catch-up after an outage. Every room reconnects at once, so its conversations
+    // share one sound and banner, and it stands in for the mention pings lost meanwhile (#2593).
+    const wakeMessages = async (
+      channelId: string | null,
+      conversationId: string | null,
+      missed = false,
+    ): Promise<void> => {
+      await runMessageWake({
+        ingest: () => ingestAndInvalidate(channelId, conversationId, missed),
+        // The ingest's own `finally` already invalidated the counts.
+        refreshUnread: () => {},
+        selfId: currentUserIdRef.current,
+        // #2056: "on screen" means actively read; a blurred, hidden or idle window still alerts.
+        isSelected: (id) =>
+          userActivityStore.isActive &&
+          (id === selectedChannelIdRef.current || id === selectedConversationIdRef.current),
+        announce: async (m) => {
+          const handle = m.sender_username ?? i18n.t('nav:statusBar.someone');
+          // A channel message names the sender as its group shows them (#2003); a DM, by main profile.
+          const senderUsername = channelId
+            ? await channelAliasName(queryClientRef.current, currentUser.id, m.conversation_id, m.sender_id, handle)
+            : handle;
+          if (m.mention) {
+            // Someone named this user: other missed messages must not hold that back.
+            const cooldownKey = m.mention === 'user' ? 'reconnect-mention' : 'reconnect';
+            notifyMention(`${m.mention}_mention`, m.conversation_id, senderUsername, cooldownKey);
+            return;
+          }
+          const title =
+            roomNameMapRef.current.get(m.conversation_id) ?? i18n.t('chat:notify.newMessageTitle');
+          const body = i18n.t('chat:notify.newMessageBody', { name: senderUsername });
+          notify(conversationId ? 'direct_message' : 'channel_message', {
+            roomId: m.conversation_id,
+            cooldownKey: missed ? 'reconnect' : undefined,
+            title,
+            body,
+            senderUsername,
+          });
+        },
+      });
+      // A message sent or received moves its DM to the top (#1838), whether or not it alerted.
+      if (conversationId) {
+        await refreshDMActivity(queryClientRef.current, currentUser.id, [conversationId]);
+      }
     };
 
     channel.onmessage = async (event) => {
@@ -601,10 +678,11 @@ export function useLiveKitRealtime() {
         void flushOutbox(queryClientRef.current);
         // #2469: lists and pages served offline catch up now.
         retryDsIfOffline(queryClientRef.current);
-        // #1628: reads made elsewhere during the outage; the nudge for them was lost too.
-        void refreshReadCursors(queryClientRef.current, currentUser.id);
         // #2482: verifications made elsewhere during the outage.
         void refreshVerifications(queryClientRef.current, currentUser.id);
+        // #1628: reads made elsewhere during the outage; the nudge for them was lost too. Awaited,
+        // so a message already read on the phone does not alert below.
+        const cursorsRead = refreshReadCursors(queryClientRef.current, currentUser.id).catch(logIgnored);
         // Catch up welcomes and commits missed during the outage (#371). Inbox rooms have no MLS group.
         try {
           await invoke('poll_mls_welcomes', { userId: currentUser.id });
@@ -612,13 +690,18 @@ export function useLiveKitRealtime() {
           console.warn('[realtime] reconnect: poll_mls_welcomes failed:', err);
         }
         if (!event.room_id.startsWith('inbox-')) {
-          try {
+          await cursorsRead;
+          // The wake-ups for messages sent meanwhile were lost: this is their wake.
+          const channelId = roomChannelMapRef.current.get(event.room_id) ?? null;
+          if (channelId || roomNameMapRef.current.has(event.room_id)) {
+            await wakeMessages(channelId, channelId ? null : event.room_id, true);
+          } else {
             await invoke('process_pending_commits', {
               conversationId: event.room_id,
               userId: currentUser.id,
+            }).catch((err) => {
+              console.warn('[realtime] reconnect: process_pending_commits failed:', err);
             });
-          } catch (err) {
-            console.warn('[realtime] reconnect: process_pending_commits failed:', err);
           }
           // The replayed envelopes' wake-ups were lost, so refresh all messages.
           queryClientRef.current.invalidateQueries({ queryKey: messageQueryKeys.all });
@@ -647,6 +730,11 @@ export function useLiveKitRealtime() {
         queryClientRef.current.invalidateQueries({ queryKey: botQueryKeys.all });
         // #2005: an approval or the runtime's report changed; the bot's App section re-reads.
         queryClientRef.current.invalidateQueries({ queryKey: botAppQueryKeys.all });
+        return;
+      }
+
+      if (event.type === 'roles_changed') {
+        queryClientRef.current.invalidateQueries({ queryKey: roleQueryKeys.group(event.group_id) });
         return;
       }
 
@@ -879,14 +967,7 @@ export function useLiveKitRealtime() {
           event.sender_id,
           event.sender_username ?? i18n.t('nav:statusBar.someone'),
         );
-        const title = roomNameMapRef.current.get(event.channel_id) ?? i18n.t('chat:notify.mentionTitle');
-        const bodyKey = event.type === 'all_mention' ? 'chat:notify.allMentionBody' : 'chat:notify.userMentionBody';
-        notify(event.type, {
-          roomId: event.channel_id,
-          title,
-          body: i18n.t(bodyKey, { name: senderUsername }),
-          senderUsername,
-        });
+        notifyMention(event.type, event.channel_id, senderUsername);
         return;
       }
 
@@ -900,38 +981,7 @@ export function useLiveKitRealtime() {
         return;
       }
 
-      // The wake names no sender and may be a receipt (#1628): announce only what the ingest
-      // reports as news. A channel ingest covers the whole group, so siblings may report too.
-      await runMessageWake({
-        ingest: () => ingestAndInvalidate(channelId, conversationId),
-        // The ingest's own `finally` already invalidated the counts.
-        refreshUnread: () => {},
-        selfId: currentUserIdRef.current,
-        // #2056: "on screen" means actively read; a blurred, hidden or idle window still alerts.
-        isSelected: (id) =>
-          userActivityStore.isActive &&
-          (id === selectedChannelIdRef.current || id === selectedConversationIdRef.current),
-        announce: async (m) => {
-          const handle = m.sender_username ?? i18n.t('nav:statusBar.someone');
-          // A channel message names the sender as its group shows them (#2003); a DM, by main profile.
-          const senderUsername = channelId
-            ? await channelAliasName(queryClientRef.current, currentUser.id, m.conversation_id, m.sender_id, handle)
-            : handle;
-          const title =
-            roomNameMapRef.current.get(m.conversation_id) ?? i18n.t('chat:notify.newMessageTitle');
-          const body = i18n.t('chat:notify.newMessageBody', { name: senderUsername });
-          notify(conversationId ? 'direct_message' : 'channel_message', {
-            roomId: m.conversation_id,
-            title,
-            body,
-            senderUsername,
-          });
-        },
-      });
-      // A message sent or received moves its DM to the top (#1838), whether or not it alerted.
-      if (conversationId) {
-        await refreshDMActivity(queryClientRef.current, currentUser.id, [conversationId]);
-      }
+      await wakeMessages(channelId, conversationId);
     };
 
     invoke('subscribe_realtime', { onEvent: channel }).catch((err) => {

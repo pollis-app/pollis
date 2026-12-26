@@ -154,9 +154,33 @@ pub(crate) fn record_received(conn: &rusqlite::Connection, id: &str, group_id: &
         crate::diag!("[discord_claim] {group_id}: record {id} did not verify; dropped");
         return;
     };
-    if let Err(e) = store(conn, group_id, &record) {
-        crate::diag!("[discord_claim] {group_id}: record {id} not stored: {e}");
+    match store(conn, group_id, &record) {
+        Ok(0) => {}
+        Ok(_) => stored_new(conn, group_id, &record, bytes),
+        Err(e) => crate::diag!("[discord_claim] {group_id}: record {id} not stored: {e}"),
     }
+}
+
+/// A record new on this device: the member it links owes their alias from Discord (#1180), and
+/// a claim's guild proof brings the claimer's server profile, which that alias is made from
+/// when nothing of theirs was imported. Best effort, as the alias is.
+fn stored_new(conn: &rusqlite::Connection, group_id: &str, record: &Stored, bytes: &[u8]) {
+    if let Stored::Claim { discord_user_id, iat, .. } = record {
+        let profile = match serde_json::from_slice::<WireRecord>(bytes) {
+            Ok(WireRecord::Claim { attestation, .. }) => {
+                verify_attestation(&attestation).and_then(|a| a.guild).and_then(|g| g.profile)
+            }
+            _ => None,
+        };
+        if let Some(p) = profile {
+            if let Err(e) =
+                crate::commands::discord_move::profiles::note_claimed(conn, group_id, discord_user_id, &p, *iat)
+            {
+                crate::diag!("[discord_claim] {group_id}: claimer's profile not kept: {e}");
+            }
+        }
+    }
+    crate::commands::discord_move::alias::owe(conn, group_id, record);
 }
 
 fn load(conn: &rusqlite::Connection, group_id: &str) -> rusqlite::Result<Vec<Stored>> {
@@ -493,9 +517,10 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
         }
         joined = true;
         admin = made_admin;
-    } else if att.guild.as_ref().is_some_and(|g| g.manage || !g.channels.is_empty()) {
+    } else if att.guild.is_some() {
         // A member who manages the moving server becomes an admin, and (#2555) one who could
-        // view a private channel on Discord joins its secret channel here.
+        // view a private channel on Discord joins its secret channel here. Every member joins
+        // the tags of the roles they hold there, and later role changes on Discord follow (#294).
         let body = pollis_api::ingest::DiscordClaimRoleBody {
             group_id: entry.group_id.clone(),
             proof: proof.clone(),
@@ -510,6 +535,10 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
     if let Some(g) = att.guild.as_ref().filter(|g| !g.channels.is_empty()) {
         join_secret_channels(state, &entry.group_id, &entry.user_id, &g.channels).await;
     }
+    // #2581: and the ones its roles brought them into (a role given to a secret channel).
+    if att.guild.is_some() {
+        crate::commands::groups::join_unjoined_secret_channels(state, &entry.group_id, &entry.user_id).await;
+    }
     let conversation_id = claim_channel(state, &entry.group_id, &entry.user_id, entry.conversation_id.as_deref()).await?;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     let found = |c: &DiscordClaim| DiscordClaim { group_id: entry.group_id.clone(), joined, admin, ..c.clone() };
@@ -521,6 +550,8 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
     }
     let record = WireRecord::Claim { v: 1, attestation: token.to_string(), r: B64.encode(entry.r) };
     let id = post(state, &entry.group_id, &conversation_id, &entry.user_id, &record).await?;
+    // Their alias from Discord (#1180), now if this device holds their imported messages.
+    crate::commands::discord_move::alias::apply_owed(state, &entry.group_id, &entry.user_id).await;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     claims
         .iter()
@@ -614,7 +645,9 @@ pub(crate) async fn post(
     }
     with_db(state, |conn| {
         if let Some(stored) = check(&id, group_id, user_id, &bytes) {
-            store(conn, group_id, &stored)?;
+            if store(conn, group_id, &stored)? > 0 {
+                stored_new(conn, group_id, &stored, &bytes);
+            }
         }
         Ok(())
     })

@@ -87,6 +87,11 @@ pub async fn ingest_channel_envelopes(user_id: String, channel_id: String, state
 }
 
 #[tauri::command]
+pub async fn ingest_missed_channel_envelopes(user_id: String, channel_id: String, state: State<'_, Arc<AppState>>) -> Result<Vec<pollis_core::commands::messages::MissedNews>> {
+    pollis_core::commands::messages::ingest_missed_channel_envelopes(user_id, channel_id, &state).await
+}
+
+#[tauri::command]
 pub async fn ingest_dm_envelopes(user_id: String, dm_channel_id: String, state: State<'_, Arc<AppState>>) -> Result<Vec<ChannelMessage>> {
     pollis_core::commands::messages::ingest_dm_envelopes(user_id, dm_channel_id, &state).await
 }

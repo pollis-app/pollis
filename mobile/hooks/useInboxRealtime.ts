@@ -15,6 +15,7 @@ import { groupQueryKeys, useUserGroupsWithChannels } from "./queries/useUserGrou
 import { groupInviteQueryKeys } from "./queries/useGroupInvites";
 import { secretChannelQueryKeys } from "./queries/useSecretChannels";
 import { aliasQueryKeys } from "./queries/useGroupAliases";
+import { roleQueryKeys } from "./queries/useGroupRoles";
 import { botQueryKeys } from "./queries/useBots";
 import { discordMoveQueryKeys } from "./queries/useDiscordMove";
 import { botAppQueryKeys } from "./queries/useBotApps";
@@ -171,6 +172,13 @@ export function useInboxRealtime() {
           });
           // Someone joined or left a secret channel (#2555): its member page re-reads.
           void qc.invalidateQueries({ queryKey: secretChannelQueryKeys.all });
+          // #2581: a role may have brought us into one of the group's secret channels; join its
+          // MLS group from this device now rather than waiting for the next sender.
+          if (event.group_id && userId) {
+            void invoke("join_new_secret_channels", { groupId: event.group_id, userId })
+              .catch((e: unknown) => console.warn("[realtime] join_new_secret_channels failed:", e))
+              .then(() => qc.invalidateQueries({ queryKey: groupQueryKeys.all }));
+          }
           break;
         case "all_mention":
         case "user_mention": {
@@ -211,6 +219,10 @@ export function useInboxRealtime() {
           void qc.invalidateQueries({ queryKey: botQueryKeys.all });
           // #2005: an approval or the runtime's report changed; the bot's App section re-reads.
           void qc.invalidateQueries({ queryKey: botAppQueryKeys.all });
+          break;
+        case "roles_changed":
+          // #294: an admin changed this group's roles; the roles pages, the composer and mentions re-read.
+          void qc.invalidateQueries({ queryKey: roleQueryKeys.group(event.group_id) });
           break;
         case "discord_move_status":
           // #1180: a move's progress or state changed; the open Bring in history page redraws.

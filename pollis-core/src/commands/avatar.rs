@@ -53,7 +53,8 @@ pub struct AvatarKey {
     pub ext: String,
 }
 
-fn is_hex64(s: &str) -> bool {
+/// Lower-case hex of a SHA-256 digest.
+pub(crate) fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
@@ -171,6 +172,11 @@ fn has_transparency(img: &image::DynamicImage) -> bool {
 /// Encode as JPEG, or PNG when the image has transparency. Returns `(bytes, ext)`.
 /// Re-encoding writes no metadata, so EXIF never leaves the device.
 fn encode(img: &image::DynamicImage) -> Result<(Vec<u8>, &'static str)> {
+    encode_with_icc(img, None)
+}
+
+/// [`encode`], keeping a JPEG's colour profile (`icc`); no other metadata is written.
+pub(crate) fn encode_with_icc(img: &image::DynamicImage, icc: Option<Vec<u8>>) -> Result<(Vec<u8>, &'static str)> {
     let mut out = Vec::new();
     if has_transparency(img) {
         img.to_rgba8()
@@ -180,6 +186,9 @@ fn encode(img: &image::DynamicImage) -> Result<(Vec<u8>, &'static str)> {
     }
     let rgb = img.to_rgb8();
     let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY);
+    if let Some(icc) = icc {
+        let _ = image::ImageEncoder::set_icc_profile(&mut enc, icc);
+    }
     enc.encode_image(&rgb)
         .map_err(|e| Error::Other(anyhow::anyhow!("encode jpeg: {e}")))?;
     Ok((out, "jpg"))

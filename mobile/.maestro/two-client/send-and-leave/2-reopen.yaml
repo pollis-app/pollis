@@ -1,0 +1,21 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# Back in the app: the message is there and does not read "Not sent".
+- launchApp:
+    stopApp: false
+- runFlow: ../../subflows/unlock-if-locked.yaml
+- runFlow:
+    when:
+      notVisible:
+        id: "input-composer"
+    commands:
+      - tapOn:
+          id: "tab-direct"
+      - tapOn:
+          id: "row-dm-.*"
+- extendedWaitUntil:
+    visible: ".*: ${TEXT}, .*"
+    timeout: 20000
+- assertNotVisible: ".*Not sent.*"

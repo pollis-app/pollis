@@ -58,6 +58,7 @@ test("a wire origin is read only when it is whole and from a known source", () =
     reply_to: null,
     thread_parent: null,
     reactions: [],
+    author_avatar: null,
     claimed_user_id: null,
     on_pollis: null,
   });
@@ -196,4 +197,20 @@ test("a moved group's origin carries its claimant and whether the author is on P
   assert.equal(isMovedIn({ sender_id: "discord-import", origin: null }), false);
   assert.equal(originBadgeKeys({ source: "discord" }).label, "import:move.label.from");
   assert.equal(originBadgeKeys({ source: "slack" }).terminal, "chat:forwarded.badgeTerminal");
+});
+
+test("a moved group's author picture is read only when it is a whole shared-object reference (#1180)", () => {
+  const base = { source: "discord", author_id: "1", author_name: "Ann", message_id: "9", sent_at: 1 };
+  const avatar = { object_key: "media/v2-" + "a".repeat(64) + ".enc", content_hash: "v2-" + "a".repeat(64), sha256: "b".repeat(64), content_type: "image/png" };
+  assert.deepEqual(originFromWire({ ...base, author_avatar: avatar })?.author_avatar, avatar);
+  assert.equal(originFromWire(base)?.author_avatar, null);
+  for (const bad of [
+    { ...avatar, content_hash: "f".repeat(64) },
+    { ...avatar, sha256: "short" },
+    { ...avatar, content_type: "text/html" },
+    { ...avatar, object_key: "" },
+    "v2-x",
+  ]) {
+    assert.equal(originFromWire({ ...base, author_avatar: bad })?.author_avatar, null, JSON.stringify(bad));
+  }
 });

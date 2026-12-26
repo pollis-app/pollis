@@ -13,6 +13,14 @@
 //   and one the move could not bring reads as its plain shortcode.
 // - Pins: a message pinned on Discord is pinned in Pollis (an admin's device applied it), listed
 //   under its Discord author, and its row's menu offers Unpin.
+// - Reactions: a message's Discord reactions show as counts, one pill per emoji with the Pollis
+//   ones; reacting with the same emoji adds to its pill, and "View reactions" counts the Discord
+//   ones without naming anyone.
+// - Authors' pictures: an unclaimed author is drawn with their picture in the Discord server, which
+//   the move stored in Pollis and the app opens like a shared file; without one, their letter.
+// - Roles as tags (#294): the server's roles came across as the group's tags, marked "From
+//   Discord", mentionable as on Discord; a member's claim puts them in the tags of the roles they
+//   hold there, and the tag's page lists them.
 
 import { test, expect, type Page } from "./lib/zero-loss";
 
@@ -30,6 +38,16 @@ const DRAGON_HASH = "d".repeat(64);
 const MOVED_EMOJI = [
   { group_id: "g_work", group_name: "Work", shortcode: "dragon_2", content_hash: DRAGON_HASH, content_type: "image/webp", animated: false, size_bytes: 900, created_by: "u_me" },
 ];
+
+// Ann's picture in the Discord server, as the core gives it (a shared object), and the file the
+// media server serves for it (an 8 × 8 PNG).
+const ANN_AVATAR = {
+  object_key: `media/v2-${"a".repeat(64)}.enc`,
+  content_hash: `v2-${"a".repeat(64)}`,
+  sha256: "b".repeat(64),
+  content_type: "image/png",
+};
+const PNG_8 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4EaCBFTEMLQkAaplQAc/OcKAAAAAASUVORK5CYII=";
 
 const SKINS = ["modern", "terminal"] as const;
 type Skin = (typeof SKINS)[number];
@@ -92,7 +110,7 @@ const AUTHORS = [
   { source: "discord", external_id: "2003", display_name: "Deleted User", message_count: 2, claimed_by: null, assigned_by_admin: false, deleted: true },
 ];
 
-function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvite?: boolean; mine?: boolean } = {}) {
+function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvite?: boolean; mine?: boolean; avatar?: boolean } = {}) {
   const role = opts.role ?? "admin";
   return {
     session: ME,
@@ -107,18 +125,26 @@ function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvit
     },
     messages: {
       [GENERAL]: [
-        imported(GENERAL, "m_ann", 0, "first post on the old server", origin("2001", "Ann", 0)),
+        imported(GENERAL, "m_ann", 0, "first post on the old server", origin("2001", "Ann", 0, opts.avatar ? { author_avatar: ANN_AVATAR } : {})),
         imported(GENERAL, "m_bo", 1, "bo was here", origin("2002", "Bo", 1, { claimed_user_id: CARA, on_pollis: true })),
         imported(GENERAL, "m_mine", 2, "mine from back then", origin("2004", "mia_on_discord", 2, opts.mine ? { claimed_user_id: ME.id, on_pollis: true } : {})),
         imported(GENERAL, "m_emoji", 3, `here be <:dragon_2:${DRAGON_HASH}> and :nitro:`, origin("2001", "Ann", 3)),
       ],
     },
     customEmoji: MOVED_EMOJI,
+    mediaUrls: opts.avatar ? { [ANN_AVATAR.object_key]: PNG_8 } : {},
     discordMoves: { [WORK]: finishedStatus("Rust club") },
     importedAuthors: {
       [WORK]: [
         ...AUTHORS,
         { source: "discord", external_id: "2004", display_name: "mia_on_discord", message_count: 1, claimed_by: opts.mine ? ME.id : null, assigned_by_admin: false, deleted: false },
+      ],
+    },
+    // Discord's reactions on a moved message, merged by pollis-core with the Pollis ones.
+    reactions: {
+      m_ann: [
+        { emoji: "👍", user_ids: [CARA], count: 4, imported: 3 },
+        { emoji: "🔥", user_ids: [], count: 2, imported: 2 },
       ],
     },
     // A message pinned on Discord, as pollis-core lists it once an admin's device applied it.
@@ -174,7 +200,7 @@ function opened(page: Page): Promise<string[]> {
 }
 
 /** Discord's page goes through in the browser, and the member comes back to the app (focus). */
-async function claimReturns(page: Page, outcome: { discordUserId: string; admin?: boolean }) {
+async function claimReturns(page: Page, outcome: { discordUserId: string; admin?: boolean; roles?: string[] }) {
   const settled = await page.evaluate(
     (o) => (window as unknown as { __discordClaimReturns: (o: unknown) => number }).__discordClaimReturns(o),
     outcome,
@@ -297,6 +323,65 @@ for (const skin of SKINS) {
   });
 }
 
+test("an unclaimed author is drawn with their Discord server picture, stored in Pollis", async ({ page }) => {
+  await boot(page, "modern", { avatar: true });
+  await openChannel(page);
+  const picture = page.getByTestId("message-m_ann").getByTestId("message-source-avatar").locator("img");
+  await expect(picture).toHaveAttribute("src", PNG_8);
+  await expect.poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  // No picture came across for this author: their letter.
+  const mine = page.getByTestId("message-m_mine").getByTestId("message-source-avatar");
+  await expect(mine).toHaveText("M");
+  await expect(mine.locator("img")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/modern-author-picture.png` });
+});
+
+// The tags configure made from the server's roles (#294): Bo's claim (Cara) already put Cara in
+// @moderators; @raid-team, which anyone may mention on Discord, has nobody yet.
+const SEEDED_TAGS = [
+  { id: "t_mods", group_id: WORK, name: "moderators", mentionable: false, discord_role_id: "3001", member_ids: [CARA] },
+  { id: "t_raid", group_id: WORK, name: "raid-team", mentionable: true, discord_role_id: "3002", member_ids: [] },
+];
+
+test("the server's roles are the group's tags, and a claim puts the member in the tags of their roles", async ({ page }) => {
+  await page.addInitScript((data) => {
+    (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = data;
+  }, { ...preloadFor("modern"), groupRoles: SEEDED_TAGS });
+  await page.goto("/");
+  await expect(page.getByTestId("app-ready")).toBeAttached();
+
+  await page.getByTestId("menu-item-groups").click();
+  await page.getByTestId(`group-option-${WORK}`).click();
+  await page.getByTestId("menu-item-roles").click();
+  await expect(page.getByTestId("role-summary-moderators")).toHaveText("1 person · Only admins can mention · From Discord");
+  await expect(page.getByTestId("role-summary-raid-team")).toHaveText("0 people · From Discord");
+  await page.screenshot({ path: `${SHOTS}/modern-tags.png`, fullPage: true, animations: "disabled" });
+
+  // Mia claims her Discord account, which holds the Raid Team role.
+  await page.getByTestId(`sidebar-row-group-${WORK}`).click();
+  await page.getByTestId(`channel-option-${GENERAL}`).click();
+  await page.getByTestId("move-prompt-connect").click();
+  await expect.poll(async () => (await opened(page)).length).toBe(1);
+  expect(await claimReturns(page, { discordUserId: "2004", roles: ["3002"] })).toBe(1);
+  await expect(page.getByTestId("move-prompt-done")).toBeVisible();
+
+  await page.getByTestId(`sidebar-row-group-${WORK}`).click();
+  await page.getByTestId("menu-item-roles").click();
+  await expect(page.getByTestId("role-summary-raid-team")).toHaveText("1 person · From Discord");
+  await page.getByTestId("role-row-raid-team").click();
+  await expect(page.getByTestId("role-members-section")).toContainText("Made from a Discord role.");
+  await expect(page.getByTestId(`role-member-${ME.id}`)).toContainText("Mia");
+  await expect(page.getByTestId("role-mention-anyone")).toHaveAttribute("aria-checked", "true");
+  await page.screenshot({ path: `${SHOTS}/modern-role-from-discord.png`, fullPage: true, animations: "disabled" });
+
+  // And the moderators' tag, mentionable by admins only as on Discord, lists Cara.
+  await page.getByTestId(`sidebar-row-group-${WORK}`).click();
+  await page.getByTestId("menu-item-roles").click();
+  await page.getByTestId("role-row-moderators").click();
+  await expect(page.getByTestId(`role-member-${CARA}`)).toContainText("Cara");
+  await expect(page.getByTestId("role-mention-admins")).toHaveAttribute("aria-checked", "true");
+});
+
 test("Not now hides the prompt for good on this device", async ({ page }) => {
   await boot(page, "modern", { role: "member" });
   await page.getByTestId("menu-item-groups").click();
@@ -371,6 +456,36 @@ for (const skin of SKINS) {
     await ann.hover();
     await ann.getByTestId("message-actions-more").click();
     await expect(page.getByTestId("pin-button")).toContainText(/unpin/i);
+  });
+}
+
+for (const skin of SKINS) {
+  test(`Discord reactions are counts in the same pills as Pollis reactions — ${skin}`, async ({ page }) => {
+    await boot(page, skin);
+    await page.getByTestId("menu-item-groups").click();
+    await page.getByTestId(`group-option-${WORK}`).click();
+    await page.getByTestId(`channel-option-${GENERAL}`).click();
+    const ann = page.getByTestId("message-m_ann");
+    await expect(ann).toBeVisible();
+    const pills = ann.getByTestId("reaction-pill");
+    await expect(pills).toHaveCount(2);
+    await expect(pills.nth(0).getByTestId("reaction-count")).toHaveText("4");
+    await expect(pills.nth(1).getByTestId("reaction-count")).toHaveText("2");
+    await page.screenshot({ path: `${SHOTS}/${skin}-reactions.png` });
+    // Reacting with the same emoji adds to its pill; taking it back leaves Discord's.
+    await pills.nth(0).click();
+    await expect(pills.nth(0).getByTestId("reaction-count")).toHaveText("5");
+    await expect(pills.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await pills.nth(0).click();
+    await expect(pills.nth(0).getByTestId("reaction-count")).toHaveText("4");
+    // A Discord-only pill is a pill like any: a tap adds the member's own reaction.
+    await pills.nth(1).click();
+    await expect(pills.nth(1).getByTestId("reaction-count")).toHaveText("3");
+    // "View reactions" counts Discord's reactors without naming anyone.
+    await pills.nth(1).click({ button: "right" });
+    await expect(page.getByTestId("reaction-breakdown")).toBeVisible();
+    await expect(page.getByTestId("reaction-breakdown-imported")).toHaveText("2 reactions from Discord");
+    await expect(page.getByTestId("reaction-breakdown-row")).toHaveCount(1);
   });
 }
 

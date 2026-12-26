@@ -10,7 +10,8 @@ import { Icon } from "../icons";
 import { ErrorText, Hint } from "./FormBits";
 import { MemberPicker } from "./MemberPicker";
 import { semantic, type as ty, space } from "../../theme/tokens";
-import { useCreateChannel, useGroupMembers } from "../../hooks/queries";
+import { useCreateChannel, useGroupMembers, useGroupRoles } from "../../hooks/queries";
+import { togglePick } from "../../lib/roles";
 import { appStore } from "../../stores/appStore";
 import type { Channel, ChannelCategory } from "../../types";
 
@@ -40,8 +41,11 @@ export function CreateChannelSheet({
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<Visibility>(isAdmin ? "public" : "secret");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // #2581: the roles it is given to (admins only).
+  const [roleIds, setRoleIds] = useState<ReadonlySet<string>>(new Set());
   const createChannel = useCreateChannel(groupId);
   const { data: roster = [] } = useGroupMembers(groupId);
+  const { data: tags = [] } = useGroupRoles(isAdmin ? groupId : null);
   const me = appStore.currentUser?.id;
   const trimmed = name.trim();
   const secret = visibility === "secret";
@@ -66,15 +70,13 @@ export function CreateChannelSheet({
   };
   const toggle = (userId: string) => {
     clearError();
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(userId)) {
-        next.delete(userId);
-      } else {
-        next.add(userId);
-      }
-      return next;
-    });
+    setPicked((prev) => togglePick(prev, userId));
+  };
+
+  // An admin may give it to roles (#2581): their people are in it now and whenever given one later.
+  const toggleRole = (roleId: string) => {
+    clearError();
+    setRoleIds((prev) => togglePick(prev, roleId));
   };
 
   const onSubmit = () => {
@@ -87,6 +89,7 @@ export function CreateChannelSheet({
         categoryId: category?.id ?? null,
         visibility,
         memberIds: secret ? [...picked] : [],
+        roleIds: secret ? [...roleIds] : [],
       },
       {
         onSuccess: (channel) => {
@@ -164,11 +167,14 @@ export function CreateChannelSheet({
         {secret ? (
           <View style={{ gap: space.sm }}>
             <Text style={ty.section}>{t("channels:secret.create.membersLabel")}</Text>
+            {/* One heading, one line on roles (#2580); desktop says the same. */}
+            <Hint>{t(isAdmin ? "channels:secret.create.membersHintRoles" : "channels:secret.create.membersHint")}</Hint>
             <MemberPicker
               roster={roster}
               me={me}
               selected={picked}
               onToggle={toggle}
+              roles={isAdmin ? { tags, selected: roleIds, onToggle: toggleRole } : undefined}
               disabled={busy}
               surface="high"
               emptyText={t("channels:secret.create.membersNone")}

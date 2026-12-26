@@ -98,6 +98,9 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 - `private` is true when `@everyone` cannot view it on Discord. Private channels propose `create`:
   a new **secret channel** (#2555), which only its members see. The admin moving it starts it;
   the people who could view it on Discord join it as each claims their account (see Claiming).
+  The move does not give it to roles (#2581): Discord's view permission also depends on member
+  overwrites, denies and Administrator, so role sync could admit someone Discord kept out. An
+  admin can give it to roles afterwards (`.codesight/wiki/roles.md`).
   A private channel never merges into a public channel (`DiscordMoveFailed`), and a public one
   proposes a merge only into a public channel.
 - `retention_warning` is set when the group's message retention would delete history the server
@@ -110,7 +113,8 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 
 Creates the `create` channels (in a category named after the Discord category, when it has one),
 creates the group's Discord invite link, brings the server's custom emoji into the group (see
-"Custom emoji"), sends the channel and emoji maps to the relay and starts the copy. Returns the
+"Custom emoji") and its roles in as the group's roles (see "Discord roles come across as roles"), sends the channel and emoji
+maps to the relay and starts the copy. Returns the
 status (state `copying`). A channel left out of `mapping` is skipped.
 
 ### `discord_move_status({ groupId })` (any member)
@@ -224,7 +228,9 @@ status (state `finished`).
     existing invite-link redemption, gated on the proof) and they join the MLS tree as a link
     redeemer does.
   - Discord owners and holders of Administrator or Manage Server become Pollis admins
-    (`admin: true`), whether they just joined or were already members.
+    (`admin: true`), whether they just joined or were already members, so they are in the
+    group's built-in Admin role (`.codesight/wiki/roles.md`). A Discord role's name never
+    decides it.
   - The guild proof also lists, as `channels`, the Pollis ids of the move's private Discord
     channels this person could view there (#2555), worked out by the relay as Discord does
     (owner, Administrator, `@everyone`, role overwrites together, then the member's own). The DS
@@ -241,28 +247,53 @@ status (state `finished`).
     record only sealed to its registered key. Only the channel's members (later joiners
     through the ring's history) derive it. The relay keeps that key for the whole move, so a
     member removed from the channel can open what is imported after the removal.
+  - The guild proof also lists, as `roles`, the Discord roles this person holds there (#294):
+    role ids, `@everyone` and managed roles left out. The DS puts them in the group's roles made
+    from those, on the invite redemption and on `/v1/ingest/claim-role` (which the app now
+    calls for every member whose claim has a guild proof), and remembers which Discord account
+    they claimed, so later role changes follow (see "Discord roles come across as roles").
 - `preview_group_invite_link({ token })` now returns
   `{ group_name, discord: { group_id, server_name } | null }`. A non-null `discord` means the link
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
   `redeem_group_invite_link` on such a link fails with `DiscordProofRequired`.
 - `discord_claims`, `discord_claim_withdraw`, `discord_claim_cancel`: unchanged.
+- The guild proof also carries, as `profile`, the claimer's name and picture in the server,
+  read from the same Get Guild Member call: `{ name, avatar?: { id, sha256 } }`, the name as an
+  imported author's (server nickname, else global name, else username) and the picture the
+  server picture, else their own, stored by the relay as an imported author's is (fetched from
+  Discord's CDN once, sealed as a shared object, stored through the DS as the group's ingest
+  writer, `claim_avatar` on the `Move` object; the DS's lease holds it for 30 days, long enough
+  for the claimer's device to copy it). Apps never load it from Discord. The DS ignores
+  `profile`. Every app in the stores refuses an attestation longer than 1024 characters
+  (`MAX_ATTESTATION_LEN`), so the relay leaves out the picture, then the whole profile, when a
+  claimer's roles and channels leave no room; older apps ignore the field.
+- A claim also sets the claimer's group alias to their Discord name and picture in the server,
+  once (see "Alias from Discord").
 
 ### `imported_authors({ groupId })` (any member)
 
 ```ts
 [{ source: "discord", external_id: string, display_name: string, message_count: number,
-   claimed_by: string | null, assigned_by_admin: boolean, deleted: boolean }]
+   claimed_by: string | null, assigned_by_admin: boolean, deleted: boolean,
+   avatar?: { object_key, content_hash, sha256, content_type } }]
 ```
 
 Distinct authors of the group's imported messages on this device, bots excluded, most messages
-first. `claimed_by` is the Pollis user the messages are attributed to (an accepted claim, else the
+first. `display_name` and `avatar` are the author's newest server profile (see "Imported
+authors"); `avatar` is absent when there is none. `claimed_by` is the Pollis user the messages are attributed to (an accepted claim, else the
 latest admin assignment), `assigned_by_admin` says which. `deleted`: Discord's "Deleted User".
 
 ### `assign_imported_author({ groupId, source, externalId, userId })` (admins)
 
 Attributes `externalId`'s messages to member `userId`. It is a record posted into the group (as a
 claim is), so every member sees who assigned what. An accepted claim by the author themself takes
-precedence over an assignment. Pass `userId: null` to clear the assignment.
+precedence over an assignment. Pass `userId: null` to clear the assignment. The assigned member's
+own device then sets their group alias from Discord, once (see "Alias from Discord").
+
+While the bot is in the server (states `review` to `live`), the admin's device also asks the relay
+for the author's roles (`/v1/moves/member-roles`) and adds `userId` to the group's roles made from
+them (#294). Best-effort: the assignment stands if that fails, and clearing an assignment takes no
+one out of a role (an admin does that on the role's page).
 
 ### Messages
 
@@ -270,9 +301,16 @@ precedence over an assignment. Pass `userId: null` to clear the assignment.
 
 ```ts
 origin: { source: "discord", author_id, author_name, message_id, sent_at, edited_at?, reply_to?,
-          ..., claimed_user_id: string | null, on_pollis: boolean } | null
+          ..., claimed_user_id: string | null, on_pollis: boolean,
+          author_avatar?: { object_key, content_hash, sha256, content_type } } | null
 ```
 
+- `author_name`: the name Discord shows for the author in the server, from the newest server
+  profile this device holds (see "Imported authors"), so a rename reaches their older messages.
+- `author_avatar`: their picture in the server, a shared object stored in Pollis. Renderers open
+  it as a shared attachment (`get_media_url` / `get_media_path`, `keyScope: { kind: "content" }`)
+  for an unclaimed author, in place of the letter tile; absent, the letter. A claimed author is
+  drawn as the member, as before.
 - `claimed_user_id`: the member the author's messages are attributed to, or null.
 - `on_pollis`: `claimed_user_id` is a current member of the group. Renderers label every imported
   message "from Discord", and add "not on Pollis" when `on_pollis` is false.
@@ -288,6 +326,21 @@ origin: { source: "discord", author_id, author_name, message_id, sent_at, edited
   the group's: a member who unpins it in Pollis has the last word, and no later device pins it
   again. A message deleted on Discord loses its pin. Undo removes the pins of imported messages.
   No renderer change.
+- **Reactions.** A copied message shows its Discord reactions as counts, per emoji, and a reaction
+  change on Discord while the move is copying or live follows. They are counts, never people
+  (most Discord reactors are not on Pollis), merged with the message's Pollis reactions: one pill
+  per emoji, its `count` the Pollis reactors plus the Discord ones. `Reaction` (from
+  `get_reactions_for_messages` and `get_reactions`) gains `imported`:
+  ```ts
+  { emoji, user_ids, count, imported?: number }   // count = user_ids.length + imported
+  ```
+  Discord's emoji come first, in Discord's order, then the Pollis-only ones; a Pollis emoji and a
+  Discord one that differ only in U+FE0F share a pill. A member reacting with the same emoji adds
+  their own reaction (`add_reaction`, unchanged) and the pill counts one more; taking it back
+  leaves Discord's. The server's custom emoji are the group's `<:shortcode:hash>` tokens, as in
+  text ("Custom emoji"); another custom emoji reads `:name:`. Renderers keep `imported` in a pill
+  when they update it optimistically, and "View reactions" (desktop's panel, mobile's sheet) adds
+  a line "N reactions from Discord" to a tab that has them. Undo removes them.
 
 ### Errors
 
@@ -493,7 +546,157 @@ moved text shows them as it did on Discord.
   move never fails over an emoji. An app from before this change sends no map, and its move
   reads every custom emoji as `:name:`.
 - Undo leaves the emoji in the group (they are the group's now; an admin removes them as any
-  other). Reactions are not moved, so emoji in reactions are not either.
+  other). Reactions use the same map ("Reactions" below).
+
+### Reactions
+
+The relay cannot react in Pollis as the people who reacted on Discord, and most of them have no
+Pollis account, so a message's reactions move as counts: a **snapshot** of every emoji and its
+count, written as a record of kind `reactions` (`target_id` the message's Pollis id, sealed
+`{ v: 1, discord_message_id, reactions: [{ emoji, count }] }`, signed like any record, its time the
+relay's when it read the counts). An empty list says none are left.
+
+- **Backfill.** Discord's message objects carry `reactions` (`count`, super reactions included;
+  `emoji.id` for a custom emoji). A copied message with any gets its snapshot right after it, in
+  the same post: no extra Discord call. Each emoji is written as the app draws it: Unicode as it
+  is, a custom emoji in the move's emoji map as the group's `<:shortcode:hash>`, any other as
+  `:name:` (counts summed when two come to the same).
+- **Live.** The Gateway intent `GUILD_MESSAGE_REACTIONS` (`1 << 10`, not privileged) brings
+  `MESSAGE_REACTION_ADD`, `_REMOVE`, `_REMOVE_ALL` and `_REMOVE_EMOJI`. The Gateway module passes on
+  only which message (never the reactor, their member object or the emoji), and the `Move` object
+  notes it (`react:<channel>:<message>` → when to read it, at most `REACT_DELAY_MS` = 2 s later;
+  more changes meanwhile join it). Its alarm then reads each noted message again
+  (`GET /channels/{c}/messages/{m}`, at most `REACT_PER_STEP` = 25 a step, through the shared rate
+  limiter) and posts its snapshot, so a burst of reactions is one read and one record, and a
+  missed or reordered event cannot leave a count wrong. A message not copied (the bot's own, a
+  system message) posts nothing; one gone from Discord (404, 403) is given up; one Discord does not
+  answer is tried again, at most `REACT_MAX_TRIES` = 5 times. A note that saw more changes while its
+  message was read is read once more. The notes go at Finish and Undo. A Gateway session started
+  before this change keeps its old intents until it next identifies (a resume keeps them), so live
+  reaction changes start with the relay's next fresh session.
+- **DS.** Snapshots are kept apart from the record stream (`ingest_reaction`, migration `000076`):
+  one row per message, the newest by its signed time (an equal or older one is answered
+  `superseded`), never served by `/v1/read/ingest` nor counted in its head, so an older app never
+  meets a kind it does not know. Each row takes the next seq of the group's own reaction stream when
+  it is stored, so a replaced snapshot moves past every cursor. The catch-up's `ingest` head says
+  `reactions: <newest seq>` (over the rows the member may read: a secret channel's for its members
+  only, and, for a device that cannot show a secret channel, none of those). `POST
+  /v1/read/ingest-reactions { group_id, after_seq }` → `{ reset, records, next_seq }`, at most 200,
+  oldest first; `next_seq` is the last record's seq when the answer is full, else the newest seq
+  the member may read, so rows it may not read are passed over. A delete of the message removes its
+  row; Undo and the group's deletion remove them all. A snapshot carries no file.
+- **Devices.** After reading its records, a member's device reads the stream past its own cursor
+  (`ingest_reaction_cursor`) when the head is past it, verifies and opens each snapshot as any
+  record (one it cannot open yet is kept in `ingest_pending` and opened again with the records),
+  and stores the counts (`imported_reaction`, one row per emoji). A snapshot older than the one
+  shown (`imported_reaction_seen`), or of a message deleted on Discord, changes nothing; a delete
+  record drops the message's counts. Undo (the reset counter) and joining a secret channel read the
+  stream again from the start. Every member's device reads them, not only an admin's: they are
+  shown, not applied once like pins.
+- **What an older app does.** It reads no snapshot and shows only the Pollis reactions; the DS
+  endpoints it uses are unchanged.
+
+### Imported authors
+
+Moved messages show their author as Discord shows them in the server: the name is the server
+nickname, else the global display name, else the username; the picture is the server picture,
+else the user's own (Discord's default picture is not brought). This is for every author; a
+member who claimed, or was assigned, an author is still drawn as themself.
+
+- The relay writes the author's server profile into each message record:
+  `author.name` (that name), `author.profile_at` (when the relay read it) and `author.avatar`
+  (a file reference, or null). An older app reads `author.name` as it always did, so it shows the
+  server name for messages copied from now on, and ignores the rest.
+- The REST message list carries no member, so the backfill reads each author once with Get Guild
+  Member (no privileged intent), and keeps the profile for a day (`author:<id>` in the `Move`
+  object). Someone no longer in the server (Discord answers 404) gets their own name and picture.
+  The Gateway's `MESSAGE_CREATE` carries the member, so each live message brings its author's
+  current profile, which also replaces the kept one. Without the privileged members intent there
+  is no member-update event, so a rename reaches Pollis with that person's next message (or the
+  backfill's next read of them, a day later).
+- The picture is fetched from Discord's CDN once per picture (`<path>.png?size=128`, at most
+  1 MiB), sealed as a shared object exactly as a file is, and stored through the DS as the
+  group's ingest writer (`avatar:<path>` keeps its reference; each page claims it again, so it is
+  stored before a record names it). The record lists it among its file references, so the
+  object is held while any of that author's messages are, is deduplicated across groups, and
+  goes with Undo. Apps never load anything from Discord. A message with Discord's full 10 files
+  has no room for the reference (the DS's cap); it, and one whose picture could not be brought,
+  carries the name but no `profile_at`, so apps keep the profile they hold.
+- Each device keeps the newest profile per author and group (`ingest_author` in the local DB,
+  newest `profile_at` wins, whatever order records arrive in) and draws every message of that
+  author with it (`discord_move/profiles.rs`): `author_name` and `author_avatar` on the origin,
+  the pin list, and `imported_authors`. A secret channel's records carry the profile under the
+  channel's key, so only its members learn the profile of someone who wrote only there.
+
+### Alias from Discord
+
+When a member's Discord identity is linked to them in a moved group, by their own claim or by an
+admin's assignment, their group alias (#2003) becomes their name and picture in the Discord
+server, as their imported messages show them. It is set even when they had an alias, once per
+claim or assignment; they change it afterwards in the alias settings as any alias.
+
+- An alias is its owner's alone (the DS takes it only from them), so the member's own device sets
+  it. Each claim or assignment record a device makes or receives owes one (`discord_alias_owed`,
+  written as the record is stored, `discord_move/alias.rs`). After each catch-up of the group,
+  and right after a claim or an assignment it posts, a device applies what it owes its own
+  account: the name (characters an alias name refuses are dropped, cut to 100), and the picture,
+  opened from the shared object and uploaded as one of the member's own avatar objects (the only
+  pictures an alias may name), re-encoded as any upload. Then it forgets the record.
+- The profile comes from the claim's own guild proof (`profile`, see Claiming): every device
+  that stores the claim record keeps it as that Discord author's profile (`ingest_author`,
+  newest `profile_at` wins against the records' own, the proof's time being its signed `iat`),
+  so a claimer gets their alias right after the claim, though none of their messages were
+  imported or the history is not read yet. The proof's profile only dresses the claimer: the
+  imported authors list still counts only authors of imported messages.
+- Without a profile in the proof (a relay before it, or one that left it out to fit), a member
+  who just joined by claiming waits until the history is read, and an author with no imported
+  messages gets no alias, as before. An admin's assignment has no proof, so it always uses the
+  author's imported profile.
+- Never applied twice: a later catch-up of the same record changes nothing. A record that no
+  longer stands (withdrawn, or the author assigned to someone else since), or older than 7 days
+  when it is read (a device long offline), is dropped unapplied. Another device of the same
+  member that receives the record live sets the same alias.
+- An older app sets no alias; the member keeps theirs.
+
+### Discord roles come across as roles (#294)
+
+The server's roles become the group's own roles (`.codesight/wiki/roles.md`). They grant nothing:
+Discord's permissions are not mapped onto Pollis's. Who is a Pollis admin, and so in the group's
+built-in Admin role, comes from the claim's `manage` (owner, Administrator or Manage Server), never
+from a Discord role's name.
+
+- At configure the admin's device reads the roles from the preview (`GET /guilds/{id}` →
+  `roles`, as the relay passes them on) and makes one role per Discord role worth one: not
+  `@everyone` (its id is the server's), not one an integration manages (`managed`, or any `tags`:
+  a bot's own role, the booster role, a linked role), and not a name with nothing usable (an
+  emoji-only role). Highest role first, at most 250. The name is the Discord role's under the
+  channel-slug rule (`Raid Team` → `@raid-team`; one the group already uses gets `-2`, `-3`, …). A
+  reserved name gets `-discord` (`Admin` → `@admin-discord`, `here` → `@here-discord`): it comes
+  across as a role of its own, not merged into the built-in Admin role, because holding a role
+  called Admin on Discord is not being an admin there. `mentionable` is Discord's "Allow anyone to
+  @mention this role" (off: only the group's admins' mentions of it notify), and `discord_role_id`
+  is the Discord role (one role per Discord role and group). A configure tried again makes no
+  second role for a Discord role. Best-effort: a role the DS refuses is left out; the move never
+  fails over one. Discord roles nobody holds are kept too: telling would mean listing every
+  member, which needs the Server Members intent (an admin deletes an empty role like any other).
+- Nobody is in a role until they move: each claim's signed proof lists the Discord roles its holder
+  has (see Claiming), and the DS adds them, with `added_by` `discord`. An admin's assignment of an
+  author adds the member to the roles made from the author's Discord roles (see
+  `assign_imported_author`).
+- While the move is copying or live, a role change on Discord (`GUILD_MEMBER_UPDATE`) reaches the
+  roles of the member who claimed that account: the relay posts `/v1/relay/member-roles {
+  group_id, discord_user_id, roles }` with the writer secret; the DS finds the member it
+  remembered at their claim (`discord_move_member`), puts them in the roles made from `roles` and
+  takes them out of the other Discord-made roles where Discord put them. A row an admin added
+  stays. An account nobody claimed changes nothing, and the relay is told nothing either way. After
+  Finish or Undo the DS forgets who claimed what, and nothing follows any more.
+  **This needs the Server Members intent**, which Discord treats as privileged: the relay asks
+  for it only with `DISCORD_MEMBER_INTENT=1`, which neither config sets. It must first be
+  switched on for the application in Discord's developer portal (and, for a bot in 100 servers
+  or more, approved by Discord); asking for it otherwise closes the Gateway (4014) and stops all
+  live forwarding. Until then a role change on Discord does not reach the roles, and members
+  claim once with the Discord roles they hold then.
+- Undo leaves the roles in the group (they are the group's now, as the channels and emoji are).
 
 ### Relay ↔ DS
 
@@ -512,9 +715,11 @@ moved text shows them as it did on Discord.
 ### What the relay stores
 
 Per move (a `Move` Durable Object keyed by group id): the group ↔ server binding, the channel map,
-backfill cursors, the Discord ids of the messages it last saw pinned, the newest ingest public key, its id and signing key, job state and counters, the writer
-secret, the invite URL, and the emoji map (Discord emoji id → the group's shortcode and the picture's
-content hash). The `Guild` object holds the reverse binding. No message content, no
+backfill cursors, the Discord ids of the messages it last saw pinned, the Discord ids of the messages
+whose reactions changed and are still to be read again (never who reacted, nor with what), the newest ingest public key, its id and signing key, job state and counters, the writer
+secret, the invite URL, the emoji map (Discord emoji id → the group's shortcode and the picture's
+content hash), and each copied author's server name and picture path with the stored picture's
+reference (forgotten at Finish). The `Guild` object holds the reverse binding. No message content, no
 attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
 Finish or at once on Undo.
 
@@ -539,6 +744,7 @@ on the DS (admins only).
 | `/v1/moves/refetch` | — | `{ started, running, file_outcomes }` (counts: `brought`, `too_large`, `no_link`, `download_3xx`/`4xx`/`5xx`/`network`, `upload_failed`) |
 | `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
 | `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
+| `/v1/moves/member-roles` (#294) | `discord_user_id` | `{ roles }`: the roles they hold on the server, as a claim lists them; `[]` when they are not in it; 409 `not_linked` before Add to server or after Finish |
 | `/v1/moves/key` | admin key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` (at most 16) | `{ ok, key_id, pinned }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`; every answer has the `key_id` the relay holds and the 4 most recently `pinned` entry ids, which may sign |
 
 `GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server on the result
@@ -552,10 +758,10 @@ moves (the `DiscordApi` object's `file_outcomes`).
 The DS endpoints the relay writes through (`Audience::Relay` in `pollis-api/src/lib.rs`, writer
 secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no bearer), `/v1/relay/bind`,
 `/v1/relay/key`, `/v1/relay/link-error`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
-`/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
+`/v1/relay/attachments/register`, `/v1/relay/finish`, `/v1/relay/member-roles` (#294). The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
-`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/ingest/claim-role`, and
-`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`.
+`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/read/ingest-pins`, `/v1/read/ingest-reactions`, `/v1/ingest/claim-role`, and
+`ingest_pin_id` on `/v1/pins/pin` and `/v1/pins/unpin`, and `discord_role_id` on `/v1/roles/create` (#294).
 
 ## Testing on a device (dev only)
 
@@ -565,14 +771,16 @@ starting with 1, older than Discord itself), signing only with the dev claim key
 
 - **Add to server.** `discord_move_begin` on dev returns a page with the button **"Add Test Server"**
   (and "Use Discord instead"). Tapping it binds a fresh test server named **Test Server** (#general,
-  #announcements, a private #staff, a voice channel, a "Text Channels" category) and returns to
+  #announcements, a private #staff, a voice channel, a "Text Channels" category, and the roles
+  **Admins** and **Raid Team**, which anyone may mention) and returns to
   `pollis://discord-move?group=<id>&result=ok`. Review, configure, the copy (3 messages in each
   text channel, one each from Alice, Bob and Carol, the first in #general with a file), progress, Remind, Undo and Finish then run for real against
   the dev DS, over a fake Discord API.
 - **Claim sign-in.** For a test server, `/claim/start` shows **"Sign in as Alice"**, **"Sign in as Bob
   (admin)"** and **"Sign in as Carol"**. Tapping one signs a real attestation for the device's own
   nonce with the dev claim key and returns to `pollis://discord-claim?attestation=…`. Bob holds
-  Manage Server, so his claim makes him a Pollis admin.
+  Manage Server (the Admins role), so his claim makes him a Pollis admin and puts him in
+  `@admins`; Alice and Carol hold Raid Team, so their claims put them in `@raid-team`.
 
 ### The test peer: a group that has already moved
 
@@ -604,9 +812,19 @@ Order: the DS first (migrations `000068_discord_move`, `000069_ingest_record_sig
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
 harmless; an older DS with this relay fails every move. Pins (migration `000074_ingest_pin`) follow
 the same order: an older DS refuses a `pin` record, which stalls a move until the DS is deployed.
-The relay goes out before (or with) the
+Reactions (migration `000076_ingest_reaction`) too: an older DS refuses a `reactions` record. The
+apps that read them can ship in any order after the DS (an older one ignores them).
+Roles (migrations `000075_group_tags` and `000077_admin_role`) follow
+it too: the DS before the relay, whose claims then list roles (an older DS ignores them, so
+claims fill no roles until it is deployed) and whose role changes it accepts (an older DS answers
+`/v1/relay/member-roles` 404, which the relay ignores). An app from this change with an older
+relay makes the roles but fills none from assignments (the relay answers `/v1/moves/member-roles`
+404; the assignment itself stands). `DISCORD_MEMBER_INTENT` stays unset until the intent is on in
+Discord's developer portal (see "Discord roles come across as roles"). The relay goes out before (or with) the
 apps that send the emoji map: an older relay ignores it, so that move's emoji come into the group
-but its text keeps Discord's raw `<:name:id>`. Secrets: `docs/deployments.md` → "Secrets:
+but its text keeps Discord's raw `<:name:id>`. Imported authors' profiles need no DS change (the
+picture rides as an ordinary file reference) and no order: an older app ignores the new fields,
+and a newer app with an older relay shows what the records carry, as before. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".
 
 The dev relay calls the dev DS with its access key (`x-pollis-dev-key`, from the Secrets Store

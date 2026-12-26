@@ -55,6 +55,11 @@ export function pinId(groupId: string, channelId: string, messageId: string, pin
   return derivedId("pollis-discord-move-pin-v1", [groupId, channelId, messageId, pinned ? "1" : "0", String(ms)], ms);
 }
 
+/** A snapshot of a Discord message's reaction counts, read at `ms`. */
+export function reactionsId(groupId: string, channelId: string, messageId: string, ms: number): Promise<string> {
+  return derivedId("pollis-discord-move-reactions-v1", [groupId, channelId, messageId, String(ms)], ms);
+}
+
 export function deleteId(groupId: string, channelId: string, messageId: string, ms: number): Promise<string> {
   return derivedId("pollis-discord-move-delete-v1", [groupId, channelId, messageId], ms);
 }

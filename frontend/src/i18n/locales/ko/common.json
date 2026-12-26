@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "첨부 파일 추가",
+    "attachmentTooLarge": "{{name}}의 크기가 100MB를 넘어 보낼 수 없습니다.",
     "allMentionHint": "이 채널의 모든 사람에게 알림을 보냅니다",
     "filePickerTitle": "파일 추가",
     "inputLabel": "메시지 입력",

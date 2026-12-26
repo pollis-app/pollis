@@ -30,11 +30,14 @@
 // A claim started for a Discord server that is moving into Pollis (`g`, #1180) also says
 // whether the person is a member of that server, and whether they own it or hold Administrator
 // or Manage Server there (`guild: {id, manage}`): the proof that admits them to the moved group,
-// as an admin when they manage the server. Read with the bot, which is in the server.
+// as an admin when they manage the server. Read with the bot, which is in the server. The same
+// read gives their name and picture there (`guild.profile`), which their device makes their
+// group alias; the picture is stored through the move as an imported author's is.
 
 import { base64url } from "./crypto.ts";
 import { discord } from "./discord-api.ts";
-import { canManageGuild, canViewChannel, isSnowflake } from "./discord.ts";
+import { canManageGuild, canViewChannel, importableRoles, isSnowflake, serverProfile } from "./discord.ts";
+import { avatarPath, serverName } from "./authors.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { checkState, signState } from "./ticket.ts";
 import { callDoJson } from "./http.ts";
@@ -186,9 +189,26 @@ async function claimKey(env: Env): Promise<CryptoKey | null> {
   }
 }
 
+/**
+ * The claimer as the moving server shows them: the name (server nickname, else global name,
+ * else username) and the picture (server picture, else their own), stored in Pollis as an
+ * imported author's is. Their device sets their group alias from it, once per claim.
+ */
+export type ClaimProfile = { name: string; avatar?: { id: string; sha256: string } };
+
+/** What a claim proves about the moving server. `channels`, `roles`, `profile`: see [`guildProof`]. */
+export type GuildProof = { id: string; manage: boolean; channels?: string[]; roles?: string[]; profile?: ClaimProfile };
+
+/**
+ * The longest attestation an app accepts (`verify_attestation` in `pollis-api`, in every app in
+ * the stores). The profile is a convenience: it is left out when it would not fit.
+ */
+export const ATTESTATION_MAX_LEN = 1024;
+
+/** The signed-in user as `/users/@me` read them: the fallbacks for the server's member object. */
+export type ClaimUser = { username?: unknown; global_name?: unknown; avatar?: unknown };
+
 /** The attestation: `<payload b64url>.<signature b64url>`. */
-/** What a claim proves about the moving server. `channels`: see [`guildProof`]. */
-export type GuildProof = { id: string; manage: boolean; channels?: string[] };
 
 export async function attest(
   env: Env,
@@ -201,10 +221,26 @@ export async function attest(
   if (!key || !kid) {
     return null;
   }
-  const body: Record<string, unknown> = { v: 1, kid, discord_user_id: discordUserId, n, iat: now(env) };
-  if (guild) {
-    body.guild = guild;
+  const iat = now(env);
+  // With the profile, then without it (whole or not at all, see `claimProfile`): the first
+  // that fits an app's limit.
+  const tries = guild?.profile ? [guild.profile, undefined] : [undefined];
+  let token: string | null = null;
+  for (const p of tries) {
+    const body: Record<string, unknown> = { v: 1, kid, discord_user_id: discordUserId, n, iat };
+    if (guild) {
+      const { profile: _, ...rest } = guild;
+      body.guild = p ? { ...rest, profile: p } : rest;
+    }
+    token = await sign(key, body);
+    if (token.length <= ATTESTATION_MAX_LEN) {
+      break;
+    }
   }
+  return token;
+}
+
+async function sign(key: CryptoKey, body: Record<string, unknown>): Promise<string> {
   const payload = new TextEncoder().encode(JSON.stringify(body));
   const domain = new TextEncoder().encode(ATTESTATION_DOMAIN);
   const msg = new Uint8Array(domain.length + payload.length);
@@ -256,7 +292,7 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
   if (!user || !isSnowflake(user.id) || user.bot === true) {
     return await back(env, n, ret, { error: "failed" });
   }
-  const guild = g ? await guildProof(env, g, user.id) : null;
+  const guild = g ? await guildProof(env, g, user.id, user as ClaimUser) : null;
   if (guild === "busy") {
     return await back(env, n, ret, { error: "rate_limited" });
   }
@@ -270,10 +306,11 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
 /**
  * Whether `userId` is in server `guildId`, which must be moving into Pollis (bound here), whether
  * they manage it, and (#2555) which of the move's channels that are private on Discord they could
- * view there: the Pollis channel each went to, so the DS adds them to its secret channel.
- * `null`: not a member, or not a moving server.
+ * view there: the Pollis channel each went to, so the DS adds them to its secret channel. And
+ * their name and picture there (`profile`), for their alias; `me` fills in what the member
+ * object leaves out. `null`: not a member, or not a moving server.
  */
-export async function guildProof(env: Env, guildId: string, userId: string): Promise<GuildProof | null | "busy"> {
+export async function guildProof(env: Env, guildId: string, userId: string, me: ClaimUser = {}): Promise<GuildProof | null | "busy"> {
   if (isTestId(guildId)) {
     // A test server is never a real one: only the dev relay vouches for its members.
     const u = testSigninOn(env) ? TEST_USERS.find((x) => x.id === userId) : undefined;
@@ -294,9 +331,14 @@ export async function guildProof(env: Env, guildId: string, userId: string): Pro
   if (guild.kind !== "ok" || member.kind !== "ok") {
     return null;
   }
-  const g = guild.body as { id: string; owner_id?: string; roles?: { id: string; permissions?: string }[] };
+  const g = guild.body as { id: string; owner_id?: string; roles?: { id: string; permissions?: string; managed?: boolean; tags?: unknown }[] };
   const m = member.body as { roles?: string[] };
   const proof: GuildProof = { id: guildId, manage: canManageGuild(g, m, userId) };
+  // #294: the roles they hold there, which put them in the group's roles made from those.
+  const roles = importableRoles(g, m);
+  if (roles.length > 0) {
+    proof.roles = roles;
+  }
   const groupId = bound.body.binding.group_id;
   const channels = typeof groupId === "string" ? await viewableSecretChannels(env, guildId, groupId, g, m, userId) : [];
   if (channels === "busy") {
@@ -305,7 +347,33 @@ export async function guildProof(env: Env, guildId: string, userId: string): Pro
   if (channels.length > 0) {
     proof.channels = channels;
   }
+  const profile = typeof groupId === "string" ? await claimProfile(env, guildId, groupId, userId, member.body, me) : null;
+  if (profile) {
+    proof.profile = profile;
+  }
   return proof;
+}
+
+/**
+ * `userId`'s name and picture in the server, the picture stored through the move. Null when
+ * the picture could not be stored: as with a record whose picture could not be brought, a
+ * profile is sent whole or not at all, so a device never trades the picture it holds for none.
+ */
+async function claimProfile(env: Env, guildId: string, groupId: string, userId: string, raw: unknown, me: ClaimUser): Promise<ClaimProfile | null> {
+  const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+  const user = ((raw as { user?: unknown } | null)?.user ?? {}) as ClaimUser;
+  const member = serverProfile(raw);
+  const username = str(user.username) ?? str(me.username);
+  if (!username) {
+    return null;
+  }
+  const name = serverName(member?.nick ?? null, str(user.global_name) ?? str(me.global_name), username);
+  const path = avatarPath(guildId, userId, member, str(user.avatar) ?? str(me.avatar));
+  if (!path) {
+    return { name };
+  }
+  const stored = await callDoJson<{ ref?: { id: string; sha256: string } | null }>(env.MOVE, groupId, "claim_avatar", { path });
+  return stored.body.ref ? { name, avatar: stored.body.ref } : null;
 }
 
 /** The Pollis channels of the move's private Discord channels that `userId` could view. */

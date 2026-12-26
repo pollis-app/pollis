@@ -56,6 +56,8 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     // #2555: the account's secret-channel memberships, and the ones it left.
     "secret_channel_member",
     "secret_channel_left",
+    // #2581: a role it gave a secret channel stays, its `added_by` collapsed to the role's id.
+    "secret_channel_role",
     "mls_key_package",
     "mls_key_package_claim",
     // Commit-log-DB tables, purged by the delete handler after the main transaction.
@@ -74,6 +76,11 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "user_preferences",
     "users",
     "group_alias",
+    // #294: the account's role memberships and Discord claim memory; a role it made stays,
+    // its `created_by` blanked to the role's own id.
+    "group_tag",
+    "group_tag_member",
+    "discord_move_member",
     "vault_attachment_ref",
     "vault_message",
     // #2109: the account's pending claims on shared objects.
@@ -92,6 +99,10 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "channel_category",
     "channel_mute",
     "group_alias",
+    // #294: a group's roles, their members and who claimed what in its move.
+    "group_tag",
+    "group_tag_member",
+    "discord_move_member",
     "channels",
     "conversation_membership_version",
     "conversation_seq",
@@ -111,6 +122,8 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "secret_channel_member",
     "secret_channel_left",
     "discord_move_secret_channel",
+    // #2581: the roles a secret channel is given to.
+    "secret_channel_role",
     "mls_commit_log",
     "mls_commit_since",
     "mls_group_info",
@@ -126,6 +139,7 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "discord_move_name_owed",
     "ingest_record",
     "ingest_pin",
+    "ingest_reaction",
     "ingest_keystate",
     "ingest_entry",
     "ingest_wrap",
@@ -225,6 +239,12 @@ pub const EXEMPT_FROM_USER_PURGE: &[(&str, &str)] = &[
          it goes with its group or with Undo.",
     ),
     (
+        "ingest_reaction",
+        "Group-owned (#1180): the Discord reaction counts of the group's imported messages, \
+         sealed to its ingest key. It names no Pollis account (counts, not reactors); it goes \
+         with its message, its group or with Undo.",
+    ),
+    (
         "discord_move",
         "Group-owned (#1180): the group's move from Discord. Names no account.",
     ),
@@ -301,6 +321,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // hang on the group membership (the caller tears down any it emptied).
     conn.execute("DELETE FROM secret_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM secret_channel_left WHERE user_id = ?1", uid()).await?;
+    // #294: role memberships hang on the group membership too.
+    crate::roles::purge_user(conn, user_id).await?;
     conn.execute("DELETE FROM group_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM dm_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute(
@@ -450,7 +472,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
 
 /// Deal with the columns that name a user on a row belonging to something that
 /// outlives them: `groups.owner_id`, `dm_channel.created_by`,
-/// `dm_channel_member.added_by` and `secret_channel_member.added_by`.
+/// `dm_channel_member.added_by`, `secret_channel_member.added_by` and
+/// `secret_channel_role.added_by`.
 ///
 /// Those rows outlive the user and the columns are `NOT NULL`, so each is handed on:
 /// * **`dm_channel.created_by` is an authorization input** (`apply_remove_dm_member`).
@@ -498,6 +521,12 @@ async fn hand_over_dangling_pointers(conn: &Connection, user_id: &str) -> anyhow
     // The same audit field on a secret channel's member list (#2555).
     conn.execute(
         "UPDATE secret_channel_member SET added_by = user_id WHERE added_by = ?1",
+        uid(),
+    )
+    .await?;
+    // And on the roles a secret channel is given to (#2581): collapse to the role's own id.
+    conn.execute(
+        "UPDATE secret_channel_role SET added_by = role_id WHERE added_by = ?1",
         uid(),
     )
     .await?;
@@ -588,7 +617,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
         purge_conversation_rows(conn, channel_id).await?;
     }
     // Secret channels' rows (#2555), before the channels that own them.
-    for table in ["secret_channel_member", "secret_channel_left"] {
+    for table in ["secret_channel_role", "secret_channel_member", "secret_channel_left"] {
         conn.execute(
             &format!("DELETE FROM {table} WHERE channel_id IN (SELECT id FROM channels WHERE group_id = ?1)"),
             gid(),
@@ -614,6 +643,8 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     conn.execute("DELETE FROM group_invite_link WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM group_invite WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM group_join_request WHERE group_id = ?1", gid()).await?;
+    // Its roles (#294), before the memberships they hang on.
+    crate::roles::purge_group(conn, group_id).await?;
     conn.execute("DELETE FROM group_member WHERE group_id = ?1", gid()).await?;
     // Every alias in the group (#2003), current and former members'.
     crate::aliases::purge_aliases_where(conn, "group_id = ?1", &[group_id.to_string()]).await?;
@@ -637,6 +668,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     crate::messages::mark_released_objects(conn, &released).await?;
     conn.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_pin WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM ingest_reaction WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_keystate WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_entry WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_wrap WHERE group_id = ?1", gid()).await?;

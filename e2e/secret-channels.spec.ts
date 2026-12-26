@@ -76,7 +76,7 @@ test("create a secret channel with a member: the screen says who can see it, and
   await expect(page.getByTestId("create-channel-visibility-public")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("create-channel-visibility-public")).toContainText("Everyone in Studio can see and read it.");
   await expect(page.getByTestId("create-channel-visibility-secret")).toContainText(
-    "Only the people you add can see or read it. Others in the group, admins included, won't see it.",
+    "Only the people you add, on their own or through a role, can see or read it. Others in the group, admins included, won't see it.",
   );
   await expect(page.getByTestId("create-channel-visibility-fixed")).toHaveText("You can't change this later.");
   const [pub, sec] = [
@@ -91,10 +91,12 @@ test("create a secret channel with a member: the screen says who can see it, and
   await expect(page.getByTestId("create-channel-visibility-secret")).toHaveAttribute("aria-checked", "true");
   // The group's people, never you or a bot, by the name shown.
   const picker = page.getByTestId("create-channel-member-picker");
-  await expect(picker.getByRole("checkbox")).toHaveCount(3);
+  // People only: an admin also gets the role rows above them (#2581).
+  await expect(picker.locator('[data-testid^="create-channel-member-picker-option-"]')).toHaveCount(3);
   await expect(page.getByTestId("create-channel-member-picker-option-u_me")).toHaveCount(0);
   await expect(page.getByTestId("create-channel-member-picker-option-u_bot")).toHaveCount(0);
-  await expect(picker).toContainText("Bo Builder (@bo)");
+  await expect(page.getByTestId("create-channel-member-picker-option-u_bo")).toContainText("Bo Builder");
+  await expect(page.getByTestId("create-channel-member-picker-option-u_bo")).toContainText("@bo");
   await page.getByTestId("create-channel-member-picker-option-u_bo").click();
   await expect(page.getByTestId("create-channel-member-picker-option-u_bo")).toHaveAttribute("aria-checked", "true");
 
@@ -135,7 +137,7 @@ test("the member page lists who is in it, adds someone, and leaving takes you ou
   await expect(page.getByTestId("secret-add-form")).toBeVisible();
   await expect(page.getByTestId("secret-add-submit")).toBeDisabled();
   const picker = page.getByTestId("secret-add-picker");
-  await expect(picker.getByRole("checkbox")).toHaveCount(2);
+  await expect(picker.locator('[data-testid^="secret-add-picker-option-"]')).toHaveCount(2);
   await expect(page.getByTestId("secret-add-picker-option-u_bo")).toHaveCount(0);
   await page.getByTestId("secret-add-picker-option-u_cy").click();
   await shot(page, "secret-add");

@@ -304,6 +304,24 @@ pub async fn ds_livekit_send_data(
     ds_livekit_send_data_delivered(state, room, payload).await.map(|_| ())
 }
 
+/// [`ds_livekit_send_data`], tried once more after a transient failure: nothing else repeats a lost
+/// signal, so the other side would only learn of it at its next refresh. For signals whose
+/// receiver takes a second copy in its stride (the first may have arrived, its answer lost).
+pub async fn ds_livekit_send_data_twice(
+    state: &Arc<AppState>,
+    room: &str,
+    payload: serde_json::Value,
+) -> Result<()> {
+    match ds_livekit_send_data(state, room, payload.clone()).await {
+        Err(first) if is_transient(&first) => {
+            crate::diag!("[realtime] signal not sent, trying once more: {first}");
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            ds_livekit_send_data(state, room, payload).await
+        }
+        result => result,
+    }
+}
+
 /// [`ds_livekit_send_data`] that also says whether anyone was in the room to
 /// receive it. `true` from a DS that predates the `delivered` field.
 pub async fn ds_livekit_send_data_delivered(
@@ -727,7 +745,7 @@ async fn send_ds_resending(
 }
 
 /// A failure the next attempt might not repeat: the link or a DS 5xx, not the request.
-/// Shared by `cancel_call`'s one resend and the outbox's in-place retries (#2055).
+/// Shared by a live signal's one resend ([`ds_livekit_send_data_twice`]) and the outbox's in-place retries (#2055).
 pub(crate) fn is_transient(e: &Error) -> bool {
     match e {
         Error::Network(_) => true,

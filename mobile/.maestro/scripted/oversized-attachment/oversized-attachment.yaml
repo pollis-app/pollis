@@ -1,0 +1,53 @@
+appId: ${MAESTRO_APP_ID}
+---
+# A VIDEO OVER 100 MB IS REFUSED WHEN IT IS PICKED (#2586), in the Vault and in
+# a channel: the composer names it, no card appears, and the next pick that fits
+# attaches as usual and clears the notice.
+# Run by scripts/maestro-oversized-attachment.sh, which signs the account up and
+# seeds the video (too big to commit as a fixture) before this starts.
+
+- runFlow: ../../subflows/home.yaml
+- addMedia:
+    - "../../fixtures/media-viewer.png"
+
+# The Vault.
+- tapOn:
+    id: "tab-direct"
+- tapOn:
+    id: "row-vault"
+- assertVisible:
+    id: "screen-vault"
+- runFlow: pick-oversized.yaml
+- takeScreenshot: oversized-attachment-01-vault-refused
+- runFlow: ../../subflows/pick-newest-photo.yaml
+- assertVisible:
+    id: "composer-attachment-0"
+- assertNotVisible:
+    id: "text-attachment-notice"
+- takeScreenshot: oversized-attachment-02-vault-photo-attached
+- tapOn:
+    id: "btn-remove-attachment-0"
+
+# A channel.
+- runFlow: ../../subflows/home.yaml
+- tapOn:
+    id: "tab-groups"
+- runFlow: ../../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "E2E Oversized"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../../subflows/group-created.yaml
+    env:
+      GROUP: "E2E Oversized"
+- tapOn:
+    text: "General"
+    optional: true
+- assertVisible:
+    id: "screen-chat"
+- runFlow: pick-oversized.yaml
+- takeScreenshot: oversized-attachment-03-chat-refused

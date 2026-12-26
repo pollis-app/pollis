@@ -376,6 +376,9 @@ fn delay_line(one_way: Duration, out: Arc<UdpSocket>, to: Option<SocketAddr>) ->
 pub(crate) struct UdpProxy {
     pub addr: SocketAddr,
     pub zero_rtt: Arc<AtomicU64>,
+    /// Set it and the far end has forgotten every connection: datagrams vanish until a client
+    /// starts a new handshake, which clears it.
+    pub forgotten: Arc<AtomicBool>,
 }
 
 impl UdpProxy {
@@ -384,13 +387,19 @@ impl UdpProxy {
         let addr = loopback(front.local_addr().unwrap());
         let zero_rtt = Arc::new(AtomicU64::new(0));
         let zr = Arc::clone(&zero_rtt);
+        let forgotten = Arc::new(AtomicBool::new(false));
+        let forgot = Arc::clone(&forgotten);
         let one_way = impair.rtt / 2;
         tokio::spawn(async move {
             let mut paths: HashMap<SocketAddr, tokio::sync::mpsc::UnboundedSender<Vec<u8>>> = HashMap::new();
             let mut buf = vec![0u8; 65536];
             while let Ok((n, client)) = front.recv_from(&mut buf).await {
                 zr.fetch_add(zero_rtt_packets(&buf[..n]) as u64, Ordering::SeqCst);
-                if impair.blackhole || lost(impair.loss) {
+                // A QUIC long header opens a handshake; everything on a live connection is short.
+                if buf[0] & 0x80 != 0 {
+                    forgot.store(false, Ordering::SeqCst);
+                }
+                if impair.blackhole || forgot.load(Ordering::SeqCst) || lost(impair.loss) {
                     continue;
                 }
                 let up = match paths.get(&client) {
@@ -419,7 +428,7 @@ impl UdpProxy {
                 let _ = up.send(buf[..n].to_vec());
             }
         });
-        UdpProxy { addr, zero_rtt }
+        UdpProxy { addr, zero_rtt, forgotten }
     }
 }
 

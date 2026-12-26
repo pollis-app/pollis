@@ -508,8 +508,7 @@
     "lockLabel": "Chaneli ya siri",
     "picker": {
       "search": "Tafuta watu",
-      "noMatch": "Hakuna anayelingana.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "noMatch": "Hakuna anayelingana."
     },
     "create": {
       "visibilityLabel": "Nani anaweza kuiona",
@@ -530,7 +529,18 @@
       "heading": "Walio ndani yake",
       "lead": "Watu hawa pekee ndio wanaweza kuiona au kuisoma chaneli hii.",
       "loadFailed": "Imeshindwa kupakia walio ndani yake.",
-      "addPeople": "Ongeza watu"
+      "addPeople": "Ongeza watu",
+      "addPeopleOrRoles": "Ongeza watu au majukumu",
+      "throughRole": "kupitia {{roles}}"
+    },
+    "roles": {
+      "heading": "Majukumu",
+      "lead": "Kila mwenye mojawapo ya majukumu haya yumo kwenye chaneli hii. Anayepewa jukumu anaingia. Anayelipoteza anatoka, isipokuwa kama aliongezwa peke yake.",
+      "empty": "Chaneli hii haijapewa jukumu lolote. \"Ongeza watu au majukumu\" inaweza kuipa jukumu moja.",
+      "remove": "Ondoa",
+      "removeLabel": "Ondoa @{{role}} kwenye chaneli hii",
+      "removing": "Inaondoa…",
+      "removeFailed": "Imeshindwa kuondoa jukumu."
     },
     "leave": {
       "heading": "Ondoka",
@@ -540,7 +550,8 @@
       "confirm": "Ondoka kwenye chaneli",
       "confirmLast": "Ondoka na ufute",
       "leaving": "Inaondoka…",
-      "failed": "Imeshindwa kuondoka kwenye chaneli."
+      "failed": "Imeshindwa kuondoka kwenye chaneli.",
+      "throughRole": "Umo kwenye chaneli hii kupitia {{roles}}. Msimamizi anaweza kukuondoa kwenye jukumu hilo."
     },
     "add": {
       "pageTitle": "Ongeza watu — {{channel}}",

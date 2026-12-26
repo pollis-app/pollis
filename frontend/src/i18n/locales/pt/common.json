@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "Adicionar anexo",
+    "attachmentTooLarge": "{{name}} tem mais de 100 MB, por isso não pode ser enviado.",
     "allMentionHint": "notifica todos neste canal",
     "filePickerTitle": "Adicionar ficheiros",
     "inputLabel": "Campo de mensagem",

@@ -657,6 +657,20 @@ pub(crate) async fn group_aliases(
     ds_post_json(state, &body).await
 }
 
+/// Every role of `group_id` (#294), with its members; `authorized: false` when the caller is not
+/// a current member.
+pub(crate) async fn group_roles(
+    state: &Arc<AppState>,
+    user_id: &str,
+    group_id: &str,
+) -> Result<pollis_api::roles::GroupRolesResponse> {
+    let body = pollis_api::roles::GroupRolesBody {
+        group_id: group_id.to_string(),
+        user_id: Some(user_id.to_string()),
+    };
+    ds_post_json(state, &body).await
+}
+
 /// Every alias this account owns (#2003), in any group.
 pub(crate) async fn my_aliases(
     state: &Arc<AppState>,

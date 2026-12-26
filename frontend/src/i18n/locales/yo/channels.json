@@ -496,8 +496,7 @@
     "lockLabel": "Ìkànnì àṣírí",
     "picker": {
       "search": "Wá àwọn ènìyàn",
-      "noMatch": "Kò sí ẹni tó bá a mu.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "noMatch": "Kò sí ẹni tó bá a mu."
     },
     "create": {
       "visibilityLabel": "Ta ló lè rí i",
@@ -518,7 +517,18 @@
       "heading": "Àwọn tó wà nínú rẹ̀",
       "lead": "Àwọn ènìyàn wọ̀nyí nìkan ló lè rí ìkànnì yìí tàbí kà á.",
       "loadFailed": "A kò lè gbé àwọn tó wà nínú rẹ̀ wá.",
-      "addPeople": "Fi àwọn ènìyàn kún un"
+      "addPeople": "Fi àwọn ènìyàn kún un",
+      "addPeopleOrRoles": "Fi àwọn ènìyàn tàbí ipò kún un",
+      "throughRole": "nípasẹ̀ {{roles}}"
+    },
+    "roles": {
+      "heading": "Ipò",
+      "lead": "Gbogbo ẹni tó ní ọ̀kan nínú àwọn ipò wọ̀nyí ló wà nínú ìkànnì yìí. Ẹni tí a fún ní ipò náà yóò dara pọ̀. Ẹni tó pàdánù rẹ̀ yóò kúrò, àyàfi tí a bá fi òun fúnra rẹ̀ kún un.",
+      "empty": "A kò fi ìkànnì yìí fún ipò kankan. \"Fi àwọn ènìyàn tàbí ipò kún un\" lè fi í fún ọ̀kan.",
+      "remove": "Yọ ọ́ kúrò",
+      "removeLabel": "Yọ @{{role}} kúrò nínú ìkànnì yìí",
+      "removing": "Ó ń yọ ọ́ kúrò…",
+      "removeFailed": "A kò lè yọ ipò náà kúrò."
     },
     "leave": {
       "heading": "Kúrò",
@@ -528,7 +538,8 @@
       "confirm": "Kúrò nínú ìkànnì",
       "confirmLast": "Kúrò kí o sì pa á rẹ́",
       "leaving": "Ó ń kúrò…",
-      "failed": "A kò lè kúrò nínú ìkànnì náà."
+      "failed": "A kò lè kúrò nínú ìkànnì náà.",
+      "throughRole": "O wà nínú ìkànnì yìí nípasẹ̀ {{roles}}. Alábòójútó lè yọ ọ́ kúrò nínú ipò náà."
     },
     "add": {
       "pageTitle": "Fi àwọn ènìyàn kún un — {{channel}}",

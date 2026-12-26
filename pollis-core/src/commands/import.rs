@@ -275,6 +275,7 @@ pub async fn import_apply(
             category_id,
             None,
             None,
+            None,
             state,
         )
         .await

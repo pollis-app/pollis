@@ -242,8 +242,13 @@ async fn a_server_moves_into_a_new_group_quietly_with_files_then_live_edits_and_
     let att: Value = serde_json::from_str(with_file[0]["content"].as_str().unwrap()).unwrap();
     let object = att["_att"][0]["hash"].as_str().unwrap().to_string();
     assert!(object.starts_with("v2-"));
-    let stored: Vec<String> = crate::fake_r2::keys().into_iter().filter(|k| k.starts_with("media/v2-")).collect();
-    assert_eq!(stored, vec![format!("media/{object}.enc")], "one object for 26 messages");
+    // The authors' pictures are shared objects too: one, as every test author has the same.
+    let picture = first["origin"]["author_avatar"]["content_hash"].as_str().expect("the author's picture").to_string();
+    let mut stored: Vec<String> = crate::fake_r2::keys().into_iter().filter(|k| k.starts_with("media/v2-")).collect();
+    stored.sort();
+    let mut want = vec![format!("media/{object}.enc"), format!("media/{picture}.enc")];
+    want.sort();
+    assert_eq!(stored, want, "one object for 26 messages, and one picture");
     // A member downloads and opens it like any attachment.
     let bytes = pollis_core::commands::r2::download_media(
         att["_att"][0]["key"].as_str().unwrap().into(),
@@ -528,6 +533,111 @@ async fn discord_pins_become_pollis_pins_backfilled_and_live_and_an_unpin_in_pol
     assert_eq!(pinned_texts(&alice, &general).await, vec!["read the rules"]);
     discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
     assert!(pinned_texts(&alice, &general).await.is_empty());
+}
+
+/// `message`'s pills on `client`'s device: `(emoji, count, imported)`, in order.
+async fn pills(client: &TestClient, message: &str) -> Vec<(String, u32, u32)> {
+    let mut got = pollis_core::commands::messages::get_reactions_for_messages(vec![message.into()], &client.state)
+        .await
+        .expect("reactions");
+    got.remove(message).unwrap_or_default().into_iter().map(|r| (r.emoji, r.count, r.imported)).collect()
+}
+
+/// The Pollis id of the imported message reading `text`, on `client`'s device.
+async fn imported_id(client: &TestClient, channel: &str, text: &str) -> String {
+    imported(&client.fetch_channel_messages(channel).await)
+        .into_iter()
+        .find(|m| m["content"] == text)
+        .unwrap_or_else(|| panic!("no imported {text:?}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn discord_reactions_come_across_as_counts_merged_with_pollis_reactions_backfilled_and_live() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("rx-alice@test.local").await;
+    let group = alice.create_group("Reacted").await;
+    let general = alice.general_channel_id(&group).await;
+    let mut bob = TestClient::new().await;
+    let bob_profile = bob.sign_up("rx-bob@test.local").await;
+    alice.invite(&group, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.unwrap();
+    bob.accept_invite(invite["id"].as_str().unwrap()).await;
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+
+    // Reacted to on Discord before the move: 3 thumbs up, 2 of the server's custom emoji.
+    let reacted = relay.call(
+        "/__test/message",
+        json!({ "channel": ids.news, "content": "react to this", "author": ids.member, "reactions": [
+            { "count": 3, "me": false, "emoji": { "id": null, "name": "👍" } },
+            { "count": 2, "me": false, "emoji": { "id": "700000000000000001", "name": "elsewhere" } },
+        ] }),
+    );
+    let reacted_id = reacted["message"]["id"].as_str().unwrap().to_string();
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+
+    // Every member sees the counts, as counts: nobody on Pollis reacted.
+    let target = imported_id(&bob, &general, "react to this").await;
+    let want = vec![("👍".to_string(), 3, 3), (":elsewhere:".to_string(), 2, 2)];
+    assert_eq!(pills(&bob, &target).await, want);
+    imported_id(&alice, &general, "react to this").await;
+    assert_eq!(pills(&alice, &target).await, want);
+
+    // A Pollis member reacting with the same emoji adds theirs to the same pill; another emoji is its own.
+    pollis_core::commands::messages::add_reaction(target.clone(), bob.user_id().into(), "👍".into(), &bob.state).await.unwrap();
+    pollis_core::commands::messages::add_reaction(target.clone(), bob.user_id().into(), "🎉".into(), &bob.state).await.unwrap();
+    let mine = pills(&bob, &target).await;
+    assert_eq!(mine[0], ("👍".to_string(), 4, 3));
+    assert_eq!(mine[2], ("🎉".to_string(), 1, 0));
+
+    // Live: Discord's counts change, and every device follows; the Pollis reaction stays.
+    relay.call(
+        "/__test/react",
+        json!({ "group": group, "channel": ids.news, "id": reacted_id, "reactions": [
+            { "count": 5, "me": false, "emoji": { "id": null, "name": "👍" } },
+        ] }),
+    );
+    relay.call("/__test/drain", json!({ "group": group }));
+    alice.fetch_channel_messages(&general).await;
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(pills(&alice, &target).await, vec![("👍".to_string(), 6, 5), ("🎉".to_string(), 1, 0)]);
+    // A second device of a member reads the whole stream from the start. It joins at a newer
+    // epoch, so it keeps the snapshot unopened, like its message, until a member's device adds
+    // a wrap there; then the next read opens both.
+    let alice2 = crate::harness::enroll_second_device(&alice, "rx-alice@test.local").await;
+    let _ = alice2.fetch_channel_messages(&general).await;
+    let _ = alice.fetch_channel_messages(&general).await;
+    alice.process_commits_for(&general).await;
+    alice2.fetch_channel_messages(&general).await;
+    assert_eq!(pills(&alice2, &target).await, vec![("👍".to_string(), 6, 5), ("🎉".to_string(), 1, 0)]);
+
+    // Every reaction removed on Discord: only the Pollis ones are left.
+    relay.call("/__test/react", json!({ "group": group, "channel": ids.news, "id": reacted_id, "reactions": [] }));
+    relay.call("/__test/drain", json!({ "group": group }));
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(pills(&bob, &target).await, vec![("👍".to_string(), 1, 0), ("🎉".to_string(), 1, 0)]);
+
+    // Undo takes the Discord counts with the messages.
+    relay.call(
+        "/__test/react",
+        json!({ "group": group, "channel": ids.news, "id": reacted_id, "reactions": [{ "count": 2, "me": false, "emoji": { "id": null, "name": "🔥" } }] }),
+    );
+    relay.call("/__test/drain", json!({ "group": group }));
+    alice.fetch_channel_messages(&general).await;
+    assert!(pills(&alice, &target).await.iter().any(|p| p.0 == "🔥"));
+    discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert!(!pills(&alice, &target).await.iter().any(|p| p.0 == "🔥"));
 }
 
 async fn group_name(client: &TestClient, group: &str) -> String {
@@ -1357,4 +1467,279 @@ async fn a_servers_custom_emoji_become_the_groups_and_the_moved_text_draws_them(
     let (_, content_type) =
         pollis_core::commands::emoji::download_verified_emoji(&by_code["party"].content_hash, &alice.state).await.expect("stored");
     assert_eq!(content_type, "image/gif");
+}
+
+/// `user`'s alias in `group`, as every member reads it: `(name, avatar key)`.
+async fn alias_of(reader: &TestClient, group: &str, user: &str) -> (Option<String>, Option<String>) {
+    let aliases = pollis_core::commands::groups::list_group_aliases(group.into(), reader.user_id().into(), &reader.state)
+        .await
+        .expect("aliases");
+    aliases.into_iter().find(|a| a.user_id == user).map(|a| (a.display_name, a.avatar_url)).unwrap_or((None, None))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn imported_authors_show_their_server_name_and_picture_and_claims_and_assignments_set_the_alias_once() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    // On Discord: the owner has a server nickname and picture; the member a nickname and their
+    // own picture.
+    relay.call("/__test/profile", json!({ "user": ids.owner, "nick": "The Owner", "avatar": "ownerpic" }));
+    relay.call("/__test/profile", json!({ "user": ids.member, "nick": "Plain in the Den" }));
+    relay.call("/__test/message", json!({ "channel": ids.quiet, "content": "from the member", "author": ids.member }));
+    let mut alice = TestClient::new().await;
+    alice.sign_up("profiles-alice@test.local").await;
+    let group = alice.create_group("Profiles").await;
+    let general = alice.general_channel_id(&group).await;
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![
+        MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) },
+        MappingEntry { discord_id: ids.quiet.clone(), action: MappingAction::Create, pollis_channel_id: None },
+    ];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+
+    // Every message shows the server's name and picture, the picture stored in Pollis.
+    let rows = alice.fetch_channel_messages(&general).await;
+    let owner_rows = imported(&rows);
+    assert_eq!(owner_rows.len(), 3);
+    for m in &owner_rows {
+        assert_eq!(m["origin"]["author_name"], "The Owner");
+        assert!(m["origin"]["author_avatar"]["content_hash"].as_str().unwrap().starts_with("v2-"), "{m}");
+    }
+    let avatar = &owner_rows[0]["origin"]["author_avatar"];
+    let picture = pollis_core::commands::r2::download_media(
+        avatar["object_key"].as_str().unwrap().into(),
+        avatar["content_hash"].as_str().unwrap().into(),
+        avatar["sha256"].as_str().unwrap().into(),
+        pollis_core::commands::r2::AttachmentKeyScope::Content,
+        &alice.state,
+    )
+    .await
+    .expect("the picture opens like a shared file");
+    assert!(picture.starts_with(b"\x89PNG"), "the picture from Discord's CDN");
+
+    // Renamed on Discord while live: the new name reaches the older messages too.
+    relay.call(
+        "/__test/message",
+        json!({ "channel": ids.news, "content": "renamed now", "author": ids.owner, "live": true, "member": { "nick": "Owner, renamed" } }),
+    );
+    let rows = alice.fetch_channel_messages(&general).await;
+    let owner_rows = imported(&rows);
+    assert_eq!(owner_rows.len(), 4);
+    assert!(owner_rows.iter().all(|m| m["origin"]["author_name"] == "Owner, renamed"), "{owner_rows:?}");
+    assert!(owner_rows.iter().all(|m| m["origin"]["author_avatar"].is_object()), "their own picture now");
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    let owner = authors_now.iter().find(|a| a.external_id == ids.owner).unwrap();
+    assert_eq!(owner.display_name, "Owner, renamed");
+    assert!(owner.avatar.is_some());
+
+    // Bob joins by claiming the member's identity: his alias becomes their name there, once
+    // his device holds the history.
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+    let mut bob = TestClient::new().await;
+    bob.sign_up("profiles-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&bob.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined);
+    alice.process_commits_for(&general).await;
+    bob.poll().await;
+    bob.fetch_channel_messages(&general).await;
+    let (name, avatar) = alias_of(&alice, &group, bob.user_id()).await;
+    assert_eq!(name.as_deref(), Some("Plain in the Den"));
+    let key = avatar.expect("their own Discord picture (no server one), as Bob's own avatar object");
+    assert!(key.starts_with(&format!("avatars/{}/", bob.user_id())), "{key}");
+
+    // Bob picks another alias: later catch-ups never set it back.
+    pollis_core::commands::groups::set_group_alias(bob.user_id().into(), Some(group.clone()), Some("Bobby".into()), None, &bob.state)
+        .await
+        .unwrap();
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "later", "author": ids.member, "live": true }));
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(alias_of(&alice, &group, bob.user_id()).await.0.as_deref(), Some("Bobby"));
+
+    // An admin assigns the owner's messages to Bob: his own device sets the alias, picture too.
+    authors::assign_imported_author(&alice.state, group.clone(), "discord".into(), ids.owner.clone(), Some(bob.user_id().into()))
+        .await
+        .expect("assign");
+    assert_eq!(alias_of(&alice, &group, bob.user_id()).await.0.as_deref(), Some("Bobby"), "only Bob sets Bob's alias");
+    bob.fetch_channel_messages(&general).await;
+    let (name, avatar) = alias_of(&alice, &group, bob.user_id()).await;
+    assert_eq!(name.as_deref(), Some("Owner, renamed"));
+    let key = avatar.expect("the Discord picture, as Bob's own avatar object");
+    assert!(key.starts_with(&format!("avatars/{}/", bob.user_id())), "{key}");
+    // Once per assignment.
+    pollis_core::commands::groups::set_group_alias(bob.user_id().into(), Some(group.clone()), Some("Bob again".into()), None, &bob.state)
+        .await
+        .unwrap();
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(alias_of(&alice, &group, bob.user_id()).await.0.as_deref(), Some("Bob again"));
+
+    // Undo forgets the profiles with the messages.
+    discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert!(authors::imported_authors(&alice.state, group.clone()).await.unwrap().is_empty());
+}
+
+/// A claimer none of whose messages were imported still gets their alias from Discord: the
+/// claim's signed guild proof carries their server name and picture (the picture stored in
+/// Pollis by the relay), once per claim.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_claimer_with_no_imported_messages_gets_the_alias_from_the_claims_proof() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    relay.call("/__test/profile", json!({ "user": ids.moderator, "nick": "Mod of the Den", "avatar": "modpic" }));
+    let mut alice = TestClient::new().await;
+    alice.sign_up("proofalias-alice@test.local").await;
+    let group = alice.create_group("Proof alias").await;
+    let general = alice.general_channel_id(&group).await;
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    capture_posts(&relay);
+    alice.fetch_channel_messages(&general).await;
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    assert!(authors_now.iter().all(|a| a.external_id != ids.moderator), "the moderator wrote nothing that was imported");
+
+    let token = invite_token(&alice, &group).await;
+    let mut bob = TestClient::new().await;
+    bob.sign_up("proofalias-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token), DiscordClaimReturn::Page)
+        .await
+        .unwrap();
+    relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
+    let claim = discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone()).await.unwrap().expect("collected");
+    assert!(claim.joined);
+    let (name, avatar) = alias_of(&alice, &group, bob.user_id()).await;
+    assert_eq!(name.as_deref(), Some("Mod of the Den"), "set right after the claim, no history needed");
+    let key = avatar.expect("the server picture, as Bob's own avatar object");
+    assert!(key.starts_with(&format!("avatars/{}/", bob.user_id())), "{key}");
+    // Still nobody in the imported authors: the proof's profile only dresses the claimer.
+    alice.fetch_channel_messages(&general).await;
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    assert!(authors_now.iter().all(|a| a.external_id != ids.moderator));
+
+    // Once per claim: Bob's own change stands through later catch-ups.
+    pollis_core::commands::groups::set_group_alias(bob.user_id().into(), Some(group.clone()), Some("Bobby".into()), None, &bob.state)
+        .await
+        .unwrap();
+    alice.process_commits_for(&general).await;
+    bob.poll().await;
+    bob.fetch_channel_messages(&general).await;
+    assert_eq!(alias_of(&alice, &group, bob.user_id()).await.0.as_deref(), Some("Bobby"));
+}
+
+/// The members of the tag named `name`, sorted.
+fn tag_members(tags: &[pollis_core::commands::groups::GroupRole], name: &str) -> Vec<String> {
+    let mut ids = tags.iter().find(|t| t.name == name).map(|t| t.member_ids.clone()).unwrap_or_default();
+    ids.sort();
+    ids
+}
+
+/// #294: the server's roles come in as the group's tags at configure (not `@everyone`, not a
+/// bot's or the booster role; "mentionable" as on Discord). A claim puts its holder in the tags of
+/// their roles, an admin's assignment of an author does the same for the member, and a role
+/// change on Discord while the move is live follows for a claimed member.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_servers_roles_come_across_as_roles_that_claims_assignments_and_role_changes_fill() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let roles = relay.call("/__test/ids", json!({}))["roles"].clone();
+    let (r_mod, r_member) = (roles["mod"].as_str().unwrap().to_string(), roles["member"].as_str().unwrap().to_string());
+    let mut alice = TestClient::new().await;
+    alice.sign_up("roles-alice@test.local").await;
+    let group = alice.create_group("Roles").await;
+    let general = alice.general_channel_id(&group).await;
+    // Dave is a member already, and never signs in with Discord.
+    let mut dave = TestClient::new().await;
+    let dave_p = dave.sign_up("roles-dave@test.local").await;
+    alice.invite(&group, &dave_p.username).await;
+    let invite = dave.first_pending_invite().await.expect("pending invite");
+    dave.accept_invite(invite["id"].as_str().unwrap()).await;
+    dave.poll().await;
+    alice.poll().await;
+
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
+    let mut seeded: Vec<(String, bool, Option<String>)> =
+        tags.iter().filter(|t| !t.builtin).map(|t| (t.name.clone(), t.mentionable, t.discord_role_id.clone())).collect();
+    seeded.sort();
+    assert_eq!(
+        seeded,
+        vec![("members".into(), false, Some(r_member.clone())), ("mods".into(), true, Some(r_mod.clone()))],
+        "one role per role of the server's own, as mentionable as on Discord"
+    );
+    assert_eq!(tags[0].id, pollis_core::commands::groups::ADMIN_ROLE_ID, "the built-in Admin role first");
+    assert_eq!(tags[0].member_ids, vec![alice.user_id().to_string()]);
+    assert!(tags.iter().filter(|t| !t.builtin).all(|t| t.member_ids.is_empty()), "nobody is in a role before they claim");
+    assert_eq!(pollis_core::commands::groups::list_group_roles(&dave.state, group.clone()).await.unwrap().len(), 3, "every member reads them");
+
+    // Bob joins as the moderator (Mods and the booster role on Discord): in @mods only.
+    let mut bob = TestClient::new().await;
+    bob.sign_up("roles-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::Page)
+        .await
+        .unwrap();
+    relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
+    let claim = discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone()).await.unwrap().expect("collected");
+    assert!(claim.joined);
+    // Carol joins as the plain member (Members on Discord).
+    let mut carol = TestClient::new().await;
+    carol.sign_up("roles-carol@test.local").await;
+    let start = discord_claim::discord_claim_begin(&carol.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::Page)
+        .await
+        .unwrap();
+    relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    discord_claim::discord_claim_pickup(&carol.state, start.nonce.clone()).await.unwrap().expect("collected");
+
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(tag_members(&tags, "mods"), vec![bob.user_id().to_string()]);
+    assert_eq!(tag_members(&tags, "members"), vec![carol.user_id().to_string()]);
+    // Bob manages the server on Discord, so he is an admin here: in the built-in Admin role.
+    let mut admins = vec![alice.user_id().to_string(), bob.user_id().to_string()];
+    admins.sort();
+    assert_eq!(tag_members(&tags, "admin"), admins);
+
+    // On Discord Carol becomes a mod and stops being a member: her tags follow, live.
+    relay.call("/__test/member_roles", json!({ "user": ids.member, "roles": [r_mod] }));
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
+    let mut mods = vec![bob.user_id().to_string(), carol.user_id().to_string()];
+    mods.sort();
+    assert_eq!(tag_members(&tags, "mods"), mods);
+    assert!(tag_members(&tags, "members").is_empty());
+
+    // The owner (whose account nobody claimed) gets Members, then an admin assigns the owner's
+    // old messages to Dave: Dave joins @members.
+    relay.call("/__test/member_roles", json!({ "user": ids.owner, "roles": [r_member] }));
+    alice.fetch_channel_messages(&general).await;
+    authors::assign_imported_author(&alice.state, group.clone(), "discord".into(), ids.owner.clone(), Some(dave.user_id().into()))
+        .await
+        .expect("assign");
+    let tags = pollis_core::commands::groups::list_group_roles(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(tag_members(&tags, "members"), vec![dave.user_id().to_string()]);
+
+    // `@mods` now reaches Bob and Carol, from anyone (Discord lets anyone mention Mods).
+    let ping = dave.send_channel_message_id(&general, "@mods help please").await;
+    let mut named = crate::harness::sent_push_audience(&ping).expect("sent").push_mentions.unwrap_or_default();
+    named.sort();
+    assert_eq!(named, mods);
 }

@@ -4,7 +4,7 @@ A small axum HTTP server bound to `127.0.0.1:<os-assigned-port>`
 (`pollis-core/src/media_server.rs`), spawned at startup and shut down via
 `AppState::shutdown()`'s graceful-drain signal. It is how large/decoded media
 bytes reach the WebView **without** riding Tauri's IPC `Channel` — per-frame JS
-dispatch stalls on V8 GC, so bulk media is served over loopback instead. Two
+dispatch stalls on V8 GC, so bulk media is served over loopback instead. Three
 token-gated routes (same secret, 403 on anything else):
 
 - **`GET /{token}/{hash}`** (`serve_media`) — the decrypted bytes of a cached
@@ -15,6 +15,16 @@ token-gated routes (same secret, 403 on anything else):
   first chunk is checked before the status line, so a damaged file is a 500; a later bad chunk
   ends the body early. Either way the file is evicted, and a file that is not valid v2 (a v1
   file, say) is a 404 and evicted, so the next `get_media_url` fetches and checks it again.
+  `?thumb` returns a small still instead (`commands/thumbnail.rs`: shorter side 512 px, EXIF
+  orientation applied, RGB colour profile kept, at most two rendered at once, nothing written
+  to disk). Chat and gallery tiles ask for it through `frontend/src/utils/thumbnailUrl.ts`,
+  because a webview keeps every drawn image decoded at the file's own size: a 4000x3000 photo
+  in a 96px tile holds 47 MB. GIFs, animated or small images, and anything Rust cannot decode
+  are served as they are. The viewer always loads the original.
+- **`GET /file/{token}/{id}`** (`serve_file_preview`) — a file the user has just attached,
+  streamed from where it is on disk (Range supported, 256 KiB in memory at a time), so the
+  composer can decode a video's poster without holding the video. `{id}` comes from
+  `open_file_preview`; the URL never carries a path, and the id dies on close or lock.
 - **`GET /ws/screenshare/{token}`** (`ws_screenshare`) — a WebSocket that streams
   **decoded video frames** — remote screen shares and cameras, and the sharer's
   own previews — as binary messages (packed I420, the `pack_frame_bytes` wire
@@ -25,7 +35,7 @@ token-gated routes (same secret, 403 on anything else):
   in each frame header. (The per-frame IPC `Channel` it replaced,
   `subscribe_screen_share_frames`, is gone.)
 
-Both routes gate on the one `token_ok` helper — a constant-time compare against
+All three routes gate on the one `token_ok` helper — a constant-time compare against
 the secret minted at unlock, where a missing token counts the same as a wrong one
 — so a route added later cannot pick up a subtly different rule.
 

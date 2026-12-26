@@ -38,6 +38,8 @@ interface MockChannel {
   visibility?: 'public' | 'secret';
   /** #2555: a secret channel's members, as `secret_channel_member` holds them. */
   members?: MockSecretMember[];
+  /** #2581: the roles a secret channel is given to (`admin` or role ids). */
+  role_ids?: string[];
 }
 
 /** #2555: one row of a secret channel's member list. */
@@ -45,6 +47,8 @@ interface MockSecretMember {
   user_id: string;
   added_by: string;
   added_at: string;
+  /** #2581: `false` for someone in it only through its roles. */
+  direct?: boolean;
 }
 
 /** #2031: a group's channel category. */
@@ -320,6 +324,117 @@ interface MockGroupAlias {
   avatar_url: string | null;
 }
 
+/** #294: a group role, as `list_group_roles` returns it. */
+interface MockGroupRole {
+  id: string;
+  group_id: string;
+  name: string;
+  mentionable: boolean;
+  discord_role_id: string | null;
+  member_ids: string[];
+  builtin?: boolean;
+}
+
+/** #294: a typed role name as pollis-core normalizes it (`pollis_api::roles::role_name_from`), ASCII only. */
+function roleNameMock(raw: string): string | null {
+  const name = raw
+    .replace(/^@/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/, '');
+  return name || null;
+}
+
+/** #294: names a group's own role may never take (`pollis_api::roles::RESERVED_ROLE_NAMES`). */
+const RESERVED_ROLE_NAMES = ['all', 'everyone', 'here', 'admin', 'admins'];
+
+/** #294: a typed role name as pollis-core checks it: normalized, refused when empty or reserved. */
+function checkedRoleNameMock(raw: string): string {
+  const normal = roleNameMock(raw);
+  if (!normal) {
+    throw 'core_error:role_name_invalid: A role name needs a letter or a number.';
+  }
+  if (RESERVED_ROLE_NAMES.includes(normal)) {
+    throw 'core_error:role_name_reserved: That name is taken by Pollis.';
+  }
+  return normal;
+}
+
+/** #294: the built-in Admin role of `groupId`: its members are the group's admins. */
+function adminRoleOf(groupId: string): MockGroupRole {
+  const roster = store.groupMembers[groupId] ?? [];
+  const me = store.session?.id;
+  const admins = roster.filter((m) => m.role === 'admin').map((m) => m.user_id);
+  if (admins.length === 0 && me && roleInGroup(groupId) === 'admin') {
+    admins.push(me);
+  }
+  return {
+    id: 'admin',
+    group_id: groupId,
+    name: 'admin',
+    mentionable: store.adminRoleMentionable[groupId] ?? false,
+    discord_role_id: null,
+    member_ids: admins,
+    builtin: true,
+  };
+}
+
+/** #294: the role, when this user may manage it (an admin of its group). */
+function adminRoleMock(groupId: string, roleId: string): MockGroupRole {
+  if (roleInGroup(groupId) !== 'admin') {
+    throw 'core_error:group_admin_only: only group admins can manage roles';
+  }
+  const tag = store.groupRoles.find((x) => x.id === roleId && x.group_id === groupId);
+  if (!tag) {
+    throw 'Forbidden';
+  }
+  return tag;
+}
+
+/** #294: the DS wakes the group's rooms when its tags change. */
+function emitRolesChanged(groupId: string): void {
+  // #2581: the group's secret channels follow their roles first, as the DS's triggers do.
+  syncRoleChannels(groupId);
+  queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'roles_changed', group_id: groupId }));
+}
+
+/** #2581: who holds role `roleId` of `groupId` (the Admin role is the group's admins). */
+function roleHolders(groupId: string, roleId: string): string[] {
+  if (roleId === 'admin') {
+    return adminRoleOf(groupId).member_ids;
+  }
+  return store.groupRoles.find((x) => x.id === roleId && x.group_id === groupId)?.member_ids ?? [];
+}
+
+/** #2581: the channel's roles `userId` holds. */
+function rolesHeld(channel: MockChannel, userId: string): string[] {
+  return (channel.role_ids ?? []).filter((r) => roleHolders(channel.group_id, r).includes(userId));
+}
+
+/**
+ * #2581: keep every role-synced secret channel of `groupId` in step with its roles, as migration
+ * 000078's triggers do: holders join (`direct: false`), and someone in it only through roles they
+ * no longer hold leaves. A direct member always stays.
+ */
+function syncRoleChannels(groupId: string): void {
+  const me = store.session?.id ?? '';
+  for (const channel of store.channels[groupId] ?? []) {
+    if (channel.visibility !== 'secret' || !(channel.role_ids ?? []).length && !(channel.members ?? []).some((m) => m.direct === false)) {
+      continue;
+    }
+    const kept = (channel.members ?? []).filter((m) => m.direct !== false || rolesHeld(channel, m.user_id).length > 0);
+    const holders = new Set((channel.role_ids ?? []).flatMap((r) => roleHolders(groupId, r)));
+    for (const user_id of holders) {
+      if (!kept.some((m) => m.user_id === user_id)) {
+        kept.push({ user_id, added_by: me, added_at: nowIso(), direct: false });
+      }
+    }
+    channel.members = kept;
+  }
+}
+
 /** #1180: one group's Discord move, as the mock core and relay hold it (`e2e/discord-move*.spec.ts`). */
 interface MockDiscordMove {
   status: {
@@ -411,6 +526,10 @@ interface MockStore {
   groupCommands: Record<string, unknown[]>;
   /** #2003: every alias the mock DS holds, of members past and present. */
   groupAliases: MockGroupAlias[];
+  /** #294: every group's own roles, as `list_group_roles` returns them (after the Admin role). */
+  groupRoles: MockGroupRole[];
+  /** #294: who may mention each group's built-in Admin role (default: only admins). */
+  adminRoleMentionable: Record<string, boolean>;
   /** Bytes `upload_public_file` received, served back by `get_public_file_url`. */
   uploadedFiles: Record<string, string>;
   /** #1338: the DS has called this device revoked; every command refuses. */
@@ -465,7 +584,7 @@ interface MockStore {
   voiceGate: MockVoiceGate;
   // Receipts (#857), keyed by conversation id; DM-only, so a channel id must render nothing.
   receipts: Record<string, MockReceipt[]>;
-  reactions: Record<string, { emoji: string; user_ids: string[]; count: number }[]>;
+  reactions: Record<string, { emoji: string; user_ids: string[]; count: number; imported?: number }[]>;
   // Held decoded; see `readPreferences`.
   preferences: Record<string, unknown>;
   clipboard: string;
@@ -621,6 +740,8 @@ const store: MockStore = {
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
   groupCommands: (preload.groupCommands as Record<string, unknown[]> | undefined) ?? {},
   groupAliases: (preload.groupAliases as MockGroupAlias[] | undefined) ?? [],
+  groupRoles: (preload.groupRoles as MockGroupRole[] | undefined) ?? [],
+  adminRoleMentionable: (preload.adminRoleMentionable as Record<string, boolean> | undefined) ?? {},
   voiceRooms: (preload.voiceRooms as Record<string, MockCallMember[]> | undefined) ?? {},
   uploadedFiles: {},
   deviceRevoked: false,
@@ -2157,7 +2278,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       if (existing) {
         if (!existing.user_ids.includes(userId)) {
           existing.user_ids.push(userId);
-          existing.count = existing.user_ids.length;
+          existing.count = existing.user_ids.length + (existing.imported ?? 0);
         }
       } else {
         list.push({ emoji, user_ids: [userId], count: 1 });
@@ -2170,7 +2291,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const existing = list.find((r) => r.emoji === emoji);
       if (existing) {
         existing.user_ids = existing.user_ids.filter((id) => id !== userId);
-        existing.count = existing.user_ids.length;
+        existing.count = existing.user_ids.length + (existing.imported ?? 0);
       }
       store.reactions[messageId] = list.filter((r) => r.count > 0);
       return null;
@@ -2222,6 +2343,18 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       store.ingested.push(...fresh.map((m) => m.id));
       const news = unreadIn(target).filter((m) => fresh.includes(m));
       return news.length > 0 ? [news[news.length - 1]] : [];
+    }
+
+    // The catch-up after an outage covers every channel of the group, and prefers a mention.
+    case 'ingest_missed_channel_envelopes': {
+      const handle = `@${store.session?.username ?? ''}`;
+      const siblings = Object.values(store.channels).find((list) => list.some((c) => c.id === args.channelId)) ?? [];
+      return siblings.flatMap((c) => {
+        const news = unreadIn(c.id).filter((m) => !store.ingested.includes(m.id));
+        store.ingested.push(...news.map((m) => m.id));
+        const named = news.filter((m) => m.content?.split(/\s+/).includes(handle)).pop();
+        return named ? [{ ...named, mention: 'user' }] : news.slice(-1);
+      });
     }
 
     case 'get_unread_counts':
@@ -2718,6 +2851,132 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return store.groupAliases.filter((a) => a.group_id === groupId);
     }
 
+    // Group roles (#294), with the DS's rules: members read them, admins manage them; the
+    // built-in Admin role first, its members the group's admins.
+    case 'list_group_roles': {
+      const { groupId } = args as { groupId: string };
+      if (roleInGroup(groupId) === null) {
+        return [];
+      }
+      return [
+        adminRoleOf(groupId),
+        ...store.groupRoles
+          .filter((x) => x.group_id === groupId)
+          .map((x) => ({ ...x, member_ids: [...x.member_ids], builtin: false })),
+      ];
+    }
+    case 'create_group_role': {
+      const { groupId, name, mentionable, memberIds } = args as { groupId: string; name: string; mentionable: boolean; memberIds: string[] };
+      if (roleInGroup(groupId) !== 'admin') {
+        throw 'core_error:group_admin_only: only group admins can manage roles';
+      }
+      const normal = checkedRoleNameMock(name);
+      if (store.groupRoles.some((x) => x.group_id === groupId && x.name === normal)) {
+        throw "core_error:role_name_taken: There's already a role with that name.";
+      }
+      const tag: MockGroupRole = {
+        id: `tag_${store.groupRoles.length + 1}_${Date.now()}`,
+        group_id: groupId,
+        name: normal,
+        mentionable,
+        discord_role_id: null,
+        member_ids: [...new Set(memberIds)],
+      };
+      store.groupRoles.push(tag);
+      emitRolesChanged(groupId);
+      return { ...tag };
+    }
+    case 'update_group_role': {
+      const { groupId, roleId, name, mentionable } = args as { groupId: string; roleId: string; name?: string; mentionable?: boolean };
+      if (roleId === 'admin') {
+        if (roleInGroup(groupId) !== 'admin') {
+          throw 'core_error:group_admin_only: only group admins can manage roles';
+        }
+        if (name !== undefined && name !== null) {
+          throw "core_error:role_built_in: The Admin role is built in.";
+        }
+        if (mentionable !== undefined && mentionable !== null) {
+          store.adminRoleMentionable[groupId] = mentionable;
+        }
+        emitRolesChanged(groupId);
+        return null;
+      }
+      const tag = adminRoleMock(groupId, roleId);
+      if (name !== undefined && name !== null) {
+        const normal = checkedRoleNameMock(name);
+        if (store.groupRoles.some((x) => x.group_id === groupId && x.name === normal && x.id !== roleId)) {
+          throw "core_error:role_name_taken: There's already a role with that name.";
+        }
+        tag.name = normal;
+      }
+      if (mentionable !== undefined && mentionable !== null) {
+        tag.mentionable = mentionable;
+      }
+      emitRolesChanged(groupId);
+      return null;
+    }
+    case 'delete_group_role': {
+      const { groupId, roleId } = args as { groupId: string; roleId: string };
+      if (roleId === 'admin') {
+        throw "core_error:role_built_in: The Admin role is built in.";
+      }
+      adminRoleMock(groupId, roleId);
+      store.groupRoles = store.groupRoles.filter((x) => x.id !== roleId);
+      emitRolesChanged(groupId);
+      return null;
+    }
+    // The Members page's admin toggle (the Admin role's add and remove).
+    case 'set_member_role': {
+      const { groupId, userId, role } = args as { groupId: string; userId: string; role: 'admin' | 'member' };
+      if (roleInGroup(groupId) !== 'admin') {
+        throw 'core_error:group_admin_only: only group admins can change member roles';
+      }
+      const roster = store.groupMembers[groupId] ?? [];
+      const target = roster.find((m) => m.user_id === userId);
+      if (!target) {
+        throw 'core_error:target_not_group_member: user is not a member of this group';
+      }
+      if (role === 'member' && target.role === 'admin' && !roster.some((m) => m.role === 'admin' && m.user_id !== userId)) {
+        throw 'core_error:last_admin: A group needs at least one admin. Make someone else an admin first.';
+      }
+      target.role = role;
+      emitRolesChanged(groupId);
+      return null;
+    }
+
+    case 'set_group_role_members': {
+      const { groupId, roleId, add, remove } = args as { groupId: string; roleId: string; add: string[]; remove: string[] };
+      const roster = store.groupMembers[groupId] ?? [];
+      // The Admin role's people are the members' roles (the set-member-role write).
+      if (roleId === 'admin') {
+        if (roleInGroup(groupId) !== 'admin') {
+          throw 'core_error:group_admin_only: only group admins can manage roles';
+        }
+        // #2580: a group always keeps an admin (the schema's `group_member_keeps_an_admin`).
+        const left = roster.filter((m) => (m.role === 'admin' || add.includes(m.user_id)) && !remove.includes(m.user_id));
+        if (left.length === 0) {
+          throw 'core_error:last_admin: A group needs at least one admin. Make someone else an admin first.';
+        }
+        for (const m of roster) {
+          if (add.includes(m.user_id) && !m.is_bot) {
+            m.role = 'admin';
+          }
+          if (remove.includes(m.user_id)) {
+            m.role = 'member';
+          }
+        }
+        emitRolesChanged(groupId);
+        return null;
+      }
+      const tag = adminRoleMock(groupId, roleId);
+      if (add.some((id) => !roster.some((r) => r.user_id === id && !r.is_bot))) {
+        throw 'Forbidden';
+      }
+      tag.member_ids = [...tag.member_ids.filter((id) => !remove.includes(id)), ...add.filter((id) => !tag.member_ids.includes(id))];
+      emitRolesChanged(groupId);
+      return null;
+    }
+
     case 'list_my_aliases': {
       const { userId } = args as { userId: string };
       return store.groupAliases.filter((a) => a.user_id === userId);
@@ -2979,6 +3238,16 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       if (!store.session) {
         return null;
       }
+      // Someone else: as a roster they share with you shows them.
+      const asked = (args as { userId?: string } | undefined)?.userId;
+      if (asked && asked !== store.session.id) {
+        for (const roster of Object.values(store.groupMembers)) {
+          const m = roster.find((r) => r.user_id === asked);
+          if (m) {
+            return { id: m.user_id, username: m.username, preferred_name: m.display_name ?? undefined, avatar_url: m.avatar_url ?? undefined };
+          }
+        }
+      }
       return store.profile ?? {
         id: store.session.id,
         username: store.session.username,
@@ -3114,7 +3383,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
 
     case 'create_channel': {
-      const { groupId, name, description, categoryId, visibility, memberIds } = args as {
+      const { groupId, name, description, categoryId, visibility, memberIds, roleIds } = args as {
         groupId: string;
         name: string;
         description?: string | null;
@@ -3122,6 +3391,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         categoryId?: string | null;
         visibility?: 'public' | 'secret' | null;
         memberIds?: string[] | null;
+        roleIds?: string[] | null;
       };
       refuseTakenChannelName(store.channels[groupId] ?? [], name, null);
       const secret = visibility === 'secret';
@@ -3144,11 +3414,15 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
               added_by: me,
               added_at: nowIso(),
             })),
+            role_ids: [...(roleIds ?? [])],
           }
           : {}),
       };
       // #2031: at the bottom of its block.
       store.channels[groupId] = appendChannel(store.channels[groupId] ?? [], store.categories[groupId] ?? [], channel);
+      if (secret && (roleIds ?? []).length > 0) {
+        syncRoleChannels(groupId);
+      }
       return channelOut(channel);
     }
 
@@ -3157,7 +3431,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { channelId } = args as { channelId: string; requesterId?: string };
       const channel = secretChannelForMember(channelId);
       const roster = store.groupMembers[channel.group_id] ?? [];
-      return (channel.members ?? []).map((m) => {
+      const members = (channel.members ?? []).map((m) => {
         const row = roster.find((r) => r.user_id === m.user_id);
         return {
           user_id: m.user_id,
@@ -3166,8 +3440,23 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
           avatar_url: row?.avatar_url ?? null,
           added_by: m.added_by,
           added_at: m.added_at,
+          direct: m.direct !== false,
+          role_ids: rolesHeld(channel, m.user_id),
         };
       });
+      return { members, role_ids: [...(channel.role_ids ?? [])] };
+    }
+
+    // #2581: give a secret channel to exactly these roles (an admin who is in it).
+    case 'set_secret_channel_roles': {
+      const { channelId, roleIds } = args as { channelId: string; roleIds: string[]; requesterId?: string };
+      const channel = secretChannelForMember(channelId);
+      if (roleInGroup(channel.group_id) !== 'admin') {
+        throw 'core_error:group_admin_only: only group admins can do that';
+      }
+      channel.role_ids = [...new Set(roleIds)];
+      syncRoleChannels(channel.group_id);
+      return null;
     }
 
     case 'add_secret_channel_members': {
@@ -3180,7 +3469,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       refuseNeedsUpdate(channel.group_id, userIds);
       const me = store.session?.id ?? '';
       for (const id of userIds) {
-        if (!(channel.members ?? []).some((m) => m.user_id === id)) {
+        const row = (channel.members ?? []).find((m) => m.user_id === id);
+        if (row) {
+          // #2581: in through a role, now added directly too.
+          row.direct = true;
+        } else {
           channel.members = [...(channel.members ?? []), { user_id: id, added_by: me, added_at: nowIso() }];
         }
       }
@@ -3190,6 +3483,10 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'leave_secret_channel': {
       const { channelId, userId } = args as { channelId: string; userId: string };
       const channel = secretChannelForMember(channelId);
+      // #2581: someone the channel's roles keep in it leaves only by losing them.
+      if (rolesHeld(channel, userId).length > 0) {
+        throw "core_error:secret_channel_through_role: You're in this channel through a role. An admin can take you out of the role.";
+      }
       channel.members = (channel.members ?? []).filter((m) => m.user_id !== userId);
       // The last member out deletes the channel, history and all.
       if (channel.members.length === 0) {
@@ -4173,6 +4470,25 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'discard_staged_attachment':
       return true;
 
+    // No bytes behind it: the poster grab fails and the card shows the film icon.
+    case 'open_file_preview':
+      return { id: 'mock-preview', url: 'http://127.0.0.1:9/file/mock/mock-preview' };
+
+    case 'close_file_preview':
+      return true;
+
+    case 'note_attachment_refused':
+      return null;
+
+    // `fileSizes` maps a path to its size on disk; any other path cannot be read.
+    case 'plugin:fs|stat': {
+      const size = ((preload.fileSizes ?? {}) as Record<string, number>)[args.path as string];
+      if (size === undefined) {
+        throw `no such file: ${args.path}`;
+      }
+      return { isFile: true, isDirectory: false, isSymlink: false, size, mtime: null, atime: null, birthtime: null };
+    }
+
     // Link previews (#1987): `linkPreviews` maps a URL to the draft the core would build, after
     // `linkPreviewDelayMs`; any other URL has none. Every call lands in `window.__linkPreviewFetches`.
     case 'fetch_link_preview': {
@@ -4505,7 +4821,7 @@ const openChannels: Channel<unknown>[] = [];
  * #2465: the browser comes back from Discord for every claim waiting on it: signed in as
  * `discordUserId` (the claim is posted, or refused as taken), or with a Discord `error`.
  */
-(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean; appLink?: boolean }) => {
+(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean; appLink?: boolean; roles?: string[] }) => {
   let settled = 0;
   for (const [nonce, wait] of [...discordClaimWaits]) {
     discordClaimWaits.delete(nonce);
@@ -4556,6 +4872,13 @@ const openChannels: Channel<unknown>[] = [];
       author.assigned_by_admin = false;
     }
     attributeImportedMock(wait.groupId, discordUserId, me);
+    // #294: the proof lists the roles they hold on Discord; the DS puts them in those roles' tags.
+    for (const tag of store.groupRoles) {
+      if (tag.group_id === wait.groupId && tag.discord_role_id && (outcome.roles ?? []).includes(tag.discord_role_id) && !tag.member_ids.includes(me)) {
+        tag.member_ids.push(me);
+        emitRolesChanged(wait.groupId);
+      }
+    }
     discordClaimResults.set(nonce, { claim: { ...claim, accepted: true, groupId: wait.groupId, joined, admin: outcome.admin === true } });
   }
   // #2545: the relay's result page; the app picks the result up on focus or from its link.

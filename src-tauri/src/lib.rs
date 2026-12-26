@@ -16,6 +16,8 @@ pub mod single_instance;
 pub mod join_links;
 #[cfg(all(feature = "native-shell", target_os = "windows"))]
 mod webview_form_data;
+#[cfg(feature = "native-shell")]
+mod webview_health;
 
 #[cfg(feature = "test-harness")]
 pub mod test_harness;
@@ -350,6 +352,25 @@ fn hide_window(window: tauri::Window) {
     let _ = window.close();
 }
 
+/// The longest a quit waits for messages still going out.
+#[cfg(feature = "native-shell")]
+const QUIT_SEND_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Hide the windows at once, then let the sends in flight finish, for at most [`QUIT_SEND_WAIT`].
+#[cfg(feature = "native-shell")]
+fn finish_sends_before_exit(app: &tauri::AppHandle) {
+    use pollis_core::notify::lock::suspend;
+    if suspend::sends_in_flight() == 0 {
+        return;
+    }
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    if !suspend::wait_for_sends(QUIT_SEND_WAIT) {
+        eprintln!("[quit] a message is still unsent; it goes out at the next start");
+    }
+}
+
 #[cfg(feature = "native-shell")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -397,7 +418,11 @@ pub fn run() {
         std::env::set_var("GST_AUDIO_SINK", "pulsesink");
     }
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(webview_health::on_terminated);
+
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -520,6 +545,7 @@ pub fn run() {
             if let Some(window) = main_window {
                 use webkit2gtk::{SettingsExt, WebViewExt};
                 let _ = window.with_webview(|webview| {
+                    webview_health::watch(&webview);
                     if let Some(settings) = webview.inner().settings() {
                         settings.set_enable_webrtc(true);
                         settings.set_enable_media_stream(true);
@@ -541,6 +567,9 @@ pub fn run() {
                 let _ = window.with_webview(|webview| {
                     if let Err(e) = webview_form_data::disable(&webview) {
                         pollis_core::diag!("[webview] could not turn off form history: {e}");
+                    }
+                    if let Err(e) = webview_health::watch(&webview) {
+                        pollis_core::diag!("[webview] could not watch the web process: {e}");
                     }
                 });
             }
@@ -666,11 +695,17 @@ pub fn run() {
             commands::groups::list_my_aliases,
             commands::groups::set_group_alias,
             commands::groups::reset_group_alias,
+            commands::groups::list_group_roles,
+            commands::groups::create_group_role,
+            commands::groups::update_group_role,
+            commands::groups::delete_group_role,
+            commands::groups::set_group_role_members,
             commands::groups::create_group,
             commands::groups::create_channel,
             commands::groups::add_secret_channel_members,
             commands::groups::leave_secret_channel,
             commands::groups::list_secret_channel_members,
+            commands::groups::set_secret_channel_roles,
             commands::groups::create_channel_category,
             commands::groups::rename_channel_category,
             commands::groups::delete_channel_category,
@@ -749,6 +784,7 @@ pub fn run() {
             commands::messages::read_thread_messages,
             commands::messages::list_thread_summaries,
             commands::messages::ingest_channel_envelopes,
+            commands::messages::ingest_missed_channel_envelopes,
             commands::messages::ingest_dm_envelopes,
             commands::messages::search_messages,
             commands::messages::rebuild_search_index,
@@ -794,6 +830,9 @@ pub fn run() {
             commands::r2::save_media_to_path,
             commands::staging::stage_attachment,
             commands::staging::discard_staged_attachment,
+            commands::staging::open_file_preview,
+            commands::staging::close_file_preview,
+            commands::staging::note_attachment_refused,
             commands::r2::download_file,
             commands::r2::download_media,
             commands::r2::get_media_url,
@@ -935,6 +974,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &_event {
                 join_links::receive(_app, urls.iter().map(|u| u.to_string()));
+            }
+            // A message sent just before quitting still goes out; an unsent one waits in the outbox.
+            if let tauri::RunEvent::ExitRequested { .. } = _event {
+                finish_sends_before_exit(_app);
             }
             // Wipe the whole media cache on exit; readers treat a missing file as a miss.
             if let tauri::RunEvent::ExitRequested { .. } = _event {

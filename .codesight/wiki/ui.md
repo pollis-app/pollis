@@ -628,6 +628,74 @@ realtime `membership_changed`). Copy is `channels:secret.*`.
 
 Playwright: `e2e/secret-channels.spec.ts`, and the private-channel row in `e2e/discord-move.spec.ts`.
 
+### Group roles on desktop (#294)
+
+A role names some of a group's members (`@moderators`); `@name` in a channel notifies its members
+who can see the channel, and an admin picking people for a secret channel may pick a role to choose
+all of them. Every group has the built-in Admin role, its members the group's admins. The group's
+own roles grant nothing. The core and its rules: `roles.md`, `commands.md` → "Group roles"; a move
+from Discord makes them from the server's roles (`docs/discord-move.md`). Hooks in
+`hooks/queries/useGroupRoles.ts` (key `['groups', 'roles', groupId]`, invalidated by the realtime
+`roles_changed` and by the Members page's role toggle), pure helpers in `utils/roles.ts`. Copy is
+`channels:roles.*`. Every screen is an existing pattern; nothing new is styled.
+
+- **Group menu**: admins get "Roles" (lucide `Tag`) beside Rename and Bots, opening
+  `/groups/$groupId/roles`, Bots' page shape: a sentence, a `NavigableList` of `@name` with
+  "N people · Built in · Only admins can mention · From Discord" under it (Admin first), and New
+  role. A member gets no row.
+- **New role** (`…/roles/new`): the form pattern. The name (`TextInput`, its rule under it; the core
+  normalizes "Raid Team" to `raid-team` and refuses `admin`), who may mention it (`RoleMentionChoice`,
+  the labelled `RadioList` New channel uses: Anyone in the group / Only admins), and its first
+  people (`SecretMemberPicker`). A taken, reserved or empty name is the core's coded error under
+  the form.
+- **A role's page** (`…/roles/$roleId`): `SettingsSection`s in the order an admin needs them: its
+  people (`PersonRow`, the secret channel member page's row, with a red Remove; Add people opens
+  `…/roles/$roleId/add`, the picker minus who is in), who may mention it (saved on change,
+  optimistically), its name (Save name once it changed) and Delete role, a `ConfirmBlock` in place.
+  A Discord-made role says so under its people. The Admin role's page is the same page without
+  the name and Delete sections, with "Admins manage the group…" under its people and no Remove on
+  yourself (as the Members page has no role control for you); its Add and Remove are the members'
+  role change.
+- **Members page**: lists no roles; its admin toggle is the Admin role's add and remove.
+- **Mentions**: in a channel the picker (`useMentionCandidates`) offers the roles this user may
+  mention (all for an admin, the mentionable ones for anyone else; `@admin` among them) after the
+  people, each with the letter tile `@` and "N people"; a person's handle wins a name clash. A
+  message's `@name` that names a current role draws as a `MentionToken`, the viewer's own style
+  when they have the role.
+- **Secret channels**: `SecretMemberPicker`'s `offerRoles` (New channel, a secret channel's Add
+  people) puts the group's roles above the people for an admin, under "Roles" and "People": a role's
+  checkbox chooses (or clears) everyone in it the picker offers, each still theirs to clear, and it
+  is ticked while all of them are chosen.
+
+Playwright: `e2e/group-roles.spec.ts` (also the review screenshots beside Bots, Members, Custom
+emoji and a secret channel's pages, `e2e/artifacts/group-roles/`), and the roles scenario in
+`e2e/discord-move-members.spec.ts`.
+
+### Group roles on mobile (#294)
+
+The same commands and copy (`mobile/hooks/queries/useGroupRoles.ts`, `mobile/lib/roles.ts`), each
+screen built from the page it mirrors:
+
+- **Roles** (`app/group/roles.tsx`, Group settings → Roles): the Bots page's shape, a `Hint`, a
+  `Group` of `ListRow`s (`@name`, "N people · Built in · From Discord"), the Admin role first, New
+  role in `BottomAction`.
+- **New role** and **a role's page** (`app/group/role.tsx`): Group settings' shape. The name
+  (`LabeledField` + `Field`) and who may mention it (`RadioRow` list) are saved with the
+  `BottomAction` (Create role / Save). A new role picks its first people in place (`MemberPicker`,
+  you included, "(you)" after your name), as New channel → Secret does. A role's page lists its
+  people as the Members page does (`ListRow` + `UserAvatar`, a red two-tap Remove `Chip` under the
+  row) with Add people (`app/group/role-add.tsx`, the secret channel's Add people: `MemberPicker`
+  minus who is in, Add), then a two-tap Delete row. The Admin role's page has no name field and no
+  Delete, says "Admins manage the group…", and offers Remove on nobody the Members page would not
+  (not you, not the owner).
+- **Pickers**: `MemberPicker` offers an admin's roles above the people, under "Roles" and "People";
+  the composer's mention list shows a role as `@name · N people`, the people glyph in the avatar's
+  column (`avatarPoints`).
+
+Maestro: `group-roles` (single device: the Admin role's page too), and part 3 of
+`scripts/maestro-secret-channels.sh` (a role with someone else in the group: both pickers and the
+composer).
+
 ### Secret channels on mobile (#2555)
 
 The core and its rules: `mls.md` → "Secret channels". Pure rules in `mobile/lib/secretChannels.ts`
@@ -1086,6 +1154,8 @@ Coverage: `e2e/right-panel-persistence.spec.ts`, both skins.
 
 **The media grid is the message log's thumbnails.** `MediaGrid` renders `AttachmentDisplay` in its `tile` mode (a square that fills the cell instead of the fixed 96×96 thumb) — the same blurhash placeholder while bytes resolve, the same `0.5rem` corners, no border, click-to-lightbox — so a picture looks identical in the panel and in the chat. It used to be a separate `MediaTile` with none of that; the search page's `ResultThumbnails` used the same tile and now renders the same component. The grid is pictures and videos only (`isVisualMedia` in `MembersPanel`, the split `MessageItem` makes); audio and files stay in the log. Coverage: `e2e/right-panel-media.spec.ts`.
 
+**Full-window viewers draw through `ui/WindowLayer`.** The picture spotlight, the audio viewer, the media page's viewer and the composer's attachment preview portal into `#root` instead of rendering where they were opened. A log that faded in after its spinner, or a message that rose in live, keeps its `motion-*` animation filled, which makes it a stacking layer; a `position: fixed` viewer inside it stacked below the panes after it, so the right panel and composer painted over its backdrop. Coverage: `e2e/media-spotlight.spec.ts` ("covers every pane", Chromium and WebKit).
+
 ### Resizable side panels (#985)
 
 Both side columns — the left `Sidebar` and the right `RightPanel` — are dragged by a
@@ -1403,7 +1473,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**291 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**301 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1453,9 +1523,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **PairingAppReview** — props: preview, onAdd, onBack — `frontend/src/components/Bots/PairingAppReview.tsx`
 - **PendingAppSection** — props: view, pending — `frontend/src/components/Bots/PendingAppSection.tsx`
 
-### `components/Channels` (1)
+### `components/Channels` (2)
 
-- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, testId — `frontend/src/components/Channels/SecretMemberPicker.tsx`
+- **PersonRow** — props: person, isSelf, testId, action, note — `frontend/src/components/Channels/PersonRow.tsx`. One person in a settings page's list of people (a secret channel's, a tag's, #294): avatar, name, handle beside a display name, "(you)", an optional row action.
+- **SecretMemberPicker** — props: groupId, exclude, selected, onChange, disabled, emptyLabel, ariaLabel, testId, roles — `frontend/src/components/Channels/SecretMemberPicker.tsx`
 
 ### `components/Diagnostics` (2)
 
@@ -1533,11 +1604,12 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SensitiveCover** — `frontend/src/components/Media/SensitiveCover.tsx`
 - **SensitiveHideButton** — `frontend/src/components/Media/SensitiveHideButton.tsx`
 
-### `components/Message` (30)
+### `components/Message` (31)
 
 - **AttachmentDisplay** — props: attachment, tile, testId, roll — `frontend/src/components/Message/AttachmentDisplay.tsx`
 - **AttachmentNotice** — `frontend/src/components/Message/AttachmentNotice.tsx`. What `AttachmentDisplay` draws, in place of the file, for an attachment it cannot open (#2109): one the operator removed ("File removed", `kind="removed"`) or one from a newer app version ("Update Pollis to open this file", `kind="update"`). No retry. Mobile: `MediaStatus` / `MediaImage` / `AttachmentTile` with `lib/media/removed.ts`.
 - **DownloadStatusIcon** — props: status — `frontend/src/components/Message/DownloadStatusIcon.tsx`. Download / spinner / check glyph of `AttachmentDisplay`'s download buttons (#1731).
+- **ImportedAuthorAvatar** — props: avatar, name, size — `frontend/src/components/Message/ImportedAuthorAvatar.tsx`. A moved group's unclaimed Discord author (#1180): their picture in the Discord server, which the move stored as a shared object, opened through `getMediaUrl` like a shared attachment; the letter tile while it opens or when there is none. Mobile: `mobile/components/chat/ImportedAuthorAvatar.tsx`.
 - **KeyChangeNoticeRow** — props: noticeId, peerUserId, peerLabel, at, skin, onVerify — `frontend/src/components/Message/KeyChangeNoticeRow.tsx`
 - **LastMessagePreview** — props: message, isLoading, aliases — `frontend/src/components/Message/LastMessagePreview.tsx`
 - **LightboxActions** — props: status, downloadDisabled, onDownload, onClose — `frontend/src/components/Message/LightboxActions.tsx`
@@ -1548,7 +1620,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **MentionToken** — props: name, label, isSelf, isBot, groupName, skin — `frontend/src/components/Message/MentionToken.tsx`
 - **MessageActions** — props: messageId, variant, pending, isOwn, canModerate, isSaved, isPinned, copyLinkState, onReply, onOpenThread, onToggleSave, onTogglePin, onCopyLink, onEdit, onDelete, onReport, onClaim — `frontend/src/components/Message/MessageActions.tsx`. The per-message hover toolbar, shared by both skins: Reply, Edit (own messages), and a "more" trigger whose anchored menu (icon + label rows, Delete last) carries thread/save/copy-link/delete. Non-modal — `absolute` inside its own `relative` wrapper, same shape as `EmojiPickerButton`. Its Escape claim uses `stopImmediatePropagation` so closing the menu never also fires the window-level `nav.back` Escape shortcut. Keyboard selection **inverts** the focused control (`focus:bg-accent focus:text-bg`; menu rows too, with Delete inverting to `bg-danger` instead of borrowing the affirmative accent) — a recolor alone was invisible in the terminal skin, and it replaces the browser's default focus ring on the menu rows. The inversion is on plain `focus:`, not `focus-visible:`, because `MessageList` projects nav state with a programmatic `.focus()` that WebKitGTK does not reliably treat as focus-visible — the row's own `focus-within:bg-hover` is plain-focus for the same reason. The one row that does **not** take the plain inversion is Copy link: it keeps focus after the click (the menu stays open so the copied/failed feedback lands where the pointer is, #897), so a solid accent fill would paint over its tone (#1059). Copied, the row steps its focus fill down to the selected-row tint (`focus:bg-active focus:text-accent`) so the accent text shows — a pressed button releasing; failed, it inverts to `bg-danger` like Delete. Focus never moves off the row: a keyboard user would lose their place in the menu. The "more" trigger rests one step brighter (`text-dim`) than Reply/Edit: three dots carry less ink than the arrow or pencil, so at a shared `text-muted` it read as disabled.
 - **MessageAvatar** — props: userId, username, aliasKey, size — `frontend/src/components/Message/MessageAvatar.tsx`
-- **MessageBody** — props: text, ctx — `frontend/src/components/Message/MessageBody.tsx`. Renders the formatting tree (#2142, "Message formatting" above), resolving `@mentions` as tokens in each run and delegating the rest to `LinkifiedText`. Used by `MessageItem`, `PinnedPanel`, `ThreadMessageRow` and the Vault. Plain `React.memo`, not `observer()` — it reads no observables, taking skin and the mention roster from `ctx`.
+- **MessageBody** — props: text, ctx, senderId — `frontend/src/components/Message/MessageBody.tsx`. Renders the formatting tree (#2142, "Message formatting" above), resolving `@mentions` as tokens in each run and delegating the rest to `LinkifiedText`. Used by `MessageItem`, `PinnedPanel`, `ThreadMessageRow` and the Vault. Plain `React.memo`, not `observer()` — it reads no observables, taking skin and the mention roster from `ctx`.
 - **MessageItem** — props: message, ctx, replyToMessage, authorUsername, isAuthorAdmin, isAuthorNew, canModerate, isGroupStart, onReply, onOpenThread, threadReplyCount, onEdit, onDelete, onToggleSave, onCopyLink, onReport, onClaim, onTogglePin, copyLinkState, isSaved, isPinned, onScrollToReply, receipt, peerCount, isDm — `frontend/src/components/Message/MessageItem.tsx`. Memoised via `observer()`. `ctx` is the list-wide `MessageRenderContext`; `replyToMessage` and `receipt` are resolved per row BY THE LIST, replacing an `allMessages.find()` (O(N^2)) and a whole-`Map` receipts prop that re-rendered every row whenever any one receipt landed. The row's `hover:bg-hover focus-within:bg-hover` is its pointer/keyboard feedback; mobile's counterpart (`mobile/components/chat/MessageRow.tsx`, #1282) fades a touched row from `bg` to `raised` (`accentFaint` to `accentSoft` on a mention or jump-to tint) after a 100 ms delay, held through the long press and cleared on release, scroll or swipe, on the UI thread (timings in `mobile/lib/pressFeedback.ts`). The long press that opens the sheet also plays a haptic (#1286). Mobile gives tactile feedback for every significant non-navigation action — mutations through one `MutationCache` keyed on `meta.haptic` (`mobile/lib/queryClient.ts`), plus gestures, switches, two-tap confirms and copies; the rules are in `mobile/CLAUDE.md` → Haptics (desktop has no haptic surface). Layout parity (#1970, rule in `docs/design/README.md` → "Message rows"): mobile's header is one non-wrapping line, name in `semantic.text` then the time, as here; its attachments go through `mobile/components/chat/MessageAttachments.tsx` (also the Vault's entry rows), which puts several pictures and videos in a 2-up grid of equal squares (this component's wrapping 96px thumbs) ahead of the files list (`mobile/lib/media/messageAttachments.ts`), and a failed send's `UnsentActions` sit under the attachments.
 - **MessageLinkPreview** — props: text, preview — `frontend/src/components/Message/MessageLinkPreview.tsx`. A received sender preview (#1987), drawn only through `matchPreviewLink`; thumbnail via `getMediaUrl` like an image attachment, blurhash until then. Modern look only (`MessageItem`, `PinnedPanel` and `ThreadMessageRow` through `MessageUnfurls`). Mobile: `mobile/components/chat/MessageLinkPreview.tsx` (thumbnail through `MediaImage`).
 - **MessageList** — props: messages, conversationId, groupIdForNames, adminUserIds, viewerIsAdmin, onReply, onOpenThread, threadReplyCounts, onEdit, onDelete, onScrollToMessage, getAuthorUsername, hasMore, isFetchingMore, onLoadMore, hasNewer, isFetchingNewer, onLoadNewer, windowEpoch, focusComposer, linkPreviews, pinsConversationId, onVerifyKeyChange — `frontend/src/components/Message/MessageList.tsx`. Passing `focusComposer` opts the list into arrow-key log navigation (bash-history style): ArrowUp from an empty/first-line composer walks the log, Left/Right walk the focused row's action bar, ArrowDown past the newest (or Tab/Escape) returns to the composer. The pure state machine lives in `utils/messageNav.ts` (unit-pinned by `frontend/tests/message-nav.test.ts`), the live state in `stores/messageNavStore.ts`, and rows style keyboard focus purely via CSS `focus-within` so keystrokes re-render nothing; browser-level coverage is `e2e/message-nav.spec.ts`. Windowed via `@tanstack/react-virtual` — see "The windowed log" above; `components/Message/messageWindow.ts` (not a `.tsx`, so not listed here) is the only door from a message id to a live row, and owns the rem-based row estimates and load-more threshold (#934).
@@ -1588,6 +1660,11 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 - **GroupAliasesSection** — props: mainName, mainAvatarKey — `frontend/src/components/Profile/GroupAliasesSection.tsx`
 
+### `components/Roles` (2)
+
+- **MemberRolesSection** — props: groupId, userId, name, isAdmin, isSelf — `frontend/src/components/Roles/MemberRolesSection.tsx`
+- **RoleMentionChoice** — props: value, onChange, disabled, testId, showLabel — `frontend/src/components/Roles/RoleMentionChoice.tsx`. Who may mention a role (#294), the labelled `RadioList` of New channel: Anyone in the group / Only admins.
+
 ### `components/Saved` (1)
 
 - **SavedMessageRow** — props: item, conversationLabel, senderLabel — `frontend/src/components/Saved/SavedMessageRow.tsx`
@@ -1605,17 +1682,18 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (60)
+### `components/ui` (62)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
-- **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter — `frontend/src/components/ui/Avatar.tsx`
+- **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter, imageUrl — `frontend/src/components/ui/Avatar.tsx`
 - **BackMenu** — props: items, onBack — `frontend/src/components/ui/BackMenu.tsx`. `TerminalMenu` ending in "Go back" (Esc too); `DMs`, `Groups`, `Group` (#1731).
 - **BotBadge** — props: groupName — `frontend/src/components/ui/BotBadge.tsx`. The Bot badge (#1182): a quiet `surface-high` tag in `text-dim` (Terminal `[bot]`) beside a bot's name in the member list and right panel, on its messages, after an `@mention` of it and in the mention picker; tooltip "Managed by the admins of <group>". Driven by `isBotUser` (`utils/bots.ts`). Mobile twin: lane E.
 - **Button** — props: children, onClick, disabled, isLoading, loadingText, className, variant, size, type, onKeyDown, onPointerEnter, onFocus, autoFocus, title, activateOn — `frontend/src/components/ui/Button.tsx`. Mobile's `Button` (`mobile/components/ui.tsx`) takes `loading`: disabled, spinner in place of its icons (`<testID>-busy`), announced busy. Slow submits pair it with `mobile/hooks/useSubmitLock.ts`, which claims the action synchronously so a double tap cannot submit twice (pinned by `mobile/tests/busy-feedback.test.ts`).
 - **Card** — props: children, className, style, padding — `frontend/src/components/ui/Card.tsx`
 - **ChatInput** — props: onSend, placeholder, disabled, autoFocus, className, maxAttachments, onValueChange, draftKey, canNotifyAll, onHistoryUp, linkPreviews — `frontend/src/components/ui/ChatInput.tsx`
-- **Checkbox** — props: label, checked, onChange, disabled, className — `frontend/src/components/ui/Checkbox.tsx`
+- **CheckList** — props: options, selected, onToggle, disabled, optionTestId — `frontend/src/components/ui/CheckList.tsx`
 - **Chip** — props: children, onClick, selected, disabled, title, machine, style — `frontend/src/components/ui/Chip.tsx`
+- **ChoiceRow** — props: kind, label, detail, selected, disabled, lang, value, tabIndex, onClick, onKeyDown — `frontend/src/components/ui/ChoiceRow.tsx`
 - **CodeSnippet** — props: value, labels, ariaLabels, copyTestId, singleLine — `frontend/src/components/ui/CodeSnippet.tsx`. A read-only value (shell command, link) with a copy `Button` beside it; the value wraps instead of scrolling. Copies through the clipboard bridge with the idle/copied/failed `data-copy-state` (#898). Used by the Software Update page's managed-install command and the created invite-link card.
 - **CommandSuggestList** — props: commands, activeIndex, query, onSelect, onHover — `frontend/src/components/ui/CommandSuggestList.tsx`. The `/command` list (#2018) on the `SuggestList` shell: name, argument hint, description, and the App's name with the Bot badge when two Apps share the name.
 - **ComposerBarHeader** — props: heading, onCancel, cancelLabel, cancelTestId, focusCancel — `frontend/src/components/ui/ComposerBarHeader.tsx`. The heading row (and optional cancel `X`) of every bar that replaces the chat input: `EditMessageBar`, `ConfirmBar`, the DM-request bar.
@@ -1667,6 +1745,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **TextArea** — props: label, value, onChange, placeholder, description, error, disabled, rows, className, id, onKeyDown — `frontend/src/components/ui/TextArea.tsx`
 - **TextInput** — props: label, ariaLabel, value, onChange, placeholder, description, error, disabled, type, className, id, required, autoFocus, autoComplete — `frontend/src/components/ui/TextInput.tsx`
 - **ThemedQr** — props: value, size, title — `frontend/src/components/ui/ThemedQr.tsx`
+- **WindowLayer** — props: children — `frontend/src/components/ui/WindowLayer.tsx`
 
 ### `components/Voice` (16)
 
@@ -1693,10 +1772,11 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **StageTile** — `frontend/src/components/Voice/stage/StageTile.tsx`
 - **VoiceStage** — props: channelName, isInCall, onJoin, onLeave, onBack, onOpenSettings, observerParticipants, headerActions, footer, callMode — `frontend/src/components/Voice/stage/VoiceStage.tsx`
 
-### `pages` (73)
+### `pages` (77)
 
 - **AddBotHostPage** — `frontend/src/pages/AddBotHostPage.tsx`
 - **AddBotPage** — `frontend/src/pages/AddBotPage.tsx`
+- **AddRoleMembersPage** — `frontend/src/pages/AddRoleMembersPage.tsx`
 - **AddSecretChannelMembersPage** — `frontend/src/pages/AddSecretChannelMembersPage.tsx`
 - **AllJoinRequestsPage** — `frontend/src/pages/AllJoinRequestsPage.tsx`
 - **ArcadePage** — `frontend/src/pages/ArcadePage.tsx`
@@ -1743,6 +1823,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **LinkDevicePage** — `frontend/src/pages/LinkDevicePage.tsx`
 - **Members** — props: groupId, groupName, isAdmin — `frontend/src/pages/Members.tsx`
 - **MembersPage** — `frontend/src/pages/MembersPage.tsx`
+- **NewRolePage** — `frontend/src/pages/NewRolePage.tsx`
 - **OpenSourceLicensePage** — `frontend/src/pages/OpenSourceLicensePage.tsx`
 - **OpenSourcePage** — `frontend/src/pages/OpenSourcePage.tsx`
 - **PreferencesPage** — `frontend/src/pages/PreferencesPage.tsx`
@@ -1752,6 +1833,8 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **ReportPage** — `frontend/src/pages/ReportPage.tsx`
 - **RequestsPage** — `frontend/src/pages/RequestsPage.tsx`
 - **ResetAliasPage** — `frontend/src/pages/ResetAliasPage.tsx`
+- **RolePage** — `frontend/src/pages/RolePage.tsx`
+- **RolesPage** — `frontend/src/pages/RolesPage.tsx`
 - **RootPage** — `frontend/src/pages/Root.tsx`
 - **SavedPage** — `frontend/src/pages/SavedPage.tsx`
 - **SearchGroupPage** — `frontend/src/pages/SearchGroupPage.tsx`

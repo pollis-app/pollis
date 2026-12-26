@@ -68,7 +68,7 @@ for (const skin of SKINS) {
     await radios.scrollIntoViewIfNeeded();
     await radios.screenshot({ path: `${SHOTS}/${skin}-radios.png` });
 
-    // Secondary buttons, chips (chosen and not), radio dots and the hex field: no edge.
+    // Secondary buttons, chips (chosen and not), list-choice marks and the hex field: no edge.
     expect(await edge(rebuild)).toBe(0);
     expect(await edge(page.getByTestId("pref-accent-amber"))).toBe(0);
     expect(await edge(page.getByTestId("pref-accent-mint"))).toBe(0);

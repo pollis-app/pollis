@@ -977,6 +977,40 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             groups::reset_group_alias(group_id, user_id, requester_id, &state()?).await?;
             ok(())
         }
+        // Group roles (#294).
+        "list_group_roles" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(groups::list_group_roles(&state()?, group_id).await?)
+        }
+        "create_group_role" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let name: String = arg(&args, "name")?;
+            let mentionable: bool = arg(&args, "mentionable")?;
+            let member_ids: Vec<String> = arg_opt(&args, "memberIds")?.unwrap_or_default();
+            ok(groups::create_group_role(&state()?, group_id, name, mentionable, member_ids).await?)
+        }
+        "update_group_role" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let role_id: String = arg(&args, "roleId")?;
+            let name: Option<String> = arg_opt(&args, "name")?;
+            let mentionable: Option<bool> = arg_opt(&args, "mentionable")?;
+            groups::update_group_role(&state()?, group_id, role_id, name, mentionable).await?;
+            ok(())
+        }
+        "delete_group_role" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let role_id: String = arg(&args, "roleId")?;
+            groups::delete_group_role(&state()?, group_id, role_id).await?;
+            ok(())
+        }
+        "set_group_role_members" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let role_id: String = arg(&args, "roleId")?;
+            let add: Vec<String> = arg_opt(&args, "add")?.unwrap_or_default();
+            let remove: Vec<String> = arg_opt(&args, "remove")?.unwrap_or_default();
+            groups::set_group_role_members(&state()?, group_id, role_id, add, remove).await?;
+            ok(())
+        }
         "create_group" => {
             let name: String = arg(&args, "name")?;
             let description: Option<String> = arg_opt(&args, "description")?;
@@ -1296,6 +1330,7 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let category_id: Option<String> = arg_opt(&args, "categoryId")?;
             let visibility: Option<String> = arg_opt(&args, "visibility")?;
             let member_ids: Option<Vec<String>> = arg_opt(&args, "memberIds")?;
+            let role_ids: Option<Vec<String>> = arg_opt(&args, "roleIds")?;
             ok(groups::create_channel(
                 group_id,
                 name,
@@ -1304,6 +1339,7 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
                 category_id,
                 visibility,
                 member_ids,
+                role_ids,
                 &state()?,
             )
             .await?)
@@ -1325,6 +1361,19 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let channel_id: String = arg(&args, "channelId")?;
             let requester_id: String = arg(&args, "requesterId")?;
             ok(groups::list_secret_channel_members(channel_id, requester_id, &state()?).await?)
+        }
+        "set_secret_channel_roles" => {
+            let channel_id: String = arg(&args, "channelId")?;
+            let role_ids: Vec<String> = arg(&args, "roleIds")?;
+            let requester_id: String = arg(&args, "requesterId")?;
+            groups::set_secret_channel_roles(channel_id, role_ids, requester_id, &state()?).await?;
+            ok(())
+        }
+        "join_new_secret_channels" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let user_id: String = arg(&args, "userId")?;
+            groups::join_new_secret_channels(group_id, user_id, &state()?).await;
+            ok(())
         }
         "create_channel_category" => {
             let group_id: String = arg(&args, "groupId")?;
@@ -2107,6 +2156,12 @@ mod tests {
             "list_my_aliases",
             "set_group_alias",
             "reset_group_alias",
+            // #294
+            "list_group_roles",
+            "create_group_role",
+            "update_group_role",
+            "delete_group_role",
+            "set_group_role_members",
             // #2031
             "create_channel_category",
             "rename_channel_category",

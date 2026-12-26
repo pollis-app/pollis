@@ -18,6 +18,7 @@ import {
   EmptyState,
 } from "../../components/ui";
 import { LabeledField, Hint, ErrorText } from "../../components/groups/FormBits";
+import { RolesRow } from "../../components/groups/RolesRow";
 import { ReadOnlyField } from "../../components/self/SettingsField";
 import { identityFieldMode } from "../../lib/identityFields";
 import { useGroupAccess } from "../../hooks/useGroupAccess";
@@ -346,6 +347,10 @@ function GroupSettings() {
             />
           </Group>
         ) : null}
+
+        {/* Roles (#294): every member sees them and who has each (#2580); only admins change them. */}
+        <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:roles.title")}</SectionTitle>
+        <RolesRow groupId={id} />
 
         {iAmAdmin ? (
           <>

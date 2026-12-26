@@ -50,6 +50,38 @@ export function canManageGuild(
   return (perms & ADMINISTRATOR) !== 0n || (perms & MANAGE_GUILD) !== 0n;
 }
 
+/** A role as the guild lists it, with what decides whether it becomes a Pollis role (#294). */
+interface ImportableRoleLike {
+  id: string;
+  managed?: boolean;
+  tags?: unknown;
+}
+
+/**
+ * The roles of `member` that a moved group has roles for (#294): not `@everyone` (its id is the
+ * server's), not one an integration manages (a bot's own role, the booster role, a linked
+ * role), and only roles the server still lists. Ids only, in the member's order.
+ */
+export function importableRoles(guild: { id: string; roles?: ImportableRoleLike[] }, member: { roles?: unknown } | null): string[] {
+  const listed = new Map((guild.roles ?? []).map((r) => [r.id, r]));
+  const held = Array.isArray(member?.roles) ? member.roles : [];
+  const out: string[] = [];
+  for (const id of held) {
+    const role = typeof id === "string" ? listed.get(id) : undefined;
+    if (!role || role.id === guild.id || role.managed === true) {
+      continue;
+    }
+    const tags = role.tags;
+    if (tags && typeof tags === "object" && Object.keys(tags).length > 0) {
+      continue;
+    }
+    if (!out.includes(role.id)) {
+      out.push(role.id);
+    }
+  }
+  return out;
+}
+
 function overwriteBits(v: unknown): bigint {
   return typeof v === "string" && /^[0-9]+$/.test(v) ? BigInt(v) : 0n;
 }
@@ -154,7 +186,13 @@ export interface RelayMessage {
   channel_id: string;
   id: string;
   type: number;
-  author: { id: string; username: string; global_name: string | null; bot: boolean };
+  /** `avatar`: the user's own picture hash, or null. */
+  author: { id: string; username: string; global_name: string | null; bot: boolean; avatar: string | null };
+  /**
+   * The author's profile in this server, when the message carries it: the Gateway's
+   * MESSAGE_CREATE does, the REST message list does not (the relay reads the member then).
+   */
+  member: ServerProfile | null;
   content: string;
   timestamp: number;
   edited_timestamp: number | null;
@@ -163,6 +201,58 @@ export interface RelayMessage {
   sticker_names: string[];
   /** Pinned in its Discord channel: the move pins it in Pollis too. */
   pinned: boolean;
+  /** Its reactions, as counts per emoji (Discord's `reactions`); never who reacted. */
+  reactions: RelayReaction[];
+}
+
+/** One emoji's reactions on a Discord message: a custom emoji has its `id`. */
+export interface RelayReaction {
+  id: string | null;
+  name: string;
+  count: number;
+}
+
+/** At most this many emoji are kept per message (Discord allows 20). */
+export const MAX_REACTIONS = 64;
+
+/** Discord's `reactions` as counts per emoji: total `count` (super reactions included). */
+export function reactionsOf(raw: unknown): RelayReaction[] {
+  const list = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+  const out: RelayReaction[] = [];
+  for (const r of list) {
+    if (typeof r !== "object" || r === null) {
+      continue;
+    }
+    const emoji = (r.emoji ?? {}) as Record<string, unknown>;
+    const count = typeof r.count === "number" && Number.isFinite(r.count) ? Math.floor(r.count) : 0;
+    const name = typeof emoji.name === "string" ? emoji.name.slice(0, 64) : "";
+    if (count <= 0 || (!name && !isSnowflake(emoji.id))) {
+      continue;
+    }
+    out.push({ id: isSnowflake(emoji.id) ? emoji.id : null, name, count: Math.min(count, 1_000_000) });
+    if (out.length >= MAX_REACTIONS) {
+      break;
+    }
+  }
+  return out;
+}
+
+/** A member's own profile in one server: its nickname and server picture hash, each or null. */
+export interface ServerProfile {
+  nick: string | null;
+  avatar: string | null;
+}
+
+/** A server profile from Discord's member object, or null for anything else. */
+export function serverProfile(raw: unknown): ServerProfile | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const m = raw as Record<string, unknown>;
+  return {
+    nick: typeof m.nick === "string" && m.nick.trim() !== "" ? m.nick : null,
+    avatar: typeof m.avatar === "string" && m.avatar !== "" ? m.avatar : null,
+  };
 }
 
 /**
@@ -249,7 +339,9 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
       username: String(author.username ?? ""),
       global_name: typeof author.global_name === "string" ? author.global_name : null,
       bot: author.bot === true,
+      avatar: typeof author.avatar === "string" && author.avatar !== "" ? author.avatar : null,
     },
+    member: serverProfile(raw.member),
     content: typeof raw.content === "string" ? raw.content : "",
     timestamp: isoToMs(raw.timestamp) ?? 0,
     edited_timestamp: isoToMs(raw.edited_timestamp),
@@ -264,5 +356,6 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
     reply_to: type === 19 && ref && typeof ref.message_id === "string" ? ref.message_id : null,
     sticker_names: stickers.map((s) => String(s.name ?? "")),
     pinned: raw.pinned === true,
+    reactions: reactionsOf(raw.reactions),
   };
 }

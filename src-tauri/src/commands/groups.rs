@@ -53,6 +53,32 @@ pub async fn reset_group_alias(group_id: String, user_id: String, requester_id: 
     pollis_core::commands::groups::reset_group_alias(group_id, user_id, requester_id, &state).await
 }
 
+// #294: group roles.
+#[tauri::command]
+pub async fn list_group_roles(group_id: String, state: State<'_, Arc<AppState>>) -> Result<Vec<GroupRole>> {
+    pollis_core::commands::groups::list_group_roles(&state, group_id).await
+}
+
+#[tauri::command]
+pub async fn create_group_role(group_id: String, name: String, mentionable: bool, member_ids: Vec<String>, state: State<'_, Arc<AppState>>) -> Result<GroupRole> {
+    pollis_core::commands::groups::create_group_role(&state, group_id, name, mentionable, member_ids).await
+}
+
+#[tauri::command]
+pub async fn update_group_role(group_id: String, role_id: String, name: Option<String>, mentionable: Option<bool>, state: State<'_, Arc<AppState>>) -> Result<()> {
+    pollis_core::commands::groups::update_group_role(&state, group_id, role_id, name, mentionable).await
+}
+
+#[tauri::command]
+pub async fn delete_group_role(group_id: String, role_id: String, state: State<'_, Arc<AppState>>) -> Result<()> {
+    pollis_core::commands::groups::delete_group_role(&state, group_id, role_id).await
+}
+
+#[tauri::command]
+pub async fn set_group_role_members(group_id: String, role_id: String, add: Vec<String>, remove: Vec<String>, state: State<'_, Arc<AppState>>) -> Result<()> {
+    pollis_core::commands::groups::set_group_role_members(&state, group_id, role_id, add, remove).await
+}
+
 #[tauri::command]
 pub async fn create_group(name: String, description: Option<String>, owner_id: String, create_default_text_channel: Option<bool>, state: State<'_, Arc<AppState>>) -> Result<Group> {
     pollis_core::commands::groups::create_group(name, description, owner_id, create_default_text_channel, &state).await
@@ -60,8 +86,8 @@ pub async fn create_group(name: String, description: Option<String>, owner_id: S
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn create_channel(group_id: String, name: String, description: Option<String>, _creator_id: String, category_id: Option<String>, visibility: Option<String>, member_ids: Option<Vec<String>>, state: State<'_, Arc<AppState>>) -> Result<Channel> {
-    pollis_core::commands::groups::create_channel(group_id, name, description, _creator_id, category_id, visibility, member_ids, &state).await
+pub async fn create_channel(group_id: String, name: String, description: Option<String>, _creator_id: String, category_id: Option<String>, visibility: Option<String>, member_ids: Option<Vec<String>>, role_ids: Option<Vec<String>>, state: State<'_, Arc<AppState>>) -> Result<Channel> {
+    pollis_core::commands::groups::create_channel(group_id, name, description, _creator_id, category_id, visibility, member_ids, role_ids, &state).await
 }
 
 #[tauri::command]
@@ -75,8 +101,13 @@ pub async fn leave_secret_channel(channel_id: String, user_id: String, state: St
 }
 
 #[tauri::command]
-pub async fn list_secret_channel_members(channel_id: String, requester_id: String, state: State<'_, Arc<AppState>>) -> Result<Vec<SecretChannelMember>> {
+pub async fn list_secret_channel_members(channel_id: String, requester_id: String, state: State<'_, Arc<AppState>>) -> Result<SecretChannelMembers> {
     pollis_core::commands::groups::list_secret_channel_members(channel_id, requester_id, &state).await
+}
+
+#[tauri::command]
+pub async fn set_secret_channel_roles(channel_id: String, role_ids: Vec<String>, requester_id: String, state: State<'_, Arc<AppState>>) -> Result<()> {
+    pollis_core::commands::groups::set_secret_channel_roles(channel_id, role_ids, requester_id, &state).await
 }
 
 #[tauri::command]

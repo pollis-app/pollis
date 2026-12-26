@@ -195,12 +195,77 @@ pub(crate) fn unread_counts(conn: &Connection, user_id: &str) -> Result<Vec<Unre
     Ok(out)
 }
 
-/// Of the messages an ingest just stored, the ones a wake may announce (#1628): per
-/// conversation, the newest that is someone else's, not deleted, not from another platform
-/// (#2429: an imported or forwarded message never notifies), and past the read cursor.
+/// A stored message a wake may announce.
+pub(crate) struct UnreadStored {
+    pub sent_at: String,
+    pub id: String,
+    pub sender_id: String,
+    pub content: Option<String>,
+}
+
+/// Of the `ids` an ingest just stored in one conversation, the ones a wake may announce (#1628):
+/// someone else's, not deleted, not from another platform (#2429: an imported or forwarded message
+/// never notifies), and past the read cursor. Newest first, at most `limit` when there is one.
 ///
 /// Anything else a wake carries — a receipt, an edit, a replay of what is held, a message
-/// already read on another device — announces nothing. Returns message ids, newest first.
+/// already read on another device — announces nothing.
+pub(crate) fn unread_stored(
+    conn: &Connection,
+    user_id: &str,
+    conversation_id: &str,
+    ids: &[String],
+    limit: Option<usize>,
+) -> Result<Vec<UnreadStored>> {
+    let mut out: Vec<UnreadStored> = Vec::new();
+    // `?1` conversation, `?2` user, `?3` limit (-1 is none), then the id list.
+    let sql_limit: i64 = limit.map_or(-1, |n| n as i64);
+    for chunk in crate::db::chunk::bind_chunks(ids, 3) {
+        let sql = format!(
+            "SELECT m.sent_at, m.id, m.sender_id, m.content
+             FROM message m
+             LEFT JOIN read_cursor c ON c.conversation_id = m.conversation_id
+             WHERE m.conversation_id = ?1
+               AND m.sender_id != ?2
+               AND m.deleted_at IS NULL
+               AND m.undecryptable IS NULL
+               AND m.origin_source_id IS NULL
+               AND m.id IN ({})
+               AND (
+                     c.conversation_id IS NULL
+                     OR (m.sent_at, m.id) > (c.last_read_at, c.last_read_message_id)
+                   )
+             ORDER BY m.sent_at DESC, m.id DESC
+             LIMIT ?3",
+            crate::db::chunk::placeholders(chunk.len(), 4)
+        );
+        let mut params: Vec<&dyn rusqlite::ToSql> = vec![&conversation_id, &user_id, &sql_limit];
+        for id in chunk {
+            params.push(id);
+        }
+        let failed = |e| Error::Other(anyhow::anyhow!("fresh unread lookup: {e}"));
+        let mut stmt = conn.prepare(&sql).map_err(failed)?;
+        let rows = stmt
+            .query_map(params.as_slice(), |row| {
+                Ok(UnreadStored {
+                    sent_at: row.get(0)?,
+                    id: row.get(1)?,
+                    sender_id: row.get(2)?,
+                    content: row.get(3)?,
+                })
+            })
+            .map_err(failed)?;
+        for r in rows {
+            out.push(r.map_err(failed)?);
+        }
+    }
+    out.sort_by(|a, b| (&b.sent_at, &b.id).cmp(&(&a.sent_at, &a.id)));
+    if let Some(n) = limit {
+        out.truncate(n);
+    }
+    Ok(out)
+}
+
+/// The newest of [`unread_stored`] in each conversation. Returns message ids, newest first.
 pub(crate) fn newest_unread_of(
     conn: &Connection,
     user_id: &str,
@@ -208,44 +273,8 @@ pub(crate) fn newest_unread_of(
 ) -> Result<Vec<String>> {
     let mut out: Vec<(String, String)> = Vec::new();
     for (conversation_id, ids) in stored {
-        let mut best: Option<(String, String)> = None;
-        // `?1` conversation, `?2` user, then the id list.
-        for chunk in crate::db::chunk::bind_chunks(ids, 2) {
-            let sql = format!(
-                "SELECT m.sent_at, m.id
-                 FROM message m
-                 LEFT JOIN read_cursor c ON c.conversation_id = m.conversation_id
-                 WHERE m.conversation_id = ?1
-                   AND m.sender_id != ?2
-                   AND m.deleted_at IS NULL
-                   AND m.undecryptable IS NULL
-                   AND m.origin_source_id IS NULL
-                   AND m.id IN ({})
-                   AND (
-                         c.conversation_id IS NULL
-                         OR (m.sent_at, m.id) > (c.last_read_at, c.last_read_message_id)
-                       )
-                 ORDER BY m.sent_at DESC, m.id DESC
-                 LIMIT 1",
-                crate::db::chunk::placeholders(chunk.len(), 3)
-            );
-            let mut params: Vec<&dyn rusqlite::ToSql> = vec![conversation_id, &user_id];
-            for id in chunk {
-                params.push(id);
-            }
-            let found: Option<(String, String)> = conn
-                .query_row(&sql, params.as_slice(), |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()
-                .map_err(|e| Error::Other(anyhow::anyhow!("fresh unread lookup: {e}")))?;
-            if let Some(f) = found {
-                if best.as_ref().is_none_or(|b| is_newer((&f.0, &f.1), (&b.0, &b.1))) {
-                    best = Some(f);
-                }
-            }
-        }
-        if let Some(b) = best {
-            out.push(b);
-        }
+        let newest = unread_stored(conn, user_id, conversation_id, ids, Some(1))?;
+        out.extend(newest.into_iter().map(|m| (m.sent_at, m.id)));
     }
     out.sort_by(|a, b| b.cmp(a));
     Ok(out.into_iter().map(|(_, id)| id).collect())

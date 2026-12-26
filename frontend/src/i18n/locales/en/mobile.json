@@ -36,7 +36,6 @@
       "stepDevicePaired": "Device paired",
       "stepInitializeIdentity": "Initialize identity",
       "stepKeysLoaded": "Keys loaded",
-      "stepResolvePeers": "Resolve peers",
       "title": "Setting up",
       "working": "Working…"
     },
@@ -937,5 +936,36 @@
       "deleteHint": "Deleting a secret channel removes it and its history for everyone in it.",
       "deleteFailed": "Couldn't delete the channel. Try again."
     }
+  },
+  "roles": {
+    "title": "Roles",
+    "settingsRowSub": "Admins, and groups of people to mention at once",
+    "intro": "A role names a group of people, like @moderators. Writing @ and its name in a channel notifies everyone with the role who can see that channel. Admin is built in: admins manage the group. Other roles give no extra permissions.",
+    "adminsOnly": "Only group admins can manage roles.",
+    "loadFailed": "Couldn't load roles. Try again.",
+    "fromDiscord": "From Discord",
+    "add": "New role",
+    "newTitle": "New role",
+    "nameLabel": "Name",
+    "namePlaceholder": "moderators",
+    "nameHint": "People write @ and this name. Letters, numbers and dashes.",
+    "whoLabel": "Who can mention it",
+    "whoAnyone": "Anyone in the group",
+    "whoAdmins": "Only admins",
+    "whoAdminsSub": "When anyone else writes it, it shows as plain text and notifies no one.",
+    "membersLabel": "People",
+    "membersNone": "There's no one in this group to add yet.",
+    "create": "Create role",
+    "creating": "Creating…",
+    "createFailed": "Couldn't create the role. Try again.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveFailed": "Couldn't save the role. Try again.",
+    "delete": "Delete role",
+    "deleteConfirm": "Tap again to delete @{{name}}",
+    "deleting": "Deleting…",
+    "deleteHint": "The people with it stay in the group.",
+    "deleteFailed": "Couldn't delete the role. Try again.",
+    "gone": "This role was deleted."
   }
 }

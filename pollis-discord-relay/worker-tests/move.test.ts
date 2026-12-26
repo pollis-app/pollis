@@ -121,11 +121,11 @@ test("backfill: every message sealed to the ingest key, oldest first, quiet, fil
   assert.equal(first.author.id, U_PLAIN);
   assert.equal(first.attachments.length, 1);
   assert.match(first.attachments[0].id, /^v2-[0-9a-f]{64}$/);
-  // Every "…0" message carries the same file: stored once.
-  assert.equal(relay.ds.uploads, 1);
-  assert.equal(relay.ds.objects.size, 1);
-  const withFile = general.filter((x) => x.attachments.length > 0);
-  assert.equal(withFile.length, 25);
+  // Every "…0" message carries the same file: stored once. So is each author's picture.
+  assert.equal(relay.ds.uploads, 2, "the file, and the authors' picture (the same bytes for both)");
+  assert.equal(relay.ds.objects.size, 2);
+  const withFile = general.filter((x) => x.attachments.length > 1);
+  assert.equal(withFile.length, 25, "the file and the author's picture");
   // A reply names the Pollis id of the message it answers.
   const reply = await openRecord(GROUP, general[7]);
   assert.equal(reply.reply_to_id, await messageId(GROUP, CH.GENERAL, reply.reply_to));
@@ -310,6 +310,90 @@ test("pins: a message pinned on Discord is copied with a pin record; live pins a
   assert.equal(r.status, 200, r.text);
   const keys = [...relay.moves.storage(GROUP).data.keys()];
   assert.ok(!keys.some((k) => k.startsWith("pin:")), keys.join(","));
+});
+
+test("reactions: a copied message brings its counts; live changes read it again, once per burst", async () => {
+  const relay = makeRelay();
+  const hash = "a".repeat(64);
+  const guild = relay.mock.guilds.get(G1) as { emojis?: unknown };
+  guild.emojis = [{ id: "5", name: "Dragon", animated: false }];
+  const raw = relay.mock.addMessage(CH.QUIET, relay.clock.t - 1000, "react to me", U_PLAIN);
+  raw.reactions = [
+    { count: 3, count_details: { burst: 1, normal: 2 }, me: false, emoji: { id: null, name: "👍" } },
+    { count: 2, me: false, emoji: { id: "5", name: "Dragon" } },
+    { count: 1, me: false, emoji: { id: "7", name: "elsewhere", animated: true } },
+  ];
+  const plain = relay.mock.addMessage(CH.QUIET, relay.clock.t - 900, "no reactions", U_PLAIN);
+  await linkMove(relay, U_OWNER, G1);
+  const r = await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "01JPOLLISQUIET" }], GROUP, {
+    emoji: [{ id: "5", shortcode: "dragon", hash }],
+  });
+  assert.equal(r.status, 200, r.text);
+  await drain(relay);
+  const target = await messageId(GROUP, CH.QUIET, raw.id as string);
+  const snaps = () => relay.ds.records.filter((x) => x.kind === "reactions");
+  // Only a message with reactions has a snapshot, right after it, sealed and signed.
+  assert.equal(snaps().length, 1, JSON.stringify(snaps()));
+  const first = snaps()[0];
+  assert.equal(first.target_id, target);
+  assert.ok(first.quiet && first.attachments.length === 0 && first.sig && first.sig_kid);
+  assert.deepEqual(await openRecord(GROUP, first), {
+    v: 1,
+    discord_message_id: raw.id,
+    reactions: [
+      { emoji: "👍", count: 3 },
+      { emoji: `<:dragon:${hash}>`, count: 2 },
+      { emoji: ":elsewhere:", count: 1 },
+    ],
+  });
+  // A snapshot is not a message: the count is of messages only.
+  const progress = relay.ds.progress.get(GROUP) as Record<string, number>;
+  assert.equal(progress.messages_done, relay.ds.records.filter((x) => x.kind === "message").length);
+
+  const ev = (id: unknown) =>
+    relay.guilds.get(G1).fetch(
+      new Request("https://do/gateway_event", { method: "POST", body: JSON.stringify({ kind: "reaction", guild_id: G1, channel_id: CH.QUIET, id }) }),
+    );
+  // Three changes in a burst, then Discord's counts: one read, one snapshot, newer than the first.
+  raw.reactions = [{ count: 4, me: false, emoji: { id: null, name: "👍" } }];
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await (await ev(raw.id)).json()).forwarded, true);
+  }
+  const reads = () => relay.mock.log.filter((c) => c.method === "GET" && c.path === `/channels/${CH.QUIET}/messages/${raw.id}`).length;
+  const before = reads();
+  assert.equal(snaps().length, 1, "not before the burst settles");
+  relay.clock.t += 2_000;
+  await drain(relay);
+  assert.equal(reads() - before, 1);
+  assert.equal(snaps().length, 2);
+  const second = snaps()[1];
+  assert.ok(second.sent_at_ms > first.sent_at_ms);
+  assert.deepEqual((await openRecord(GROUP, second)).reactions, [{ emoji: "👍", count: 4 }]);
+  // Every reaction taken away (Remove All): an empty snapshot.
+  delete raw.reactions;
+  await ev(raw.id);
+  relay.clock.t += 2_000;
+  await drain(relay);
+  assert.deepEqual((await openRecord(GROUP, snaps()[2])).reactions, []);
+  // The bot's own message (the invite) is not copied, nor are its reactions; a message gone
+  // from Discord is given up.
+  const invite = (relay.mock.messages.get(CH.QUIET) ?? []).find((m) => (m.author as { id: string }).id === CLIENT_ID);
+  if (invite) {
+    await ev(invite.id);
+  }
+  await ev("400000000000000099");
+  relay.clock.t += 2_000;
+  await drain(relay);
+  assert.equal(snaps().length, 3);
+  // Nothing is kept of who reacted or with what: only the ids still to read, and none now.
+  const keys = [...relay.moves.storage(GROUP).data.keys()];
+  assert.ok(!keys.some((k) => k.startsWith("react:")), keys.join(","));
+  // A change still waiting when the move finishes is forgotten with the rest.
+  await ev(plain.id);
+  assert.ok([...relay.moves.storage(GROUP).data.keys()].some((k) => k.startsWith("react:")));
+  const fin = await relay.call("POST", "/v1/moves/finish", { body: { group_id: GROUP, ticket: await ticket(relay), lock_channels: false } });
+  assert.equal(fin.status, 200, fin.text);
+  assert.ok(![...relay.moves.storage(GROUP).data.keys()].some((k) => k.startsWith("react:")));
 });
 
 test("a member cannot plant a key: the next entry must be the one registered on the DS", async () => {

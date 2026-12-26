@@ -22,6 +22,7 @@
     "inviteMember": "Invite people",
     "joinRequests": "Join requests",
     "bots": "Bots",
+    "roles": "Roles",
     "leave": "Leave group",
     "inCall_one": "{{count}} in call",
     "inCall_other": "{{count}} in call"
@@ -119,7 +120,8 @@
       "revokeLabel": "Revoke the invite for {{name}}",
       "revokeFailed": "Couldn't revoke the invite."
     },
-    "resetAlias": "Reset alias"
+    "resetAlias": "Reset alias",
+    "roleFailed": "Couldn't change their role."
   },
   "kickMember": {
     "pageTitle": "Remove member",
@@ -514,8 +516,7 @@
     "lockLabel": "Secret channel",
     "picker": {
       "search": "Search people",
-      "noMatch": "No one matches.",
-      "nameWithHandle": "{{name}} (@{{handle}})"
+      "noMatch": "No one matches."
     },
     "create": {
       "visibilityLabel": "Who can see it",
@@ -523,10 +524,11 @@
       "publicDetail": "Everyone in {{group}} can see and read it.",
       "publicAdminsOnly": "Only an admin can make a channel everyone in the group sees.",
       "secret": "Secret",
-      "secretDetail": "Only the people you add can see or read it. Others in the group, admins included, won't see it.",
+      "secretDetail": "Only the people you add, on their own or through a role, can see or read it. Others in the group, admins included, won't see it.",
       "fixed": "You can't change this later.",
       "membersLabel": "People to add",
       "membersHint": "You're in it. You can add more people later.",
+      "membersHintRoles": "You're in it. A role adds everyone with it, now and later.",
       "membersNone": "No one else is in the group yet. You can add people later."
     },
     "members": {
@@ -536,7 +538,18 @@
       "heading": "People in it",
       "lead": "Only these people can see or read this channel.",
       "loadFailed": "Couldn't load who is in it.",
-      "addPeople": "Add people"
+      "addPeople": "Add people",
+      "addPeopleOrRoles": "Add people or roles",
+      "throughRole": "In through {{roles}}"
+    },
+    "roles": {
+      "heading": "Roles",
+      "lead": "People with these roles are in this channel, and leave if the role is taken away. People you added directly stay.",
+      "empty": "This channel isn't given to any role. Add people or roles can give it to one.",
+      "remove": "Remove",
+      "removeLabel": "Take @{{role}} off this channel",
+      "removing": "Removing…",
+      "removeFailed": "Couldn't take the role off."
     },
     "leave": {
       "heading": "Leave",
@@ -546,7 +559,8 @@
       "confirm": "Leave channel",
       "confirmLast": "Leave and delete",
       "leaving": "Leaving…",
-      "failed": "Couldn't leave the channel."
+      "failed": "Couldn't leave the channel.",
+      "throughRole": "You're in this channel through {{roles}}. An admin can take you out of the role."
     },
     "add": {
       "pageTitle": "Add people — {{channel}}",
@@ -573,6 +587,82 @@
       "deleteFailed": "Couldn't delete the channel.",
       "memberCount_one": "{{count}} member",
       "memberCount_other": "{{count}} members"
+    }
+  },
+  "roles": {
+    "pageTitle": "Roles — {{group}}",
+    "intro": "A role names some of the people in this group, like @moderators. Writing it in a channel notifies everyone with the role who can see that channel. Admin is built in: admins manage the group. Other roles give no extra permissions.",
+    "adminOnly": "Only this group's admins manage its roles.",
+    "new": "New role",
+    "loadFailed": "Couldn't load the roles.",
+    "notFound": "This role no longer exists.",
+    "people_one": "{{count}} person",
+    "people_other": "{{count}} people",
+    "adminsOnlyMark": "Only admins can mention",
+    "fromDiscord": "From Discord",
+    "builtIn": "Built in",
+    "name": {
+      "label": "Name",
+      "placeholder": "moderators",
+      "hint": "Letters, numbers, - and _. Spaces become -."
+    },
+    "mention": {
+      "label": "Who can mention it",
+      "anyone": "Anyone in the group",
+      "anyoneDetail": "Everyone with the role who can see the channel is notified.",
+      "admins": "Only admins",
+      "adminsDetail": "When anyone else writes it, it shows as plain text and notifies no one.",
+      "failed": "Couldn't save that."
+    },
+    "create": {
+      "pageTitle": "New role — {{group}}",
+      "membersLabel": "People with it",
+      "membersHint": "You can add more people later.",
+      "membersNone": "No one is in the group yet. You can add people later.",
+      "submit": "Create role",
+      "submitting": "Creating…",
+      "failed": "Couldn't create the role."
+    },
+    "role": {
+      "pageTitle": "@{{name}} — {{group}}",
+      "rename": "Save name",
+      "renaming": "Saving…",
+      "renameFailed": "Couldn't rename the role.",
+      "fromDiscordLead": "Made from a Discord role. People who have it join as they connect their Discord account.",
+      "membersEmpty": "No one has this role yet.",
+      "addPeople": "Add people",
+      "remove": "Remove",
+      "removeLabel": "Remove {{name}} from @{{role}}",
+      "removing": "Removing…",
+      "removeFailed": "Couldn't remove them.",
+      "adminLead": "Admins manage the group: its settings, channels, people and roles. Only admins can add or remove admins."
+    },
+    "delete": {
+      "heading": "Delete role",
+      "question": "Delete @{{name}}?",
+      "consequence": "Its people stay in the group, and messages that mention it stay as they are.",
+      "confirm": "Delete role",
+      "deleting": "Deleting…",
+      "failed": "Couldn't delete the role."
+    },
+    "add": {
+      "pageTitle": "Add people — @{{name}}",
+      "lead": "Who should have @{{name}}?",
+      "nobody": "Everyone in the group already has it.",
+      "submit": "Add",
+      "adding": "Adding…",
+      "failed": "Couldn't add them."
+    },
+    "picker": {
+      "option_one": "@{{name}} · {{count}} person",
+      "option_other": "@{{name}} · {{count}} people"
+    },
+    "adminName": "Admin",
+    "profile": {
+      "heading": "Roles",
+      "lead": "Pick the roles {{name}} has. Admins manage the group; other roles are for mentions and secret channels.",
+      "none": "No roles",
+      "failed": "Couldn't change their roles."
     }
   }
 }

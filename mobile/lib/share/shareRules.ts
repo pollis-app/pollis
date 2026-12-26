@@ -1,15 +1,17 @@
-// Sharing into Pollis from another app (#2100): the picker's pure rules. Import-free, so node
-// tests drive them directly (tests/share-picker.test.ts).
+// Sharing into Pollis from another app (#2100): the picker's pure rules, driven directly by
+// node tests (tests/share-picker.test.ts).
 //
 // The same rules as the iOS share extension's Swift (plugins/share-extension/): up to 5 chats,
 // up to 10 items of at most 100 MB each, and the shared text or link pre-fills the message.
+
+import { MAX_ATTACHMENT_BYTES } from "../../../design/attachmentLimit.ts";
 
 /** Most chats one share goes to (pollis-core `share::targets::MAX_TARGETS`). */
 export const MAX_TARGETS = 5;
 /** Most files one share carries (pollis-core `share::send::MAX_ITEMS`). */
 export const MAX_ITEMS = 10;
-/** The attachment cap (`R2_MEDIA_MAX_BYTES`). */
-export const MAX_BYTES = 100 * 1024 * 1024;
+/** The attachment limit, the composers' own. */
+export const MAX_BYTES = MAX_ATTACHMENT_BYTES;
 
 export type ItemKind = "image" | "video" | "file";
 

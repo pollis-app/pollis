@@ -15,12 +15,13 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Text } from "./Text";
+import { RadioRow } from "./RadioRow";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { semantic, type as ty, fonts, r, space, layout, currentTheme, typeSize } from "../theme/tokens";
-import { buttonColors, checkboxColors, controlDisabled, type ControlSurface } from "../theme/button";
+import { buttonColors, controlDisabled, type ControlSurface } from "../theme/button";
 import { useTheme } from "./theme";
 import { ThemeProbe } from "./ThemeProbe";
 import { EmojiProbe } from "./emoji/EmojiProbe";
@@ -558,7 +559,9 @@ export function Chip({
   trailing?: React.ReactNode;
 }) {
   const inert = !!disabled || !!loading;
-  const v = selected ? "on" : variant;
+  // A destructive chip stays red when armed (a two-tap confirm): its label says Confirm, and the
+  // accent would make it read as the affirmative choice (one red, docs/design/README.md).
+  const v = selected && variant !== "danger" ? "on" : variant;
   const surface: ControlSurface = variant === "outline" ? "raised" : "base";
   const off = disabled ? controlDisabled(currentTheme(), surface) : null;
   const accentFill = v === "on" || v === "solid";
@@ -1265,59 +1268,8 @@ export function Toggle({
   );
 }
 
-// 24pt checkbox; without `onPress` it is a silent visual (see <CheckRow>).
-export function Checkbox({
-  checked,
-  onPress,
-  testID,
-  accessibilityLabel,
-  disabled,
-}: {
-  checked: boolean;
-  onPress?: () => void;
-  testID?: string;
-  accessibilityLabel?: string;
-  disabled?: boolean;
-}) {
-  const c = checkboxColors(currentTheme(), checked);
-  const box = (
-    <View
-      accessible={false}
-      style={{
-        width: 24,
-        height: 24,
-        borderRadius: 6,
-        backgroundColor: c.fill,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      {checked ? <Icon.check size={16} color={c.glyph} /> : null}
-    </View>
-  );
-  if (!onPress) {
-    return box;
-  }
-  return (
-    <Pressable
-      onPress={disabled ? undefined : onPress}
-      disabled={disabled}
-      testID={testID}
-      accessibilityRole="checkbox"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ checked, disabled: !!disabled }}
-      style={{
-        minWidth: layout.touchMin,
-        minHeight: layout.touchMin,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      {box}
-    </Pressable>
-  );
-}
-
+// A lone pick-any choice (an acknowledgement) in its own box: the list-choice row (#2580), so a
+// ticked one is tinted with its label in the accent and a check, as every picker row.
 export function CheckRow({
   checked,
   onPress,
@@ -1334,29 +1286,17 @@ export function CheckRow({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
-      onPress={disabled ? undefined : onPress}
-      disabled={disabled}
-      testID={testID}
-      accessibilityRole="checkbox"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ checked, disabled: !!disabled }}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.xl,
-        minHeight: 56,
-        paddingHorizontal: space.xxl,
-        paddingVertical: space.lg,
-        borderRadius: r.box,
-        backgroundColor: pressed && !disabled ? semantic.high : semantic.raised,
-      })}
-    >
-      <Checkbox checked={checked} />
-      <Text style={[ty.body, { flex: 1 }, disabled ? { color: semantic.dim } : null]}>
-        {label}
-      </Text>
-    </Pressable>
+    <Group>
+      <RadioRow
+        kind="checkbox"
+        testID={testID}
+        label={label}
+        accessibilityLabel={accessibilityLabel}
+        selected={checked}
+        disabled={disabled}
+        onPress={onPress}
+      />
+    </Group>
   );
 }
 

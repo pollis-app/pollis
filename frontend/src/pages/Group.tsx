@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
 import { isMoved, useDiscordMoveStatus } from "../hooks/queries/useDiscordMove";
-import { BellOff, Bot, EyeOff, Hash, History, Lock, Plus, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { BellOff, Bot, EyeOff, Hash, History, Lock, Plus, Tag, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -166,6 +166,16 @@ export const GroupPage: React.FC = observer(() => {
       action: () => navigate({ to: "/groups/$groupId/emoji", params: { groupId } }),
       type: "system" as const,
       testId: "menu-item-group-emoji",
+      activateOn: "press" as const,
+    },
+    // Roles (#294): every member sees them and who has each (#2580); only admins change them.
+    {
+      id: "roles",
+      label: t("group.roles"),
+      icon: <Tag size={14} />,
+      action: () => navigate({ to: "/groups/$groupId/roles", params: { groupId } }),
+      type: "system" as const,
+      testId: "menu-item-roles",
       activateOn: "press" as const,
     },
     ...(isAdmin ? [

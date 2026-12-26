@@ -51,7 +51,7 @@ fn noted_head(group_id: &str) -> Option<IngestHead> {
     HEADS.lock().unwrap_or_else(|p| p.into_inner()).get(group_id).copied()
 }
 
-fn pull_lock(group_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+pub(super) fn pull_lock(group_id: &str) -> Arc<tokio::sync::Mutex<()>> {
     PULLS
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -100,10 +100,14 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
             crate::diag!("[discord_move] retry of kept records for {group_id}: {e}");
         }
     }
+    // The Discord reaction counts of the records read (#1180), on their own stream.
+    super::reactions::pull_if_behind(state, group_id, user_id, head.reactions).await;
     // Discord pins this member should apply (#1180), once the records they name are read.
     if head.pins {
         super::pins::apply_if_owed(state, group_id, user_id).await;
     }
+    // A claim or assignment of this member's Discord identity owes their alias from Discord.
+    super::alias::apply_owed(state, group_id, user_id).await;
     if registration_check_due(group_id, user_id) {
         // A move can stall on a key nobody can use, with nothing new to read: read the ring's
         // registration again (at most every few minutes), which repairs it when it is not ours.
@@ -419,7 +423,7 @@ fn bound_pending(conn: &rusqlite::Connection, group_id: &str, now: i64) -> Resul
 }
 
 /// Apply the opened records in order and keep the rest; the live messages stored, per channel.
-fn store_outcomes(
+pub(super) fn store_outcomes(
     conn: &rusqlite::Connection,
     group_id: &str,
     outcomes: &[(IngestRecordWire, Opened)],
@@ -441,7 +445,10 @@ fn store_outcomes(
             }
             Opened::Plain(bytes) => {
                 // An edit or delete of a record still kept waits with it, so it lands after it.
-                let waits = rec.target_id.as_deref().map(|t| is_pending(conn, t)).transpose()?.unwrap_or(false);
+                // A reactions snapshot needs no message stored (its counts are kept by message
+                // id), and its seq is of another stream, so it never waits.
+                let waits = rec.kind != IngestKind::Reactions
+                    && rec.target_id.as_deref().map(|t| is_pending(conn, t)).transpose()?.unwrap_or(false);
                 if waits {
                     keep_pending(conn, group_id, rec, now, ring_version)?;
                     kept = true;
@@ -564,6 +571,13 @@ struct Author {
     bot: bool,
     #[serde(default)]
     deleted: bool,
+    /// When the relay read the author's server profile (`name` and `avatar`); absent from an
+    /// older relay, and when it could not: the profile held then stands.
+    #[serde(default)]
+    profile_at: Option<i64>,
+    /// Their picture in the server, a shared object the relay stored.
+    #[serde(default)]
+    avatar: Option<super::profiles::AvatarRef>,
 }
 
 /// A file the relay stored as a shared object (#2109).
@@ -804,6 +818,10 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
             }
             let origin = origin_of(&body).ok_or_else(|| Error::Other(anyhow::anyhow!("record origin is invalid")))?;
             let content = content_of(&body, endpoint);
+            // The author's server profile, newest first: every message of theirs shows it.
+            if let (Some(at), false) = (body.author.profile_at, body.author.deleted) {
+                super::profiles::note(conn, group_id, &body.author.id, &body.author.name, body.author.avatar.as_ref(), at)?;
+            }
             // A delete that arrived first wins.
             if tombstoned(conn, &rec.id)? {
                 return Ok(());
@@ -896,11 +914,16 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
         }
         // Never in the record stream: a member's device applies pins apart (`super::pins`).
         IngestKind::Pin => {}
+        // Read from their own stream (`super::reactions`); kept here when they did not open.
+        IngestKind::Reactions => super::reactions::apply_snapshot(conn, group_id, rec, plain)?,
         IngestKind::Delete => {
             conn.execute(
                 "INSERT OR IGNORE INTO ingest_tombstone (target_id, group_id) VALUES (?1, ?2)",
                 rusqlite::params![rec.target_id, group_id],
             )?;
+            if let Some(target) = rec.target_id.as_deref() {
+                super::reactions::drop_for(conn, target)?;
+            }
             conn.execute(
                 "UPDATE message SET content = NULL, link_preview = NULL, deleted_at = ?2 \
                  WHERE id = ?1 AND sender_id = ?3 AND deleted_at IS NULL",
@@ -917,6 +940,7 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
 pub(crate) async fn reread_from_start(state: &Arc<AppState>, group_id: &str) -> Result<()> {
     super::with_db(state, |conn| {
         conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
+        super::reactions::reread(conn, group_id)?;
         Ok(())
     })
     .await
@@ -944,7 +968,9 @@ pub(crate) async fn purge_local(state: &Arc<AppState>, group_id: &str) -> Result
         conn.execute("DELETE FROM ingest_pending WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("DELETE FROM ingest_tombstone WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("DELETE FROM ingest_edit_seen WHERE group_id = ?1", rusqlite::params![group_id])?;
+        super::profiles::purge(conn, group_id)?;
         conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
+        super::reactions::purge(conn, group_id)?;
         Ok(())
     })
     .await
@@ -1154,6 +1180,41 @@ mod tests {
         apply(&conn, "g", &again, &refetch, "https://e").unwrap();
         let stored: serde_json::Value = serde_json::from_str(&content(&conn, "m3").unwrap()).unwrap();
         assert_eq!(stored["_att"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_record_with_its_authors_server_profile_keeps_the_newest_for_every_message() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        let pic = format!("v2-{}", "a".repeat(64));
+        let rec = |n: &str, name: &str, at: Option<i64>, avatar: bool| {
+            let mut author = serde_json::json!({"id": "7", "name": name});
+            if let Some(at) = at {
+                author["profile_at"] = at.into();
+                author["avatar"] = if avatar {
+                    serde_json::json!({"id": pic, "sha256": "b".repeat(64), "name": "avatar.png", "size": 9, "content_type": "image/png"})
+                } else {
+                    serde_json::Value::Null
+                };
+            }
+            serde_json::to_vec(&serde_json::json!({"v": 1, "discord_message_id": n, "author": author, "sent_at": 5, "content": n})).unwrap()
+        };
+        apply(&conn, "g", &signed("m1", IngestKind::Message, None), &rec("1", "Ash in the Den", Some(200), true), "https://e").unwrap();
+        // A record read earlier, or from an older relay (no profile), changes nothing.
+        apply(&conn, "g", &signed("m2", IngestKind::Message, None), &rec("2", "Ash", Some(100), false), "https://e").unwrap();
+        apply(&conn, "g", &signed("m3", IngestKind::Message, None), &rec("3", "ash_k", None, false), "https://e").unwrap();
+        let p = super::super::profiles::in_group(&conn, "g", "7").unwrap().unwrap();
+        assert_eq!(p.name, "Ash in the Den");
+        assert_eq!(p.avatar.unwrap().content_hash, pic);
+        // Each message keeps the name it was copied with; the renderers are given the profile.
+        let names: Vec<String> = conn
+            .prepare("SELECT json_extract(forward_origin, '$.author_name') FROM message ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        assert_eq!(names, ["Ash in the Den", "Ash", "ash_k"]);
     }
 
     #[test]

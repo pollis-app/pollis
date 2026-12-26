@@ -1,0 +1,297 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# GROUP ROLES (#294). The admin creates a group, opens Settings → Roles, sees the
+# built-in Admin role alone and its page (no name, no Delete, no Remove on
+# themself, "Admins manage the group"), makes @night-shift ("Night Shift" is normalized) with only admins
+# allowed to mention it and themself in it, and opens it: laid out as Group
+# settings (name, who can mention it, Save), its people with a two-tap Remove,
+# and Add people, the secret channel's add page. Then a rename that lets anyone
+# mention it, the composer's picker offering it, the mention drawn in the
+# message (theirs: they are in it), and a two-tap delete. Pages, no modal. The
+# Bots and Members pages are shot beside them, the screens these mirror. Roles
+# in the secret channel picker, with someone else in the group, run under
+# scripts/maestro-secret-channels.sh.
+
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-groups"
+- runFlow: ../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "E2E Roles Group"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../subflows/group-created.yaml
+    env:
+      GROUP: "E2E Roles Group"
+
+# The pages roles mirror: Members, and Group settings → Bots.
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-members"
+    timeout: 15000
+- takeScreenshot: group-roles-00-members
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: "row-group-bots"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: group-roles-00-settings-rows
+- tapOn:
+    id: "row-group-bots"
+- extendedWaitUntil:
+    visible:
+      id: "bots-empty"
+    timeout: 30000
+- takeScreenshot: group-roles-00-bots
+- tapOn:
+    id: "btn-back"
+
+# Group settings → Roles (every member; admins also manage them, #2580).
+- scrollUntilVisible:
+    element:
+      id: "row-group-roles"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-roles"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-roles"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "row-role-admin"
+    timeout: 30000
+- assertVisible: ".*1 person · Built in.*"
+- takeScreenshot: group-roles-01-admin-only
+
+# The built-in Admin role: the group's admins; it keeps its name and is never deleted.
+- tapOn:
+    id: "row-role-admin"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-role"
+    timeout: 10000
+- assertVisible: ".*Admins manage the group.*"
+- assertNotVisible:
+    id: "input-role-name"
+- assertVisible:
+    id: "list-role-members"
+# No Remove on yourself, as the Members page has no role control for you.
+- assertNotVisible:
+    id: "btn-remove-role-member-.*"
+- takeScreenshot: group-roles-01b-admin-role
+- scrollUntilVisible:
+    element:
+      id: "btn-role-add-people"
+    direction: DOWN
+- assertNotVisible:
+    id: "btn-delete-role"
+- tapOn:
+    id: "btn-back"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-roles"
+    timeout: 10000
+
+# New role: name, who can mention it (a radio list), its first people (you too).
+- tapOn:
+    id: "btn-new-role"
+- extendedWaitUntil:
+    visible:
+      id: "screen-new-role"
+    timeout: 10000
+- tapOn:
+    id: "input-role-name"
+- inputText: "Night Shift"
+# Close the keyboard on static text: iOS's `hideKeyboard` cannot dismiss this field's.
+- tapOn: "Who can mention it"
+- tapOn:
+    id: "radio-role-admins"
+- tapOn:
+    id: "row-pick-member-.*"
+- assertVisible: ".*\\(you\\)"
+- takeScreenshot: group-roles-02-new
+- tapOn:
+    id: "btn-create-role"
+- extendedWaitUntil:
+    visible:
+      id: "row-role-night-shift"
+    timeout: 20000
+- assertVisible: ".*1 person.*"
+- takeScreenshot: group-roles-03-list
+
+# The role's page: its people, each with Remove; Remove asks twice.
+- tapOn:
+    id: "row-role-night-shift"
+- extendedWaitUntil:
+    visible:
+      id: "list-role-members"
+    timeout: 10000
+- takeScreenshot: group-roles-04-role
+- tapOn:
+    id: "btn-remove-role-member-.*"
+# Armed: still red, its spoken label asking for the second tap.
+- assertVisible:
+    id: "btn-remove-role-member-.*"
+    text: "Tap again to confirm|Confirm"
+- takeScreenshot: group-roles-05-remove-armed
+- tapOn:
+    id: "btn-remove-role-member-.*"
+- extendedWaitUntil:
+    visible:
+      id: "role-members-empty"
+    timeout: 20000
+
+# Add people: the picker offers whoever is not in it yet, you included.
+- tapOn:
+    id: "btn-role-add-people"
+- extendedWaitUntil:
+    visible:
+      id: "screen-role-add-members"
+    timeout: 10000
+- tapOn:
+    id: "row-pick-member-.*"
+- takeScreenshot: group-roles-06-add-people
+- tapOn:
+    id: "btn-role-add-submit"
+- extendedWaitUntil:
+    visible:
+      id: "list-role-members"
+    timeout: 20000
+
+# Rename it and let anyone mention it: Save, and the page stays.
+- tapOn:
+    id: "input-role-name"
+- eraseText: 20
+- inputText: "night-crew"
+- tapOn: "Who can mention it"
+- tapOn:
+    id: "radio-role-anyone"
+- tapOn:
+    id: "btn-save-role"
+- extendedWaitUntil:
+    visible: "@night-crew"
+    timeout: 20000
+- takeScreenshot: group-roles-07-saved
+
+# Delete: two taps, apart at the bottom.
+- scrollUntilVisible:
+    element:
+      id: "btn-delete-role"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "btn-delete-role"
+- assertVisible: ".*Tap again to delete @night-crew.*"
+- takeScreenshot: group-roles-08-delete-armed
+
+# Back out before deleting: the role is still needed in the channel.
+- tapOn:
+    id: "btn-back"
+- extendedWaitUntil:
+    visible:
+      id: "row-role-night-crew"
+    timeout: 20000
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+
+# #2580: the Members page lists your roles under your name.
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- extendedWaitUntil:
+    visible: ".*Admin · Night-crew.*"
+    timeout: 20000
+- takeScreenshot: group-roles-08b-members-roles
+- tapOn:
+    id: "btn-back"
+
+# The composer offers the role after @, read as a role, and the mention draws in the message.
+- tapOn: "General"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- tapOn:
+    id: "input-composer"
+- inputText: "@night"
+- extendedWaitUntil:
+    visible:
+      id: "row-mention-night-crew"
+    timeout: 15000
+- assertVisible:
+    id: "text-mention-role-count-night-crew"
+    text: "@night-crew · 1 person"
+- takeScreenshot: group-roles-09-mention-picker
+- tapOn:
+    id: "row-mention-night-crew"
+- inputText: "shift starts at 9"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: ".*@night-crew shift starts at 9.*"
+    timeout: 30000
+- runFlow: ../subflows/hide-chat-keyboard.yaml
+- takeScreenshot: group-roles-10-mention-message
+
+# Delete it from its page: two taps, back on the list with only the Admin role.
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-roles"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-roles"
+- tapOn:
+    id: "row-role-night-crew"
+- scrollUntilVisible:
+    element:
+      id: "btn-delete-role"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "btn-delete-role"
+- tapOn:
+    id: "btn-delete-role"
+- extendedWaitUntil:
+    notVisible:
+      id: "row-role-night-crew"
+    timeout: 20000
+- assertVisible:
+    id: "row-role-admin"

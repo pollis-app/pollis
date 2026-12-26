@@ -12,11 +12,14 @@ import { resizeImage } from "../utils/imageProcessing";
 import { useUserProfile, useUpdateProfile, useUpdateAvatar, useUserAvatar, userQueryKeys } from "../hooks/queries";
 import { TextInput } from "../components/ui/TextInput";
 import { Button } from "../components/ui/Button";
-import { invoke, readFile } from "../bridge";
+import { invoke, readFileUpTo } from "../bridge";
 import { activeLocale } from "../utils/format";
 import { EmptyState } from "../components/ui/EmptyState";
 import { isValidUsername } from "../utils/username";
 import { GroupAliasesSection } from "../components/Profile/GroupAliasesSection";
+
+/** Mirrors `AVATAR_MAX_SOURCE_BYTES` in pollis-core. */
+const AVATAR_MAX_SOURCE_BYTES = 32 * 1024 * 1024;
 
 export const SettingsPage: React.FC = observer(() => {
   const { t } = useTranslation("settings");
@@ -72,8 +75,12 @@ export const SettingsPage: React.FC = observer(() => {
       }
       // Read the dropped path directly; the asset protocol is off (`src-tauri/tauri.conf.json`).
       const name = imagePath.split(/[\\/]/).pop() ?? "image";
-      readFile(imagePath)
+      readFileUpTo(imagePath, AVATAR_MAX_SOURCE_BYTES)
         .then((bytes) => {
+          if (!bytes) {
+            setUploadError(t("errors:core.imageTooLarge"));
+            return;
+          }
           const mime = /\.png$/i.test(name)
             ? "image/png"
             : /\.(jpe?g)$/i.test(name)
@@ -102,7 +109,7 @@ export const SettingsPage: React.FC = observer(() => {
 
     window.addEventListener("pollis:pathdrop", handlePathDrop);
     return () => window.removeEventListener("pollis:pathdrop", handlePathDrop);
-  }, [preview]);
+  }, [preview, t]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

@@ -9,6 +9,9 @@ import {
   readClipboardImage,
   stageAttachment,
   discardStagedAttachment,
+  openFilePreview,
+  closeFilePreview,
+  noteAttachmentRefused,
   invoke,
 } from "../../bridge";
 import { ChevronRight, Plus, X, Film, Music, Eye, EyeOff } from "lucide-react";
@@ -28,6 +31,7 @@ import {
   type MentionCandidate,
 } from "../../utils/mentions";
 import { scanText } from "../../../../design/messageFormat";
+import { splitByAttachmentLimit } from "../../../../design/attachmentLimit";
 import { useMentionCandidates } from "../../hooks/queries/useMentionCandidates";
 import { useCommandCandidates } from "../../hooks/queries/useCommandCandidates";
 import {
@@ -62,6 +66,7 @@ import { probeRender } from "../../utils/renderProbe";
 import { usePressActivation } from "../../hooks/usePressActivation";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
+import { WindowLayer } from "./WindowLayer";
 
 /** Where a queued attachment's bytes are: a user's own file (never delete) or bytes staged in backend memory (no temp file). */
 type AttachmentSource =
@@ -233,6 +238,8 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     setMessage(getDraft(draftKey));
   }
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // Files the composer refused for their size, named until the next edit or attach.
+  const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [expandedPreview, setExpandedPreview] = useState<{ url: string; type: "image" | "video" } | null>(null);
   const inputRef = useRef<RichTextInputHandle>(null);
@@ -271,6 +278,20 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     prevAttachmentLengthRef.current = attachments.length;
   }, [attachments.length]);
 
+  /** Drops files over the limit, says so and logs it. Runs before any file is read. */
+  const withinLimit = useCallback(<T extends { name: string; size: number | null }>(files: T[]): T[] => {
+    const { fits, tooLarge } = splitByAttachmentLimit(files, (f) => f.size);
+    setAttachNotice(
+      tooLarge.length > 0
+        ? tooLarge.map((f) => t("composer.attachmentTooLarge", { name: f.name })).join(" ")
+        : null,
+    );
+    for (const f of tooLarge) {
+      void noteAttachmentRefused(f.size ?? 0);
+    }
+    return fits;
+  }, [t]);
+
   const handlePaths = useCallback(async (paths: string[]) => {
     const existingPaths = new Set(
       attachments
@@ -283,28 +304,28 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     if (candidates.length === 0) { return; }
 
     const checks = await Promise.all(
-      candidates.map(async (p) => {
+      candidates.map(async (path) => {
+        const name = path.split(/[\\/]/).pop() ?? path;
         try {
-          const info = await stat(p);
-          return info.isDirectory ? null : p;
+          const info = await stat(path);
+          return info.isDirectory ? null : { path, name, size: info.size };
         } catch {
-          return p;
+          return { path, name, size: null };
         }
       })
     );
-    const toProcess = checks.filter((p): p is string => p !== null);
+    const toProcess = withinLimit(checks.filter((f) => f !== null));
     if (toProcess.length === 0) { return; }
 
     type PathStub = Attachment & { source: { kind: "path"; path: string } };
-    const stubs: PathStub[] = toProcess.map((p) => {
-      const name = p.split(/[\\/]/).pop() ?? p;
+    const stubs: PathStub[] = toProcess.map(({ path, name, size }) => {
       const mime = mimeFromName(name);
       const type = typeFromMime(mime);
       return {
         id: `${Date.now()}-${Math.random()}`,
-        source: { kind: "path", path: p },
+        source: { kind: "path", path },
         name,
-        size: 0,
+        size: size ?? 0,
         mimeType: mime,
         type,
         loading: type === "image" || type === "video",
@@ -326,16 +347,15 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
             prev.map((a) => a.id === stub.id ? { ...a, preview, loading: false } : a)
           );
         }),
-      // Not convertFileSrc: it percent-encodes Linux paths WebKit can't serve.
+      // Streamed from disk, never read into the webview. Not convertFileSrc: it percent-encodes
+      // Linux paths WebKit can't serve.
       ...stubs
         .filter((s) => s.type === "video")
         .map(async (stub) => {
           let poster: CapturedPoster | null = null;
           try {
-            const bytes = await readFile(stub.source.path);
-            const blobSrc = URL.createObjectURL(new Blob([bytes], { type: stub.mimeType }));
-            poster = await captureVideoPoster(blobSrc);
-            URL.revokeObjectURL(blobSrc);
+            const file = await openFilePreview(stub.source.path);
+            poster = await captureVideoPoster(file.url).finally(() => closeFilePreview(file.id));
           } catch {
           }
           setAttachments((prev) =>
@@ -345,7 +365,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
           );
         }),
     ]);
-  }, [attachments, maxAttachments]);
+  }, [attachments, maxAttachments, withinLimit]);
 
   const handlePickFiles = useCallback(async () => {
     if (attachments.length >= maxAttachments) { return; }
@@ -363,11 +383,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     }
   }, [attachments.length, maxAttachments, handlePaths, t]);
 
-  const handleBrowserFile = useCallback(async (file: File) => {
-    if (attachments.length >= maxAttachments) { return; }
-    // De-dupe by name+size: pasted files have no path.
-    if (attachments.some((a) => a.name === file.name && a.size === file.size)) { return; }
-
+  const attachBrowserFile = useCallback(async (file: File) => {
     const id = `${Date.now()}-${Math.random()}`;
     const mime = file.type || mimeFromName(file.name);
     const type = typeFromMime(mime);
@@ -427,12 +443,25 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
           }
         : a);
     });
-  }, [attachments, maxAttachments]);
+  }, []);
+
+  // One paste or drop, checked together: file by file, a small one cleared the big one's notice
+  // and each saw the same free slots.
+  const handleBrowserFiles = useCallback((files: File[]) => {
+    // De-dupe by name+size: pasted files have no path.
+    const candidates = files
+      .filter((file) => !attachments.some((a) => a.name === file.name && a.size === file.size))
+      .slice(0, maxAttachments - attachments.length);
+    if (candidates.length === 0) { return; }
+    for (const file of withinLimit(candidates)) {
+      void attachBrowserFile(file);
+    }
+  }, [attachments, maxAttachments, withinLimit, attachBrowserFile]);
 
   // Rebuilt every render, since `handleSend` reads the latest state.
   const sendRef = useRef<() => void>(() => {});
   useImperativeHandle(ref, () => ({
-    addFiles: (files: File[]) => { files.forEach(handleBrowserFile); },
+    addFiles: handleBrowserFiles,
     focus: () => { inputRef.current?.focus(); },
     restore: (text: string, restored: Attachment[]) => {
       setMessage((current) => {
@@ -445,7 +474,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
       setAttachments((current) => (current.length > 0 ? current : restored));
     },
     send: () => { sendRef.current(); },
-  }), [handleBrowserFile, draftKey]);
+  }), [handleBrowserFiles, draftKey]);
 
   // AppShell shows the drag overlay only where a file can be received.
   useEffect(() => {
@@ -663,6 +692,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     clearAfterSend();
     // Don't revoke previews: optimistic stubs may still reference them.
     setAttachments([]);
+    setAttachNotice(null);
     inputRef.current?.focus();
   };
   sendRef.current = handleSend;
@@ -815,19 +845,19 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     readFiles: readClipboardFiles,
     readImage: readClipboardImage,
     onPaths: (paths) => { void handlePaths(paths); },
-    onFile: (file) => { void handleBrowserFile(file); },
+    onFile: (file) => { handleBrowserFiles([file]); },
   };
   const readOsPaste = useMemo(() => createOsPasteReader(() => osPasteDepsRef.current!), []);
 
   const handlePaste = useCallback((e: React.ClipboardEvent): boolean => {
     const files = pastedFiles(e.clipboardData.items);
     if (files.length > 0) {
-      files.forEach((file) => { void handleBrowserFile(file); });
+      handleBrowserFiles(files);
       return true;
     }
     void readOsPaste();
     return false;
-  }, [handleBrowserFile, readOsPaste]);
+  }, [handleBrowserFiles, readOsPaste]);
 
   const toggleSensitive = useCallback((id: string) => {
     setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, sensitive: !a.sensitive } : a)));
@@ -923,6 +953,16 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
         </div>
       )}
 
+      {attachNotice && (
+        <div
+          data-testid="attachment-notice"
+          role="alert"
+          className="px-3 py-1 text-secondary border-b border-line text-danger"
+        >
+          {attachNotice}
+        </div>
+      )}
+
       <ComposerLinkPreview state={linkPreview.state} onRemove={linkPreview.remove} />
 
       {/* @all hint — appears live while the message contains a standalone
@@ -980,6 +1020,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
               setEmojiDismissed(false);
               setCommandDismissed(false);
               setCommandNotice(null);
+              setAttachNotice(null);
               // Slack-style direct substitution on typing the closing ':' (single-char inserts only).
               if (next.length === message.length + 1 && next[nextCaret - 1] === ":") {
                 const closed = completedShortcodeAt(next, nextCaret);
@@ -1050,45 +1091,47 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
       </div>
 
       {expandedPreview && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(0,0,0,0.92)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "zoom-out",
-          }}
-          onClick={() => setExpandedPreview(null)}
-        >
-          {expandedPreview.type === "video" ? (
-            <video
-              autoFocus
-              src={expandedPreview.url}
-              controls
-              className="rounded-panel"
-              style={{ maxWidth: "90vw", maxHeight: "85vh", cursor: "default" }}
-              onClick={(e) => e.stopPropagation()}
-            />
-          ) : (
-            <img
-              src={expandedPreview.url}
-              alt={t("composer.previewAlt")}
-              className="rounded-panel"
-              style={{ maxWidth: "90vw", maxHeight: "85vh", objectFit: "contain", cursor: "default" }}
-              onClick={(e) => e.stopPropagation()}
-            />
-          )}
-          <div className="mt-3">
-            <Button variant="ghost" size="sm" onClick={() => setExpandedPreview(null)}>
-              {/* The bracketed key is Terminal's (#1965); Modern names the action. */}
-              {skin === "terminal" ? `[${t("keys.escape")}]` : t("actions.close")}
-            </Button>
+        <WindowLayer>
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 9999,
+              background: "rgba(0,0,0,0.92)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "zoom-out",
+            }}
+            onClick={() => setExpandedPreview(null)}
+          >
+            {expandedPreview.type === "video" ? (
+              <video
+                autoFocus
+                src={expandedPreview.url}
+                controls
+                className="rounded-panel"
+                style={{ maxWidth: "90vw", maxHeight: "85vh", cursor: "default" }}
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <img
+                src={expandedPreview.url}
+                alt={t("composer.previewAlt")}
+                className="rounded-panel"
+                style={{ maxWidth: "90vw", maxHeight: "85vh", objectFit: "contain", cursor: "default" }}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+            <div className="mt-3">
+              <Button variant="ghost" size="sm" onClick={() => setExpandedPreview(null)}>
+                {/* The bracketed key is Terminal's (#1965); Modern names the action. */}
+                {skin === "terminal" ? `[${t("keys.escape")}]` : t("actions.close")}
+              </Button>
+            </div>
           </div>
-        </div>
+        </WindowLayer>
       )}
     </div>
   );

@@ -68,7 +68,8 @@
     "serverIdentityChanged": "ይህ አገልጋይ የተቀላቀሉት አይደለም፣ ስለዚህ Pollis ከእሱ ጋር መገናኘት አቁሟል። አስተዳዳሪዎን ይጠይቁ።",
     "joinLinkInvalid": "ያ የPollis መቀላቀያ አገናኝ አይደለም። ያረጋግጡት፣ ወይም አዲስ ይጠይቁ።",
     "joinLinkServerMismatch": "በዚያ አድራሻ ያለው አገልጋይ የመቀላቀያ አገናኙ የተሠራለት አይደለም። አስተዳዳሪዎን አዲስ አገናኝ ይጠይቁ።",
-    "secretChannelNeedsUpdate": "{{names}} መጀመሪያ Pollisን ማዘመን አለበት።"
+    "secretChannelNeedsUpdate": "{{names}} መጀመሪያ Pollisን ማዘመን አለበት።",
+    "secretChannelThroughRole": "በሚና በኩል በዚህ ቻናል ውስጥ ነዎት። አንድ አስተዳዳሪ ከሚናው ሊያስወጣዎት ይችላል።"
   },
   "server": {
     "invalidCode": "ይህ ኮድ ትክክል አይደለም። ያረጋግጡትና እንደገና ይሞክሩ።",

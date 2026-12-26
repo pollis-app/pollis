@@ -13,10 +13,14 @@
  *   GET  /__test/ids                                  the mock's guild, channels and users
  *   POST /__test/authorize { url, user?, guild? }     the admin finishes Add to server → { location, status, page }
  *   POST /__test/claim { url, user }                  someone signs in for a claim → { location, status, page }
- *   POST /__test/message { channel?, content, author?, live? }  someone writes in Discord
+ *   POST /__test/message { channel?, content, author?, live?, pinned?, reactions?, member? }  someone writes in Discord
+ *   POST /__test/react { group, channel?, id, reactions }  the message's reactions are now
+ *                                                     `reactions` (Discord's form) and the Gateway
+ *                                                     says so; the move reads it again at the next drain
  *   POST /__test/edit { channel?, id, content }       the Gateway reports an edit
  *   POST /__test/delete { channel?, id }              the Gateway reports a delete
  *   POST /__test/drain { group }                      run the backfill until it waits or is done
+ *   POST /__test/profile { user, nick?, avatar? }     a member's server nickname and picture hash
  *   POST /__test/cdn { path, bytes_b64 }              what Discord's CDN serves at a path
  *   POST /__test/cdn_status { path, status }          the CDN answers `status` there instead (null: serve again)
  *   POST /__test/posts                                what the bot posted, pinned and locked
@@ -28,13 +32,14 @@
  *   POST /__test/fail_key { count }                   the next `count` rotation reports answer 503
  *   POST /__test/private { channel }                  the channel is for the Mods role only (#2555)
  *   POST /__test/emojis { emojis }                    the server's custom emoji: [{ id, name, animated }]
+ *   POST /__test/member_roles { user, roles }         a member's roles change on Discord, and the Gateway says so (#294)
  *   GET  /__cdn/<path>                                Discord's CDN as the app reads it: what `/__test/cdn` set at <path>
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { CH, G1, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
+import { AVATAR_PNG, CH, G1, R_MEMBER, R_MOD, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
 
 /** How many more `/v1/moves/undo` calls answer 503 (`/__test/fail_undo`). */
 let failUndo = 0;
@@ -52,7 +57,9 @@ const files = async (req: Request): Promise<Response> => {
     if (status !== undefined) {
       return new Response(null, { status });
     }
-    const bytes = relay.mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
+    // A profile picture is a real one (an 8 × 8 PNG): the apps decode it for an alias.
+    const picture = /\/avatars\/(?:[0-9]+\/)?[A-Za-z0-9_]+\.png$/.test(url.pathname) ? AVATAR_PNG : null;
+    const bytes = relay.mock.cdn.get(url.origin + url.pathname) ?? picture ?? new TextEncoder().encode(`file at ${url.pathname}`);
     return new Response(bytes, { status: 200 });
   }
   return fetch(req);
@@ -109,7 +116,7 @@ const server = createServer(async (req, res) => {
     }
     switch (url.pathname) {
       case "/__test/ids":
-        send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, moderator: U_MOD, member: U_PLAIN, outsider: U_OWNER2 }));
+        send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, moderator: U_MOD, member: U_PLAIN, outsider: U_OWNER2, roles: { mod: R_MOD, member: R_MEMBER } }));
         return;
       case "/__test/authorize": {
         const state = new URL(input.url).searchParams.get("state") as string;
@@ -136,8 +143,25 @@ const server = createServer(async (req, res) => {
         if (input.pinned === true) {
           m.pinned = true;
         }
+        if (Array.isArray(input.reactions)) {
+          m.reactions = input.reactions;
+        }
+        // The Gateway's member (live): the author's server profile as it is now.
+        if (input.member && typeof input.member === "object") {
+          m.member = input.member;
+        }
         const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
         send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
+        return;
+      }
+      case "/__test/profile": {
+        // A member's server nickname and picture (Get Guild Member's `nick`, `avatar`).
+        const g = relay.mock.guilds.get(G1);
+        if (g) {
+          g.profiles = g.profiles ?? new Map();
+          g.profiles.set(input.user, { ...(input.nick ? { nick: input.nick } : {}), ...(input.avatar ? { avatar: input.avatar } : {}) });
+        }
+        send(res, 200, "application/json", JSON.stringify({ ok: g !== undefined }));
         return;
       }
       case "/__test/emojis": {
@@ -161,6 +185,13 @@ const server = createServer(async (req, res) => {
         send(res, 200, "application/json", JSON.stringify({ ok: ch !== undefined }));
         return;
       }
+      case "/__test/member_roles": {
+        // A member's roles change on Discord (#294): the server says so, then the Gateway does.
+        const g = relay.mock.guilds.get(G1);
+        g?.members.set(input.user, input.roles);
+        send(res, 200, "application/json", await gateway({ kind: "member_roles", user_id: input.user, roles: input.roles }));
+        return;
+      }
       case "/__test/edit":
         send(res, 200, "application/json", await gateway({ kind: "edit", channel_id: input.channel ?? CH.GENERAL, id: input.id, content: input.content, edited_timestamp: Date.now(), attachments: input.attachments ?? null }));
         return;
@@ -178,6 +209,25 @@ const server = createServer(async (req, res) => {
           "application/json",
           await gateway({ kind: "edit", channel_id: channel, id: input.id, content: m?.content ?? "", edited_timestamp: null, attachments: null, pinned: input.pinned === true, type: m?.type ?? 0, author_id: author.id ?? null }),
         );
+        return;
+      }
+      case "/__test/react": {
+        // Reactions changed on Discord (#1180): the message reads so, and the Gateway says so.
+        const channel = input.channel ?? CH.GENERAL;
+        const m = (relay.mock.messages.get(channel) ?? []).find((x) => x.id === input.id);
+        if (m) {
+          m.reactions = input.reactions;
+        }
+        const out = await gateway({ kind: "reaction", channel_id: channel, id: input.id });
+        // Read again at the next drain, not after the burst wait.
+        const storage = relay.moves.storage(input.group);
+        for (const [k, v] of storage.data) {
+          if (k.startsWith("react:")) {
+            (v as { due: number }).due = 0;
+          }
+        }
+        storage.alarm = Math.min(storage.alarm ?? Date.now(), Date.now());
+        send(res, 200, "application/json", out);
         return;
       }
       case "/__test/delete":

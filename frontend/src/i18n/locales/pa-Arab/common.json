@@ -65,6 +65,7 @@
   },
   "composer": {
     "addAttachment": "اٹیچمنٹ لاؤ",
+    "attachmentTooLarge": "{{name}} 100 MB توں وڈی اے، ایس لئی ایہہ نہیں بھیجی جا سکدی۔",
     "allMentionHint": "ایس چینل وچ سب نوں نوٹیفکیشن جاندی اے",
     "filePickerTitle": "فائلاں لاؤ",
     "inputLabel": "سنیہا لکھن دی تھاں",

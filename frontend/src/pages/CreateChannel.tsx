@@ -34,6 +34,8 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
   // whole group sees stays an admin's, as the group menu's "New channel" was.
   const [pickedVisibility, setVisibility] = useState<"public" | "secret" | null>(null);
   const [memberIds, setMemberIds] = useState<Set<string>>(() => new Set());
+  // #2581: the roles it is given to (admins only), whose people are in it now and later.
+  const [roleIds, setRoleIds] = useState<Set<string>>(() => new Set());
 
   const currentGroup = groups.find((g) => g.id === selectedGroupId);
   // Created from a category's "+" (#2031): it lands at the bottom of that category.
@@ -80,6 +82,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
           categoryId: category?.id ?? null,
           visibility,
           memberIds: secret ? [...memberIds] : [],
+          roleIds: secret ? [...roleIds] : [],
         },
       );
       const channelData: Channel = {
@@ -213,7 +216,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
       {secret && (
         <div className="flex flex-col gap-2" data-testid="create-channel-members">
           <p className="text-secondary font-sans font-medium text-fg">{t("secret.create.membersLabel")}</p>
-          <p className="text-secondary text-dim">{t("secret.create.membersHint")}</p>
+          <p className="text-secondary text-dim">{t(isAdmin ? "secret.create.membersHintRoles" : "secret.create.membersHint")}</p>
           <SecretMemberPicker
             groupId={currentGroup.id}
             exclude={exclude}
@@ -221,7 +224,9 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
             onChange={setMemberIds}
             disabled={isLoading}
             emptyLabel={t("secret.create.membersNone")}
+            ariaLabel={t("secret.create.membersLabel")}
             testId="create-channel-member-picker"
+            roles={{ selected: roleIds, onChange: setRoleIds }}
           />
         </div>
       )}

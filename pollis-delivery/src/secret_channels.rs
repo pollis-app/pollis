@@ -12,6 +12,19 @@
 //!
 //! Removal from a group takes the person out of every secret channel in it, and the last member
 //! out of a secret channel deletes it, history and all ([`reap_emptied`]).
+//!
+//! ## Roles (#2581)
+//!
+//! A secret channel may be given to roles of its group (`secret_channel_role`: `admin`, the
+//! built-in Admin role, or a `group_tag`). Migration `000078`'s triggers keep the roster in step:
+//! everyone holding one is a member (`direct = 0` when that is the only reason), and whoever loses
+//! every role of the channel leaves it unless they were added directly. So `secret_channel_member`
+//! stays the one roster, every gate below reads it unchanged, and no write path can leave a role
+//! holder out. The MLS side is the one a direct add or a leave already uses: a joiner's own device
+//! external-joins once it sees the channel listed, the next sender adds any device still missing,
+//! and a removal is committed by a member device on the channel's `leave` wake or before its next
+//! seal (the triggers bump the membership version). A role holder cannot leave ([`apply_leave`]):
+//! only losing the role takes them out, as on Discord.
 
 use axum::{
     extract::State,
@@ -26,7 +39,7 @@ use pollis_api::directory::{
     HiddenSecretChannelWire, SecretChannelMemberWire, SecretChannelMembersBody,
     SecretChannelMembersResponse,
 };
-use pollis_api::groups::{AddSecretChannelMembersBody, LeaveSecretChannelBody};
+use pollis_api::groups::{AddSecretChannelMembersBody, LeaveSecretChannelBody, SetSecretChannelRolesBody};
 
 /// Most people one create or add names at once.
 pub const MAX_MEMBERS_PER_REQUEST: usize = 256;
@@ -232,7 +245,8 @@ pub async fn may_delete(
 
 /// Insert `members` into secret channel `channel_id` and seed each one's live devices' watermarks
 /// at the channel's head: history from the join, as on joining a group. Inside the caller's
-/// transaction. The insert guard refuses anyone not in the group.
+/// transaction. The insert guard refuses anyone not in the group. Someone already in it through
+/// a role becomes a direct member (#2581), so losing the role no longer takes them out.
 pub async fn insert_members(
     tx: &Connection,
     channel_id: &str,
@@ -242,8 +256,9 @@ pub async fn insert_members(
     let cursor = crate::messages::seeded_watermark_cursor();
     for user in members {
         tx.execute(
-            "INSERT OR IGNORE INTO secret_channel_member (channel_id, user_id, added_by) \
-             VALUES (?1, ?2, ?3)",
+            "INSERT INTO secret_channel_member (channel_id, user_id, added_by, direct) \
+             VALUES (?1, ?2, ?3, 1) \
+             ON CONFLICT(channel_id, user_id) DO UPDATE SET direct = 1 WHERE direct = 0",
             libsql::params![channel_id.to_string(), user.clone(), added_by.to_string()],
         )
         .await?;
@@ -392,7 +407,7 @@ pub async fn reap_emptied(tx: &Connection, candidates: &[String]) -> anyhow::Res
 /// Every row naming secret channel `channel_id` beyond its history: members, its Discord move
 /// mark, who left it. For every teardown of it.
 pub async fn purge_secret_rows(conn: &Connection, channel_id: &str) -> anyhow::Result<()> {
-    for table in ["secret_channel_member", "discord_move_secret_channel", "secret_channel_left"] {
+    for table in ["secret_channel_role", "secret_channel_member", "discord_move_secret_channel", "secret_channel_left"] {
         conn.execute(
             &format!("DELETE FROM {table} WHERE channel_id = ?1"),
             libsql::params![channel_id.to_string()],
@@ -493,6 +508,13 @@ pub async fn leave(State(state): State<AppState>, req: RawRequest) -> Result<Res
     };
     let conn = state.db.conn().await?;
     let user = authed.clone().or_else(|| parsed.user_id.clone()).unwrap_or_default();
+    // #2581: a member the channel's roles keep in it is told why, so the app can say so. Only a
+    // member hears it, who reads the channel's roles anyway.
+    if is_secret_member(&conn, &parsed.channel_id, &user).await?
+        && !roles_held(&conn, &parsed.channel_id, &user).await?.is_empty()
+    {
+        return Ok(crate::error::Refusal::ThroughRole.into_response());
+    }
     let channel = std::slice::from_ref(&parsed.channel_id);
     // Read BEFORE the leave, whose teardown may delete them.
     let handles = crate::push::outstanding_handles(&conn, &user, channel).await;
@@ -523,6 +545,12 @@ pub async fn apply_leave(
     if secret_channel(conn, &body.channel_id).await?.is_none()
         || !is_secret_member(conn, &body.channel_id, &user).await?
     {
+        return Ok((WriteOutcome::Forbidden, false));
+    }
+    // #2581: someone the channel's roles keep in it leaves only by losing them, so the roster
+    // never drops a role holder. This is the one path that takes a single person out of a channel
+    // while they stay in its group.
+    if !roles_held(conn, &body.channel_id, &user).await?.is_empty() {
         return Ok((WriteOutcome::Forbidden, false));
     }
     let tx = crate::db::write_tx(conn).await?;
@@ -573,11 +601,11 @@ pub async fn members_answer(
     who: &str,
 ) -> anyhow::Result<SecretChannelMembersResponse> {
     if !is_secret_member(conn, channel_id, who).await? {
-        return Ok(SecretChannelMembersResponse { authorized: false, members: Vec::new() });
+        return Ok(SecretChannelMembersResponse { authorized: false, members: Vec::new(), role_ids: Vec::new() });
     }
     let mut rows = conn
         .query(
-            "SELECT scm.user_id, scm.added_by, scm.added_at FROM secret_channel_member scm \
+            "SELECT scm.user_id, scm.added_by, scm.added_at, scm.direct FROM secret_channel_member scm \
              JOIN channels c ON c.id = scm.channel_id \
              JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
              WHERE scm.channel_id = ?1 ORDER BY scm.added_at, scm.user_id",
@@ -590,7 +618,314 @@ pub async fn members_answer(
             user_id: row.get(0)?,
             added_by: row.get(1)?,
             added_at: row.get(2)?,
+            direct: row.get::<i64>(3)? != 0,
+            role_ids: Vec::new(),
         });
     }
-    Ok(SecretChannelMembersResponse { authorized: true, members })
+    drop(rows);
+    let role_ids = channel_roles(conn, channel_id).await?;
+    if !role_ids.is_empty() {
+        for m in &mut members {
+            m.role_ids = roles_held(conn, channel_id, &m.user_id).await?;
+        }
+    }
+    Ok(SecretChannelMembersResponse { authorized: true, members, role_ids })
+}
+
+// ── Roles (#2581) ──────────────────────────────────────────────────────────────────────────────
+
+/// The roles channel `?1` is given to, oldest first.
+pub const CHANNEL_ROLES_SQL: &str =
+    "SELECT role_id FROM secret_channel_role WHERE channel_id = ?1 ORDER BY added_at, role_id";
+
+/// The roles of channel `?1` that user `?2` holds, by the triggers' own rule: the Admin role is
+/// `group_member.role`, any other one a `group_tag_member` row, both only while in the group.
+pub const ROLES_HELD_SQL: &str = "SELECT r.role_id FROM secret_channel_role r \
+     JOIN channels c ON c.id = r.channel_id \
+     JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = ?2 \
+     WHERE r.channel_id = ?1 \
+       AND ((r.role_id = 'admin' AND gm.role = 'admin') \
+            OR EXISTS (SELECT 1 FROM group_tag_member tm WHERE tm.tag_id = r.role_id AND tm.user_id = ?2)) \
+     ORDER BY r.added_at, r.role_id";
+
+/// The secret channels of group `?1` given to at least one role.
+pub const ROLE_SYNCED_CHANNELS_SQL: &str = "SELECT DISTINCT r.channel_id FROM secret_channel_role r \
+     JOIN channels c ON c.id = r.channel_id WHERE c.group_id = ?1 AND c.visibility = 'secret'";
+
+/// Who is in channel `?1`, for a role change's before-and-after.
+pub const CHANNEL_ROSTER_SQL: &str = "SELECT user_id FROM secret_channel_member WHERE channel_id = ?1";
+
+/// The most roles one channel is given to: every role a group may have, and Admin.
+pub const MAX_ROLES_PER_CHANNEL: usize = pollis_api::roles::MAX_ROLES_PER_GROUP + 1;
+
+/// The roles `channel_id` is given to, oldest first.
+pub async fn channel_roles(conn: &Connection, channel_id: &str) -> anyhow::Result<Vec<String>> {
+    crate::util::query_strings(conn, CHANNEL_ROLES_SQL, libsql::params![channel_id.to_string()]).await
+}
+
+/// The roles of `channel_id` that `user_id` holds: what keeps them in it, beyond a direct add.
+pub async fn roles_held(conn: &Connection, channel_id: &str, user_id: &str) -> anyhow::Result<Vec<String>> {
+    crate::util::query_strings(
+        conn,
+        ROLES_HELD_SQL,
+        libsql::params![channel_id.to_string(), user_id.to_string()],
+    )
+    .await
+}
+
+/// Check the roles a secret channel of `group_id` is to be given: in range, no repeats, each one
+/// `admin` or the group's own. `None` when fine, else the refusal.
+pub async fn check_role_ids(
+    conn: &Connection,
+    group_id: &str,
+    role_ids: &[String],
+) -> anyhow::Result<Option<WriteOutcome>> {
+    if role_ids.len() > MAX_ROLES_PER_CHANNEL {
+        return Ok(Some(WriteOutcome::Invalid("role_ids out of range")));
+    }
+    let mut seen = std::collections::HashSet::new();
+    if !role_ids.iter().all(|r| seen.insert(r.as_str())) {
+        return Ok(Some(WriteOutcome::Invalid("role_ids repeat a role")));
+    }
+    for role in role_ids {
+        if role != pollis_api::roles::ADMIN_ROLE_ID
+            && crate::roles::role_group(conn, role).await?.as_deref() != Some(group_id)
+        {
+            return Ok(Some(WriteOutcome::Forbidden));
+        }
+    }
+    Ok(None)
+}
+
+/// Give `channel_id` to exactly `role_ids`, inside the caller's transaction: the roles it no
+/// longer has go first (their people leave, unless something else keeps them), then the new ones
+/// (their people join). The triggers move the people.
+pub async fn replace_roles(
+    tx: &Connection,
+    channel_id: &str,
+    role_ids: &[String],
+    added_by: &str,
+) -> anyhow::Result<()> {
+    let current = channel_roles(tx, channel_id).await?;
+    for role in current.iter().filter(|r| !role_ids.contains(r)) {
+        tx.execute(
+            "DELETE FROM secret_channel_role WHERE channel_id = ?1 AND role_id = ?2",
+            libsql::params![channel_id.to_string(), role.clone()],
+        )
+        .await?;
+    }
+    for role in role_ids.iter().filter(|r| !current.contains(r)) {
+        tx.execute(
+            "INSERT INTO secret_channel_role (channel_id, role_id, added_by) VALUES (?1, ?2, ?3)",
+            libsql::params![channel_id.to_string(), role.clone(), added_by.to_string()],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Who is in each role-synced secret channel of a group, read before a write that changes roles,
+/// so [`settle_role_sync`] can tell who joined and who left.
+pub struct RoleSyncRosters {
+    group_id: String,
+    rosters: Vec<(String, Vec<String>)>,
+}
+
+/// [`RoleSyncRosters`] of `group_id`'s role-synced secret channels, now.
+pub async fn role_sync_rosters(conn: &Connection, group_id: &str) -> anyhow::Result<RoleSyncRosters> {
+    let channels =
+        crate::util::query_strings(conn, ROLE_SYNCED_CHANNELS_SQL, libsql::params![group_id.to_string()]).await?;
+    rosters_of(conn, group_id, channels).await
+}
+
+async fn rosters_of(conn: &Connection, group_id: &str, channels: Vec<String>) -> anyhow::Result<RoleSyncRosters> {
+    let mut rosters = Vec::with_capacity(channels.len());
+    for channel in channels {
+        let users = crate::util::query_strings(conn, CHANNEL_ROSTER_SQL, libsql::params![channel.clone()]).await?;
+        rosters.push((channel, users));
+    }
+    Ok(RoleSyncRosters { group_id: group_id.to_string(), rosters })
+}
+
+/// What a role change did to its group's secret channels.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RoleSyncChange {
+    /// Channels someone joined.
+    pub joined: Vec<String>,
+    /// Channels someone left, and who.
+    pub left: Vec<(String, Vec<String>)>,
+    /// Channels it emptied, torn down (their commit logs are the caller's to purge).
+    pub torn_down: Vec<String>,
+}
+
+/// After a write that changed roles: compare `before` with now, tear down any channel the change
+/// emptied (the last member out deletes it, as on a leave) and answer what moved.
+pub async fn diff_role_sync(conn: &Connection, before: &RoleSyncRosters) -> anyhow::Result<RoleSyncChange> {
+    let mut channels: Vec<String> = before.rosters.iter().map(|(c, _)| c.clone()).collect();
+    let now_synced =
+        crate::util::query_strings(conn, ROLE_SYNCED_CHANNELS_SQL, libsql::params![before.group_id.clone()]).await?;
+    for c in now_synced {
+        if !channels.contains(&c) {
+            channels.push(c);
+        }
+    }
+    let after = rosters_of(conn, &before.group_id, channels).await?;
+    let mut change = RoleSyncChange::default();
+    let mut emptied = Vec::new();
+    for (channel, now) in &after.rosters {
+        let was: &[String] = before
+            .rosters
+            .iter()
+            .find(|(c, _)| c == channel)
+            .map(|(_, u)| u.as_slice())
+            .unwrap_or(&[]);
+        if now.iter().any(|u| !was.contains(u)) {
+            change.joined.push(channel.clone());
+        }
+        let gone: Vec<String> = was.iter().filter(|u| !now.contains(u)).cloned().collect();
+        if !gone.is_empty() {
+            if now.is_empty() {
+                emptied.push(channel.clone());
+            }
+            change.left.push((channel.clone(), gone));
+        }
+    }
+    if !emptied.is_empty() {
+        let tx = crate::db::write_tx(conn).await?;
+        change.torn_down = reap_emptied(&tx, &emptied).await?;
+        tx.commit().await?;
+    }
+    Ok(change)
+}
+
+/// [`diff_role_sync`], then what follows from it: the emptied channels' commit logs purged, and
+/// the wakes ([`spawn_role_sync_wakes`]).
+pub async fn settle_role_sync(state: &AppState, conn: &Connection, before: &RoleSyncRosters) -> anyhow::Result<()> {
+    let change = diff_role_sync(conn, before).await?;
+    if !change.torn_down.is_empty() {
+        let log_conn = state.log_db.conn().await?;
+        crate::teardown::purge_conversation_log(&log_conn, &change.torn_down).await?;
+    }
+    spawn_role_sync_wakes(state, &before.group_id, change);
+    Ok(())
+}
+
+/// [`settle_role_sync`] for a role write that already landed: a failure is logged, never the
+/// write's answer.
+pub async fn settle_role_sync_logged(state: &AppState, before: Option<RoleSyncRosters>) {
+    let Some(before) = before else {
+        return;
+    };
+    let conn = match state.db.conn().await {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("secret channel roles: settle: {e}");
+            return;
+        }
+    };
+    if let Err(e) = settle_role_sync(state, &conn, &before).await {
+        tracing::warn!("secret channel roles: settle: {e}");
+    }
+}
+
+/// Wake whoever acts on a role change. A channel someone left: its room gets the `leave` wake, so
+/// a member device still online commits the removal now (#1081), and those who left are put out
+/// of its room (a LiveKit token is checked only at join). A channel someone joined: its room, so
+/// its members' lists move, and the group's room, so the joiner's devices list the channel and
+/// join its MLS group. An app before #2581 lists it too, and the next sender adds it, as after a
+/// direct add.
+pub fn spawn_role_sync_wakes(state: &AppState, group_id: &str, change: RoleSyncChange) {
+    let surviving: Vec<(String, Vec<String>)> = change
+        .left
+        .into_iter()
+        .filter(|(c, _)| !change.torn_down.contains(c))
+        .collect();
+    let joined: Vec<String> = change
+        .joined
+        .into_iter()
+        .filter(|c| !change.torn_down.contains(c) && !surviving.iter().any(|(s, _)| s == c))
+        .collect();
+    let group_moved = !joined.is_empty() || !surviving.is_empty() || !change.torn_down.is_empty();
+    spawn_leave_wakes(state, surviving.iter().map(|(c, _)| c.clone()).collect());
+    if !group_moved || state.broker.livekit_ready().is_none() {
+        return;
+    }
+    let state = state.clone();
+    let group_id = group_id.to_string();
+    tokio::spawn(async move {
+        for (room, users) in &surviving {
+            for user in users {
+                crate::broker::evict_user_from_rooms(&state, std::slice::from_ref(room), user).await;
+            }
+        }
+        for room in &joined {
+            let payload = serde_json::json!({ "type": "membership_changed", "conversation_id": room });
+            if let Err(e) = crate::broker::room_send_data(&state, room, &payload).await {
+                tracing::warn!("secret channel role join wake-up failed: {e}");
+            }
+        }
+        let payload = serde_json::json!({ "type": "membership_changed", "group_id": group_id });
+        if let Err(e) = crate::broker::room_send_data(&state, &group_id, &payload).await {
+            tracing::warn!("secret channel role change group wake-up failed: {e}");
+        }
+    });
+}
+
+/// The rosters a role write in `group_id` may move, for [`settle_role_sync_logged`]. `None` when
+/// they cannot be read, which only costs the wakes.
+pub async fn before_role_write(conn: &Connection, group_id: &str) -> Option<RoleSyncRosters> {
+    match role_sync_rosters(conn, group_id).await {
+        Ok(r) => Some(r),
+        Err(e) => {
+            tracing::warn!("secret channel roles: rosters before a role write: {e}");
+            None
+        }
+    }
+}
+
+/// `POST /v1/channels/secret/roles`.
+pub async fn set_roles(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<SetSecretChannelRolesBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    let before = match secret_channel(&conn, &parsed.channel_id).await? {
+        Some((group_id, _)) => before_role_write(&conn, &group_id).await,
+        None => None,
+    };
+    let outcome = apply_set_roles(&conn, authed.as_deref(), &parsed).await?;
+    if matches!(outcome, WriteOutcome::Ok) {
+        settle_role_sync_logged(&state, before).await;
+    }
+    outcome_response::<SetSecretChannelRolesBody>(outcome)
+}
+
+/// Give a secret channel to exactly `role_ids`. Authz: an admin of its group who is in the
+/// channel; every role `admin` or the group's own. An admin outside the channel may not: giving
+/// it to a role they hold would let themselves in.
+pub async fn apply_set_roles(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &SetSecretChannelRolesBody,
+) -> anyhow::Result<WriteOutcome> {
+    let actor = match resolve_actor(authed, body.requester_id.as_deref()) {
+        Ok(a) => a,
+        Err(o) => return Ok(o),
+    };
+    let Some((group_id, _)) = secret_channel(conn, &body.channel_id).await? else {
+        return Ok(WriteOutcome::Forbidden);
+    };
+    if !crate::groups::is_admin(conn, &group_id, &actor).await?
+        || !is_secret_member(conn, &body.channel_id, &actor).await?
+    {
+        return Ok(WriteOutcome::Forbidden);
+    }
+    if let Some(refused) = check_role_ids(conn, &group_id, &body.role_ids).await? {
+        return Ok(refused);
+    }
+    let tx = crate::db::write_tx(conn).await?;
+    replace_roles(&tx, &body.channel_id, &body.role_ids, &actor).await?;
+    tx.commit().await?;
+    Ok(WriteOutcome::Ok)
 }

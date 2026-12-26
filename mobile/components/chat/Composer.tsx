@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../icons";
 import { Field, PressInPressable } from "../ui";
 import { BotBadge } from "../BotBadge";
-import { UserAvatar } from "../UserAvatar";
+import { UserAvatar, avatarPoints } from "../UserAvatar";
 import { fonts, layout, semantic, type as ty, r, typeSize } from "../../theme/tokens";
 import {
   applyMention,
@@ -59,6 +59,7 @@ export function Composer({
   commands,
   channelId = null,
   commandNotice = null,
+  attachNotice = null,
   customEmoji,
   onAttach,
   pendingAttachments,
@@ -85,6 +86,8 @@ export function Composer({
   channelId?: string | null;
   /** Why the last send was held back (a shared command name, a request that failed). */
   commandNotice?: string | null;
+  /** Why a picked file was left out (over the size limit). */
+  attachNotice?: string | null;
   customEmoji?: CustomEmoji[];
   onAttach?: () => void;
   pendingAttachments?: PickedAttachment[];
@@ -277,6 +280,15 @@ export function Composer({
           {commandNotice ?? t("composer.commandRequestHint", { app: requestCommand!.appName })}
         </Text>
       ) : null}
+      {attachNotice ? (
+        <Text
+          testID="text-attachment-notice"
+          accessibilityLiveRegion="polite"
+          style={[ty.meta, { marginHorizontal: 16, marginBottom: 6, color: semantic.danger }]}
+        >
+          {attachNotice}
+        </Text>
+      ) : null}
       {suggestions.length > 0 ? (
         <View
           testID="list-mention-suggestions"
@@ -289,24 +301,44 @@ export function Composer({
                 testID={`row-mention-${candidate.username}`}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  candidate.isBot
+                  candidate.roleMembers !== undefined
+                    ? t("channels:roles.picker.option", { name: candidate.username, count: candidate.roleMembers })
+                    : candidate.isBot
                     ? `${t("mobile:chat.mentionLabel", { name: candidate.username })} (${t("mobile:bots.badge")})`
                     : t("mobile:chat.mentionLabel", { name: candidate.username })
                 }
                 onPress={() => acceptMention(candidate)}
                 style={({ pressed }) => suggestionRow(pressed, i)}
               >
-                <UserAvatar
-                  userId={candidate.userId}
-                  avatarKey={candidate.avatarUrl}
-                  aliasKey={candidate.aliasAvatarUrl}
-                  label={candidate.username}
-                  size="sm"
-                  on="raised"
-                />
-                <Text style={[ty.body, { color: semantic.text }]}>
-                  @{candidate.username}
-                </Text>
+                {candidate.roleMembers !== undefined ? (
+                  // A role (#294): the people glyph in the avatar's column, so the names line up.
+                  <View style={{ width: avatarPoints("sm"), alignItems: "center" }}>
+                    <Icon.users size={20} color={semantic.dim} />
+                  </View>
+                ) : (
+                  <UserAvatar
+                    userId={candidate.userId}
+                    avatarKey={candidate.avatarUrl}
+                    aliasKey={candidate.aliasAvatarUrl}
+                    label={candidate.username}
+                    size="sm"
+                    on="raised"
+                  />
+                )}
+                {candidate.roleMembers !== undefined ? (
+                  // A role reads `@mods · 2 people`, as on desktop, so it is never taken for a person.
+                  <Text
+                    testID={`text-mention-role-count-${candidate.username}`}
+                    numberOfLines={1}
+                    style={[ty.body, { color: semantic.text, flexShrink: 1 }]}
+                  >
+                    {t("channels:roles.picker.option", { name: candidate.username, count: candidate.roleMembers })}
+                  </Text>
+                ) : (
+                  <Text style={[ty.body, { color: semantic.text }]}>
+                    @{candidate.username}
+                  </Text>
+                )}
                 {candidate.displayName ? (
                   <Text
                     testID={`text-mention-alias-${candidate.username}`}
