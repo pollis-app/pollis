@@ -195,9 +195,11 @@ pub use search::{
 
 pub use ingest::{
     catch_up_mls_group_before_seal, catch_up_mls_group_interleaved, ConversationMeta,
-    ingest_channel_envelopes, ingest_channel_envelopes_inner,
+    ingest_channel_envelopes, ingest_channel_envelopes_inner, ingest_missed_channel_envelopes,
     ingest_dm_envelopes, ingest_dm_envelopes_inner,
 };
+pub use news::MissedNews;
+pub(crate) use news::RoleRoster;
 // The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST,
 // and with v1 attachment downloads so they skip the group lookup (#2166).
 pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};

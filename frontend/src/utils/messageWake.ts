@@ -8,6 +8,8 @@ export interface WakeFresh {
   conversation_id: string;
   sender_id: string;
   sender_username?: string | null;
+  /** Set only by the catch-up after an outage, for a message that addresses this user. */
+  mention?: 'user' | 'all' | null;
 }
 
 /** True when the message is the user's own (Rust never reports one; kept as a guard). */

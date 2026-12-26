@@ -888,6 +888,10 @@ impl Mentions {
         }
     }
 
+    pub(crate) fn says_all(&self) -> bool {
+        self.all
+    }
+
     /// The `@name` tokens, lower case: usernames and role names alike (#294).
     pub(crate) fn tokens(&self) -> &[String] {
         &self.tokens

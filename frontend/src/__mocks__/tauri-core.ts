@@ -2345,6 +2345,18 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return news.length > 0 ? [news[news.length - 1]] : [];
     }
 
+    // The catch-up after an outage covers every channel of the group, and prefers a mention.
+    case 'ingest_missed_channel_envelopes': {
+      const handle = `@${store.session?.username ?? ''}`;
+      const siblings = Object.values(store.channels).find((list) => list.some((c) => c.id === args.channelId)) ?? [];
+      return siblings.flatMap((c) => {
+        const news = unreadIn(c.id).filter((m) => !store.ingested.includes(m.id));
+        store.ingested.push(...news.map((m) => m.id));
+        const named = news.filter((m) => m.content?.split(/\s+/).includes(handle)).pop();
+        return named ? [{ ...named, mention: 'user' }] : news.slice(-1);
+      });
+    }
+
     case 'get_unread_counts':
       return Object.keys(store.messages)
         .map((id) => ({ conversation_id: id, count: unreadIn(id).length }))

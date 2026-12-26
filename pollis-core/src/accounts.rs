@@ -91,6 +91,12 @@ pub fn read_accounts_index() -> Result<AccountsIndex> {
     }
 }
 
+/// The username this device last knew `user_id` by; `None` for an account it does not hold.
+pub(crate) fn username_of(user_id: &str) -> Option<String> {
+    let index = read_accounts_index().ok()?;
+    index.accounts.into_iter().find(|a| a.user_id == user_id).map(|a| a.username)
+}
+
 /// Atomic write: `.tmp`, fsync, rename. A crash before the rename leaves the old file intact.
 fn write_accounts_index(index: &AccountsIndex) -> Result<()> {
     use std::io::Write;

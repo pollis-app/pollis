@@ -765,6 +765,7 @@ pub fn run() {
             commands::messages::read_thread_messages,
             commands::messages::list_thread_summaries,
             commands::messages::ingest_channel_envelopes,
+            commands::messages::ingest_missed_channel_envelopes,
             commands::messages::ingest_dm_envelopes,
             commands::messages::search_messages,
             commands::messages::rebuild_search_index,

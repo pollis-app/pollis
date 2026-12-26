@@ -110,6 +110,121 @@ pub(crate) async fn take(
     super::read::fresh_unread_messages(state, user_id, &stored).await
 }
 
+/// How a channel message addresses this user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MentionKind {
+    /// `@all`.
+    All,
+    /// `@username`, or a `@role` this user is in.
+    User,
+}
+
+/// One conversation's news after an outage.
+#[derive(Debug, serde::Serialize)]
+pub struct MissedNews {
+    #[serde(flatten)]
+    pub message: super::types::ChannelMessage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mention: Option<MentionKind>,
+}
+
+/// [`take`] for a reconnect. The mention pings of the messages sent meanwhile were lost, so a
+/// conversation reports its newest message that names this user, else its newest `@all`, else its
+/// newest. (A live wake needs none of this: the ping arrives beside it.)
+pub(crate) async fn take_missed(
+    state: &Arc<AppState>,
+    user_id: &str,
+    group: &str,
+    mark: u64,
+) -> Result<Vec<MissedNews>> {
+    let stored = with(state, |l| l.take(group, mark));
+    let mut unread = Vec::with_capacity(stored.len());
+    {
+        let guard = state.local_db.lock().await;
+        let db = guard
+            .as_ref()
+            .ok_or(crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
+        for (conversation_id, ids) in stored {
+            let rows = super::read_state::unread_stored(db.conn(), user_id, &conversation_id, &ids, None)?;
+            unread.push((conversation_id, rows));
+        }
+    }
+    let me = [(user_id.to_string(), crate::accounts::username_of(user_id).unwrap_or_default())];
+    let mut picked: Vec<(String, Vec<String>)> = Vec::new();
+    let mut kinds: std::collections::HashMap<String, MentionKind> = std::collections::HashMap::new();
+    for (conversation_id, rows) in unread {
+        let Some(newest) = rows.first() else {
+            continue;
+        };
+        let (id, kind) = match pick_mention(state, user_id, &me, &conversation_id, &rows).await {
+            Some((id, kind)) => (id, Some(kind)),
+            None => (newest.id.clone(), None),
+        };
+        if let Some(kind) = kind {
+            kinds.insert(id.clone(), kind);
+        }
+        picked.push((conversation_id, vec![id]));
+    }
+    let messages = super::read::fresh_unread_messages(state, user_id, &picked).await?;
+    Ok(messages
+        .into_iter()
+        .map(|message| MissedNews { mention: kinds.get(&message.id).copied(), message })
+        .collect())
+}
+
+/// The message of `rows` (newest first) that addresses this user most directly.
+async fn pick_mention(
+    state: &Arc<AppState>,
+    user_id: &str,
+    me: &[(String, String)],
+    conversation_id: &str,
+    rows: &[super::read_state::UnreadStored],
+) -> Option<(String, MentionKind)> {
+    let parsed: Vec<_> = rows
+        .iter()
+        .map(|r| (r, super::Mentions::parse(r.content.as_deref().unwrap_or_default())))
+        .collect();
+    if let Some((r, _)) = parsed.iter().find(|(_, m)| !super::direct_mentions(m, me).is_empty()) {
+        return Some((r.id.clone(), MentionKind::User));
+    }
+    if parsed.iter().any(|(_, m)| !m.tokens().is_empty()) {
+        match RoleRoster::read(state, user_id, conversation_id).await {
+            Ok(roster) => {
+                if let Some((r, _)) = parsed.iter().find(|(r, m)| roster.names(user_id, &r.sender_id, m.tokens())) {
+                    return Some((r.id.clone(), MentionKind::User));
+                }
+            }
+            // The message still alerts, as an ordinary one.
+            Err(e) => crate::diag!("[news] roles for a missed mention: {e}"),
+        }
+    }
+    parsed.iter().find(|(_, m)| m.says_all()).map(|(r, _)| (r.id.clone(), MentionKind::All))
+}
+
+/// A group's roles and admins, read once for the messages checked against them (#294).
+pub(crate) struct RoleRoster {
+    admins: Vec<String>,
+    roles: Vec<crate::commands::groups::GroupRole>,
+}
+
+impl RoleRoster {
+    /// Of the group `conversation_id` belongs to.
+    pub(crate) async fn read(state: &Arc<AppState>, user_id: &str, conversation_id: &str) -> Result<Self> {
+        let group = crate::commands::ds_reads::group(state, conversation_id, user_id, false).await?;
+        let roles = crate::commands::groups::roles_of(state, user_id, &group.group_id).await?;
+        let admins = group.members.into_iter().filter(|m| m.role == "admin").map(|m| m.user_id).collect();
+        Ok(Self { admins, roles })
+    }
+
+    /// Whether `tokens` name a role `user_id` is in and `sender_id` may mention.
+    pub(crate) fn names(&self, user_id: &str, sender_id: &str, tokens: &[String]) -> bool {
+        let me = [(user_id.to_string(), String::new())];
+        let sender_is_admin = self.admins.iter().any(|a| a == sender_id);
+        !crate::commands::groups::role_mention_audience(tokens, &self.roles, sender_is_admin, &me).is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
