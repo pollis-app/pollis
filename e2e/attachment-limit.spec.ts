@@ -10,6 +10,21 @@ const HUGE = "/home/mia/Videos/holiday.mp4";
 const SMALL = "/home/mia/Videos/clip.mp4";
 const NOTES = "/home/mia/notes.pdf";
 
+/** Paste files of these sizes, named by key, in one go. */
+const paste = (page: Page, files: Record<string, number>) =>
+  page.evaluate((sizes) => {
+    const data = new DataTransfer();
+    for (const [name, size] of Object.entries(sizes)) {
+      data.items.add(new File([new ArrayBuffer(size)], name));
+    }
+    document
+      .querySelector('[data-testid="message-input"]')!
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, files);
+const OVER = 100 * 1024 * 1024 + 1;
+// `maxAttachments` in ChatInput.
+const MAX_FILES = 10;
+
 async function boot(page: Page, openPaths: string[]) {
   await page.addInitScript((data) => {
     (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = data;
@@ -82,14 +97,24 @@ test("a video within the limit is streamed for its poster, never read whole", as
 test("a pasted file over the limit is refused before its bytes are staged", async ({ page }) => {
   await boot(page, []);
   await page.getByTestId("message-input").click();
-  await page.evaluate(() => {
-    const data = new DataTransfer();
-    data.items.add(new File([new ArrayBuffer(100 * 1024 * 1024 + 1)], "big.bin"));
-    document
-      .querySelector('[data-testid="message-input"]')!
-      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
+  await paste(page, { "big.bin": OVER });
   await expect(notice(page)).toContainText("big.bin");
   await expect(cards(page)).toHaveCount(0);
   expect(await invokes(page, "stage_attachment")).toBe(0);
+});
+
+test("pasted with others, the oversized file is still named", async ({ page }) => {
+  await boot(page, []);
+  await page.getByTestId("message-input").click();
+  await paste(page, { "big.bin": OVER, "small.txt": 10 });
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText("small.txt");
+  await expect(notice(page)).toContainText("big.bin");
+});
+
+test("one paste never goes over the number of attachments allowed", async ({ page }) => {
+  await boot(page, []);
+  await page.getByTestId("message-input").click();
+  await paste(page, Object.fromEntries(Array.from({ length: MAX_FILES + 3 }, (_, i) => [`f${i}.txt`, i + 1])));
+  await expect(cards(page)).toHaveCount(MAX_FILES);
 });

@@ -383,12 +383,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     }
   }, [attachments.length, maxAttachments, handlePaths, t]);
 
-  const handleBrowserFile = useCallback(async (file: File) => {
-    if (attachments.length >= maxAttachments) { return; }
-    // De-dupe by name+size: pasted files have no path.
-    if (attachments.some((a) => a.name === file.name && a.size === file.size)) { return; }
-    if (withinLimit([file]).length === 0) { return; }
-
+  const attachBrowserFile = useCallback(async (file: File) => {
     const id = `${Date.now()}-${Math.random()}`;
     const mime = file.type || mimeFromName(file.name);
     const type = typeFromMime(mime);
@@ -448,12 +443,25 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
           }
         : a);
     });
-  }, [attachments, maxAttachments, withinLimit]);
+  }, []);
+
+  // One paste or drop, checked together: file by file, a small one cleared the big one's notice
+  // and each saw the same free slots.
+  const handleBrowserFiles = useCallback((files: File[]) => {
+    // De-dupe by name+size: pasted files have no path.
+    const candidates = files
+      .filter((file) => !attachments.some((a) => a.name === file.name && a.size === file.size))
+      .slice(0, maxAttachments - attachments.length);
+    if (candidates.length === 0) { return; }
+    for (const file of withinLimit(candidates)) {
+      void attachBrowserFile(file);
+    }
+  }, [attachments, maxAttachments, withinLimit, attachBrowserFile]);
 
   // Rebuilt every render, since `handleSend` reads the latest state.
   const sendRef = useRef<() => void>(() => {});
   useImperativeHandle(ref, () => ({
-    addFiles: (files: File[]) => { files.forEach(handleBrowserFile); },
+    addFiles: handleBrowserFiles,
     focus: () => { inputRef.current?.focus(); },
     restore: (text: string, restored: Attachment[]) => {
       setMessage((current) => {
@@ -466,7 +474,7 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
       setAttachments((current) => (current.length > 0 ? current : restored));
     },
     send: () => { sendRef.current(); },
-  }), [handleBrowserFile, draftKey]);
+  }), [handleBrowserFiles, draftKey]);
 
   // AppShell shows the drag overlay only where a file can be received.
   useEffect(() => {
@@ -837,19 +845,19 @@ const ChatInputInner: React.ForwardRefRenderFunction<ChatInputHandle, ChatInputP
     readFiles: readClipboardFiles,
     readImage: readClipboardImage,
     onPaths: (paths) => { void handlePaths(paths); },
-    onFile: (file) => { void handleBrowserFile(file); },
+    onFile: (file) => { handleBrowserFiles([file]); },
   };
   const readOsPaste = useMemo(() => createOsPasteReader(() => osPasteDepsRef.current!), []);
 
   const handlePaste = useCallback((e: React.ClipboardEvent): boolean => {
     const files = pastedFiles(e.clipboardData.items);
     if (files.length > 0) {
-      files.forEach((file) => { void handleBrowserFile(file); });
+      handleBrowserFiles(files);
       return true;
     }
     void readOsPaste();
     return false;
-  }, [handleBrowserFile, readOsPaste]);
+  }, [handleBrowserFiles, readOsPaste]);
 
   const toggleSensitive = useCallback((id: string) => {
     setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, sensitive: !a.sensitive } : a)));
