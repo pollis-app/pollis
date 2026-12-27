@@ -1,0 +1,15 @@
+diff --git a/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt b/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt
+index 0b73db877c9d78512e53e5d6b3068feaf0897a5e..8572adfc6b8fbf2f9e276afee2f2307ee004aba7 100644
+--- a/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt
++++ b/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt
+@@ -56,6 +56,10 @@ internal class FirstFrameEventGenerator(
+       maybeCallOnFirstFrameRendered()
+     } else {
+       hasPendingOnFirstFrame = true
++      // PlayerView can be left with a stale layout request from the view's first layout pass. The
++      // resize to the video's aspect ratio then stops there, the surface size never changes and the
++      // surface stays hidden. Request the layout from the VideoView itself, which measures it again.
++      currentViewReference.get()?.requestLayout()
+     }
+   }
+ 

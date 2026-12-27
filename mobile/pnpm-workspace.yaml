@@ -17,4 +17,5 @@ overrides:
 
 patchedDependencies:
   decode-uri-component@0.2.2: patches/decode-uri-component@0.2.2.patch
+  expo-video@57.0.5: patches/expo-video@57.0.5.patch
   react-native-keyboard-controller@1.21.9: patches/react-native-keyboard-controller@1.21.9.patch

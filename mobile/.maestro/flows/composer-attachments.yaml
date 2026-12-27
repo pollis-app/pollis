@@ -7,7 +7,8 @@ tags:
 # phone: a thumbnail card per pending attachment, the filename under it, a
 # top-end toolbar holding remove, and a tap that opens the viewer before send.
 #   attach an image and a video → both cards → tap the image → the viewer on
-#   the picked file → Close → remove the video → send → the message renders.
+#   the picked file → Close → remove the video → send → the message renders →
+#   send the video → its picture shows on each of six openings.
 # Then the Vault composer shows the same card.
 # Self-contained: a fresh disposable account, no peer.
 #
@@ -177,6 +178,24 @@ tags:
       index: 1
     timeout: 60000
 - takeScreenshot: composer-attachments-09-sent-video
+
+# The sent video shows its PICTURE in the viewer, not only its controls and
+# sound (#2600). Android dropped the picture on about half the openings of a
+# video shaped unlike the page, so one opening proves nothing: open it six times.
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          id: "btn-attachment-.*"
+          index: 1
+      - extendedWaitUntil:
+          visible:
+            id: "media-video-rendered"
+          timeout: 30000
+      - tapOn:
+          id: "btn-media-close"
+      - assertVisible:
+          id: "screen-chat"
 
 # The Vault composer draws the same card.
 # Back to the tab bar: one back on a phone, none on the iPad's two-pane, and a

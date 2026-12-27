@@ -1,6 +1,6 @@
 // One video page of the media viewer (#1248); the named copy is taken only while on screen.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useNamedMediaUri } from "../../hooks/useNamedMediaUri";
@@ -27,9 +27,13 @@ export function VideoPage({
     p.loop = false;
   });
 
+  // The picture is on screen, not just the sound (#2600).
+  const [rendered, setRendered] = useState(false);
+
   useEffect(() => {
     if (!active) {
       player.pause();
+      setRendered(false);
     }
   }, [active, player]);
 
@@ -51,6 +55,8 @@ export function VideoPage({
   return (
     <View testID={testID} style={{ width, height }}>
       <VideoView
+        testID={rendered ? "media-video-rendered" : "media-video-loading"}
+        onFirstFrameRender={() => setRendered(true)}
         player={player}
         nativeControls
         contentFit="contain"
