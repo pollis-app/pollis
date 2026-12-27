@@ -6,6 +6,7 @@ import type { Room } from "livekit-client";
 import { invoke } from "../native";
 import { decodeRealtimeEvent, isTrustedOrigin, type RealtimeEvent } from "./events";
 import { createParticipantResolver } from "./participants";
+import { createReconnector } from "./reconnect";
 import {
   activeAttributes,
   appStateInUse,
@@ -71,6 +72,9 @@ function followAppState(): void {
         publishActivity(entry.room);
       }
     }
+    if (inUse) {
+      reconnector.resume();
+    }
   });
 }
 
@@ -124,6 +128,8 @@ export interface RealtimeSubscription {
 type RoomEntry = {
   listeners: Set<(e: RealtimeEvent) => void>;
   room: Room | null;
+  /** Was open and LiveKit gave up on it; never true of a room still on its first connect. */
+  lost: boolean;
 };
 
 const entries = new Map<string, RoomEntry>();
@@ -135,18 +141,50 @@ function dropEntry(roomName: string, entry: RoomEntry): void {
   }
 }
 
+// Rooms LiveKit stopped retrying (#2604). Their entries stay, so no holder has to resubscribe.
+const reconnector = createReconnector({
+  reopen: async (roomName) => {
+    const entry = entries.get(roomName);
+    if (!entry || !(await connectRoom(roomName, entry))) {
+      return false;
+    }
+    announceReconnected(roomName, entry);
+    return true;
+  },
+  isWanted: (roomName) => {
+    const entry = entries.get(roomName);
+    return !!entry && entry.lost && entry.listeners.size > 0;
+  },
+  isForeground: () => appStateInUse(AppState.currentState),
+  schedule: (run, ms) => {
+    setTimeout(run, ms);
+  },
+});
+
+/** Wake-ups published while the room was down are gone: tell listeners to catch up. */
+function announceReconnected(roomName: string, entry: RoomEntry): void {
+  for (const listener of entry.listeners) {
+    listener({ type: "realtime_reconnected", room: roomName });
+  }
+}
+
+/** The first connect; a room that cannot be joined is dropped, and its holder asks again (`isOpen`). */
 async function openRoom(roomName: string, entry: RoomEntry): Promise<void> {
+  if (!(await connectRoom(roomName, entry))) {
+    dropEntry(roomName, entry);
+  }
+}
+
+async function connectRoom(roomName: string, entry: RoomEntry): Promise<boolean> {
   // The server address comes with the token: a LiveKit JWT is valid only at its issuer.
   const minted = await fetchRealtimeToken(roomName);
   if (!minted) {
-    dropEntry(roomName, entry);
-    return;
+    return false;
   }
   const { token } = minted;
   const url = minted.url || process.env.EXPO_PUBLIC_LIVEKIT_URL;
   if (!url) {
-    dropEntry(roomName, entry);
-    return;
+    return false;
   }
 
   const { registerGlobals } = await import("@livekit/react-native");
@@ -188,16 +226,13 @@ async function openRoom(roomName: string, entry: RoomEntry): Promise<void> {
         listener(event);
       }
     });
-    // Wake-ups published while down are gone: tell listeners to catch up.
     room.on(RoomEvent.Reconnected, () => {
       refreshPresence(roomName, room);
       // A full reconnect may be a new session, with no attribute.
       if (!inUse) {
         publishActivity(room);
       }
-      for (const listener of entry.listeners) {
-        listener({ type: "realtime_reconnected", room: roomName });
-      }
+      announceReconnected(roomName, entry);
     });
     room.on(RoomEvent.ParticipantConnected, () => {
       refreshPresence(roomName, room);
@@ -209,27 +244,35 @@ async function openRoom(roomName: string, entry: RoomEntry): Promise<void> {
     room.on(RoomEvent.ParticipantAttributesChanged, () => {
       refreshPresence(roomName, room);
     });
-    // A room this device is out of can no longer vouch for anyone in it.
+    let connectedAt = 0;
+    // Final: LiveKit has stopped retrying. A room this device is out of can no longer vouch for
+    // anyone in it, and is ours to open again.
     room.on(RoomEvent.Disconnected, () => {
-      if (entries.get(roomName)?.room === room) {
-        presenceFeed.drop(roomName);
+      if (entry.room !== room || entries.get(roomName) !== entry) {
+        return;
       }
+      presenceFeed.drop(roomName);
+      entry.room = null;
+      entry.lost = true;
+      reconnector.lost(roomName, Date.now() - connectedAt);
     });
     await room.connect(url, token);
-    if (entry.listeners.size === 0) {
+    if (entry.listeners.size === 0 || entries.get(roomName) !== entry) {
       void room.disconnect();
-      dropEntry(roomName, entry);
-      return;
+      return false;
     }
+    connectedAt = Date.now();
+    entry.lost = false;
     entry.room = room;
     refreshPresence(roomName, room);
     followAppState();
     if (!inUse) {
       publishActivity(room);
     }
+    return true;
   } catch (e) {
     console.warn("[realtime] connect failed:", e);
-    dropEntry(roomName, entry);
+    return false;
   }
 }
 
@@ -256,7 +299,7 @@ export function subscribeRealtime(
 ): RealtimeSubscription {
   let entry = entries.get(roomName);
   if (!entry) {
-    entry = { listeners: new Set(), room: null };
+    entry = { listeners: new Set(), room: null, lost: false };
     entries.set(roomName, entry);
     void openRoom(roomName, entry);
   }
