@@ -32,6 +32,7 @@ import {
 } from "../../lib/attachments";
 import { pickedToMessageAttachment } from "../../lib/composerAttachments";
 import {
+  carryLocalFiles,
   carryStubs,
   applyLocalChanges,
   restoreRow,
@@ -187,14 +188,12 @@ async function readMessagePage(
   const messages = applyLocalChanges((page.messages ?? []).map(transformMessage), localChanges);
   // A refetch of the newest page while a send is in flight must not drop
   // its optimistic stub, which is never in the store (pendingMessages.ts).
-  const newest = pageParam
-    ? messages
-    : carryStubs(
-        messages,
-        queryClient.getQueryData<MessagesData>(
-          messageQueryKeys.conversation(conversationId, kind),
-        )?.pages[0]?.messages,
-      );
+  const cached = pageParam
+    ? undefined
+    : queryClient.getQueryData<MessagesData>(
+        messageQueryKeys.conversation(conversationId, kind),
+      )?.pages[0]?.messages;
+  const newest = carryStubs(carryLocalFiles(messages, cached, aliasAttachment), cached);
   return {
     messages: newest,
     nextCursor: page.next_cursor ?? null,
@@ -691,9 +690,10 @@ export function useThreadMessages(threadId: string | null) {
           threadId,
         })) ?? [];
       // Same race as the conversation pages: keep an in-flight reply's stub.
+      const cached = queryClient.getQueryData<Message[]>(messageQueryKeys.thread(threadId));
       return carryStubs(
-        raw.map(transformMessage),
-        queryClient.getQueryData<Message[]>(messageQueryKeys.thread(threadId)),
+        carryLocalFiles(raw.map(transformMessage), cached, aliasAttachment),
+        cached,
         "oldestFirst",
       );
     },

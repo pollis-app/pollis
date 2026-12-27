@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  carryLocalFiles,
   carryStubs,
   isLocalStub,
   mapOutboxRows,
@@ -50,6 +51,7 @@ test("a settling send swaps the stub, or restores the row if a refetch lost it",
 test("both message queries carry stubs and both settle paths use settleSend", () => {
   const s = readFileSync(new URL("../hooks/queries/useMessages.ts", import.meta.url), "utf8");
   assert.equal(s.match(/carryStubs\(/g)?.length, 2);
+  assert.equal(s.match(/carryLocalFiles\(/g)?.length, 2);
   assert.equal(s.match(/settleSend\(/g)?.length, 2);
   // A refetch that read the store before the row was written is still covered (#2141):
   // one in flight when the send settles is followed by another read.
@@ -74,6 +76,43 @@ test("a stub steps aside once the store holds its message", () => {
   // An in-flight stub is carried as it is.
   const inFlight = { id: "pending-8", pending: true, outboxId: "01SENDING" };
   assert.equal(carryStubs<StubLike>([row("a")], [inFlight])[0].retryable, undefined);
+});
+
+test("a stored unsent row keeps the picked file, and the viewer follows it once it is uploaded (#2601)", () => {
+  const followed: string[][] = [];
+  const follow = (from: string, to: string) => void followed.push([from, to]);
+  const picked = [
+    { id: "picked-0", object_key: "", localPreviewUri: "file:///a.jpg" },
+    { id: "picked-1", object_key: "", localPreviewUri: "file:///b.mp4" },
+  ];
+  const stub = { id: "pending-9", failed: true, outboxId: "01MSG", attachments: picked };
+  const unsent = (...keys: string[]) => ({
+    id: "01MSG",
+    failed: true,
+    outboxId: "01MSG",
+    attachments: [0, 1].map((i) => ({ id: keys[i] || `uploading-${i}`, object_key: keys[i] ?? "" })),
+  });
+
+  // The send failed offline: the stored row takes over the stub's place, and its files.
+  const first = carryLocalFiles([unsent()], [stub], follow);
+  assert.deepEqual(first[0].attachments, picked);
+  // Every later refetch has only that row to borrow from.
+  const second = carryLocalFiles([unsent()], first, follow);
+  assert.deepEqual(second[0].attachments, picked);
+  assert.deepEqual(followed, []);
+  // One file uploaded, the other not yet.
+  const half = carryLocalFiles([unsent("r2/0")], second, follow);
+  assert.deepEqual(half[0].attachments.map((a) => a.id), ["r2/0", "picked-1"]);
+  assert.deepEqual(followed, [["picked-0", "r2/0"]]);
+  // Delivered: the store's own row, untouched.
+  const sent = { id: "01MSG", attachments: unsent("r2/0", "r2/1").attachments };
+  assert.deepEqual(carryLocalFiles([sent], half, follow), [sent]);
+  assert.deepEqual(followed.at(-1), ["picked-1", "r2/1"]);
+
+  // Nothing local: the same rows, by identity.
+  const plain = [row("a")];
+  assert.equal(carryLocalFiles(plain, [row("a")], follow), plain);
+  assert.equal(carryLocalFiles(plain, undefined, follow), plain);
 });
 
 test("a settling send replaces a stored pending row instead of duplicating it", () => {
