@@ -20,6 +20,9 @@ patchedDependencies:
   decode-uri-component@0.2.2:
     hash: 146c82e2764c0e737947978ad2af70f495ef873449d7a3f6e0b7c23ed9776cb5
     path: patches/decode-uri-component@0.2.2.patch
+  expo-video@57.0.5:
+    hash: 5b87c4c361210b1e9013ddd39fced865199a098df03026038d0da8bd129dd7a4
+    path: patches/expo-video@57.0.5.patch
   react-native-keyboard-controller@1.21.9:
     hash: 69ad7ab2356c5e589a006a84633cf694e3c9a976994e1c49661381593a4153d3
     path: patches/react-native-keyboard-controller@1.21.9.patch
@@ -123,7 +126,7 @@ importers:
         version: 57.0.29(expo-dev-client@57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3)))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       expo-video:
         specifier: ~57.0.5
-        version: 57.0.5(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+        version: 57.0.5(patch_hash=5b87c4c361210b1e9013ddd39fced865199a098df03026038d0da8bd129dd7a4)(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       i18next:
         specifier: ^26.4.2
         version: 26.4.2(typescript@7.1.1-rc)
@@ -6368,7 +6371,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  expo-video@57.0.5(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+  expo-video@57.0.5(patch_hash=5b87c4c361210b1e9013ddd39fced865199a098df03026038d0da8bd129dd7a4)(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
       expo: 57.0.34(@babel/core@7.29.7)(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-router@57.0.32)(react-dom@19.2.3(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@7.1.1-rc)
       react: 19.2.3

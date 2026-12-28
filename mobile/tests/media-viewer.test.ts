@@ -148,3 +148,22 @@ test("the Vault grid is virtualised, so a large vault never decrypts every tile 
   assert.match(src, /numColumns=\{COLUMNS\}/);
   assert.doesNotMatch(src, /<ScrollView/);
 });
+
+// #2600: expo-video hides the picture until its surface has the video's shape, and on Android that resize
+// could be dropped, leaving sound over black. The patch asks for the resize itself. Android links the
+// package's prebuilt AAR unless it is built from source, so without that setting the patch does nothing.
+test("expo-video is patched, and compiled from source on Android so the patch is in the app (#2600)", () => {
+  const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+  const pkg = JSON.parse(read("package.json"));
+  assert.deepEqual(pkg.expo.autolinking.android.buildFromSource, ["expo-video"]);
+  const { version } = JSON.parse(read("node_modules/expo-video/package.json"));
+  assert.ok(
+    read("pnpm-workspace.yaml").includes(`  expo-video@${version}: patches/expo-video@${version}.patch`),
+    "an expo-video bump must carry the #2600 patch forward (or drop it once upstream re-requests the layout)",
+  );
+  assert.match(
+    read("node_modules/expo-video/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt"),
+    /hasPendingOnFirstFrame = true[\s\S]{0,400}?currentViewReference\.get\(\)\?\.requestLayout\(\)/,
+    "the installed copy must carry the patch",
+  );
+});
