@@ -1,0 +1,3 @@
+Fixes
+• New messages, typing and online status come back by themselves after you lose your connection for a while, and messages waiting to send go out.
+• A photo or video you sent while offline opens when you tap it, and stays open as it sends.
