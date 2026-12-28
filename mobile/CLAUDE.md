@@ -2172,6 +2172,10 @@ Current state:
   tells the two apart. Maestro: `scripts/maestro-qr-link.sh` (phone ↔ phone)
   and `scripts/maestro-qr-scan.sh` (phone ↔ desktop peer). Design:
   `docs/qr-device-link-design.md`.
+- **A room LiveKit gave up on is reopened (#2604).** After about 30 s offline LiveKit stops retrying
+  and disconnects for good. `lib/realtime/reconnect.ts` then retries as desktop does: one lost room
+  probes on a backoff (5 s doubling to 5 min, at once on returning to the app, never in the background)
+  and the rest follow it back; each emits `realtime_reconnected`, which catches up and sends the outbox.
 - **A new device's approval request comes to the user (#1360).** Desktop's
   "Approve from another device" files a request; the DS nudges
   `inbox-<user>` with `enrollment_requested` (honoured only with no publishing
