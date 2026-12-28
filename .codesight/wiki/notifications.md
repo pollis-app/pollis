@@ -407,9 +407,17 @@ phone's tray. Four paths, all matching on the notification's opaque handle `h`
 
 1. **This phone read it.** `markConversationRead` (`mobile/hooks/queries/useUnread.ts`,
    every route: tray tap, list, Search, link, the open chat as messages arrive)
-   calls `dismissConversationNotifications` (`mobile/lib/push/index.ts`): each
-   tray notification's handle is resolved with the same `resolve_push_handle` a
-   tap uses (cached in core) and the ones for that conversation are dismissed.
+   calls `dismissConversationNotifications` (`mobile/lib/push/index.ts`), which
+   clears the ones that name that conversation themselves, with no network
+   (#2612, `conversationOfPresented`): Android's local-only extras
+   (`pollis.conversation`, or `pollis.reaction_conversation` for a reaction), iOS's
+   thread id. Only a notification that names none (the generic "New message") has
+   its handle resolved with the same `resolve_push_handle` a tap uses (cached in
+   core, resent once after a connection failure). Asking the DS for every one left
+   the notification behind when the phone woke onto an open chat over a dead
+   connection. On Android `setOpenConversation` also clears the chat natively as it
+   comes on screen, under the lock a push's "is this chat open" check and post
+   take, so one posted at that moment does not stay.
    Only those already posted when it was read (`postedBy`, `lib/push/dismiss.ts`,
    against the read time taken before the first await; #2531): Android freezes a
    backgrounded app, so a dismissal started as the user left a chat could finish
