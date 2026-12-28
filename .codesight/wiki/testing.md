@@ -801,6 +801,7 @@ failed at that second send on the pre-#1636 build and passed on the fix.
 `.maestro/flows/rapid-send.yaml` is the iOS path, the same steps on the same
 proxy (#2220): `maestro-run.sh` routes the simulator through it with
 `HTTPS_PROXY` in the simulator's launchd environment (the `slow-network` tag),
+plus `POLLIS_HTTP3=0`, because HTTP/3 is UDP and would go past the proxy,
 and the flow slows and restores it itself (`.maestro/scripts/slow-network.js`).
 A fresh group's first send is no longer slow enough to hold the race.
 One draft, one send (#2099): the core half is

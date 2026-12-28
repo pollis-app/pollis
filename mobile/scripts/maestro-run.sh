@@ -419,6 +419,7 @@ PY
 # Routes the simulator's apps through the slow proxy (on) or not (off), from
 # their next launch: reqwest in the core reads HTTPS_PROXY from the launchd
 # environment the app starts in. Every flow relaunches the app first.
+# POLLIS_HTTP3=0 keeps the core on TCP: HTTP/3 is UDP and goes past the proxy.
 sim_route() {
   local v
   for v in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do
@@ -428,6 +429,11 @@ sim_route() {
       xcrun simctl spawn "$DEVICE_ID" launchctl unsetenv "$v" || true
     fi
   done
+  if [ "$1" = on ]; then
+    xcrun simctl spawn "$DEVICE_ID" launchctl setenv POLLIS_HTTP3 0
+  else
+    xcrun simctl spawn "$DEVICE_ID" launchctl unsetenv POLLIS_HTTP3 || true
+  fi
 }
 
 # One attempt: the fresh flows (+ the peer's sign-up), then the shared
