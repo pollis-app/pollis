@@ -33,6 +33,51 @@ export function carryStubs<M extends StubLike>(
   return order === "newestFirst" ? [...stubs, ...fetched] : [...fetched, ...stubs];
 }
 
+interface LocalFile {
+  id: string;
+  object_key: string;
+  localPreviewUri?: string;
+}
+
+/**
+ * A stored unsent row has no file to show: the store knows neither the picked file nor its id (#2601).
+ * Lend it both from the cached row of the same message, so its attachments still draw and open. Once a
+ * file is uploaded the store's own id stands, and `follow` links the picked one to it for an open viewer.
+ */
+export function carryLocalFiles<M extends StubLike & { attachments?: LocalFile[] }>(
+  fetched: M[],
+  cached: ReadonlyArray<M> | undefined,
+  follow: (from: string, to: string) => void,
+): M[] {
+  const local = new Map<string, LocalFile[]>();
+  for (const m of cached ?? []) {
+    if (m.attachments?.some((a) => a.localPreviewUri)) {
+      local.set(m.outboxId ?? m.id, m.attachments);
+    }
+  }
+  if (local.size === 0) {
+    return fetched;
+  }
+  return fetched.map((m) => {
+    const files = local.get(m.id);
+    if (!files || !m.attachments) {
+      return m;
+    }
+    const attachments = m.attachments.map((a, i) => {
+      const file = files[i];
+      if (!file?.localPreviewUri) {
+        return a;
+      }
+      if (a.object_key) {
+        follow(file.id, a.id);
+        return a;
+      }
+      return { ...a, id: file.id, localPreviewUri: file.localPreviewUri };
+    });
+    return { ...m, attachments };
+  });
+}
+
 /** The rows once a send settled, whatever a refetch did in between. */
 export function settleSend<M extends StubLike>(
   rows: ReadonlyArray<M>,
