@@ -5,6 +5,27 @@ export interface Presented {
   data: unknown;
   /** When the system posted it, in epoch ms (expo's `Notification.date`; Android's postTime). */
   postedAt?: number;
+  /** iOS: the thread the notification service extension put it in, which is the conversation id. */
+  threadId?: string | null;
+}
+
+/** `RichPushNotifier`'s local-only extras: the conversation a message or a reaction is in. */
+const CONVERSATION_EXTRAS = ["pollis.conversation", "pollis.reaction_conversation"] as const;
+
+/**
+ * The conversation a tray notification names itself, so a read clears it with no network (#2612).
+ * Null for the generic "New message" and anything else posted without knowing it: ask the DS.
+ */
+export function conversationOfPresented(n: Presented): string | null {
+  if (typeof n.data === "object" && n.data !== null) {
+    for (const key of CONVERSATION_EXTRAS) {
+      const id = (n.data as Record<string, unknown>)[key];
+      if (typeof id === "string" && id.length > 0) {
+        return id;
+      }
+    }
+  }
+  return typeof n.threadId === "string" && n.threadId.length > 0 ? n.threadId : null;
 }
 
 /**

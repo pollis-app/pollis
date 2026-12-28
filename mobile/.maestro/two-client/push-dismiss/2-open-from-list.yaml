@@ -2,7 +2,7 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# PUSH DISMISS (#1508), part 2 of 3. The peer's two messages arrived as push
+# PUSH DISMISS (#1508), part 2 of 4. The peer's two messages arrived as push
 # notifications while the app was in the background (the script checked they
 # are in the tray). Open the app from the launcher — NOT from a notification —
 # and open the DM from the Direct list. Reading it must clear its

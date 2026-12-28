@@ -20,7 +20,10 @@
 #   3. the app is opened from the LAUNCHER and the DM from the Direct list ->
 #      the tray must be empty (before #1508 only a tapped notification left);
 #   4. the app is closed, the peer sends again -> one notification, posted with
-#      no app process; cold start, read from the list -> the tray must be empty.
+#      no app process; cold start, read from the list -> the tray must be empty;
+#   5. the phone sleeps with the DM open, the peer sends -> one notification;
+#      the phone wakes with no network, the DM still on screen -> the tray must
+#      be empty: the phone knows the conversation without asking the DS (#2612).
 set -euo pipefail
 # shellcheck source=maestro-app-id.sh
 source "$(dirname "$0")/maestro-app-id.sh"
@@ -89,8 +92,9 @@ PEER_BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/unread_peer"
 PEER_DIR="$(mktemp -d)"
 PEER_OUT="$PEER_DIR/peer.out"
 export UNREAD_PEER_SIGNAL_DIR="$PEER_DIR/signals"
+export UNREAD_PEER_ASLEEP=1
 mkdir -p "$UNREAD_PEER_SIGNAL_DIR"
-trap 'kill "${PEER_PID:-}" 2>/dev/null || true; rm -rf "$PEER_DIR"' EXIT
+trap 'adb -s "$DEVICE" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true; kill "${PEER_PID:-}" 2>/dev/null || true; rm -rf "$PEER_DIR"' EXIT
 
 await_peer() {
   for _ in $(seq 1 "$2"); do
@@ -110,7 +114,7 @@ await_peer PEER_HANDLE= 60
 HANDLE="$(sed -n 's/^PEER_HANDLE=//p' "$PEER_OUT")"
 echo "    peer handle: $HANDLE"
 
-echo "==> 1/3 device opens a DM with the peer, then goes to the background"
+echo "==> 1/4 device opens a DM with the peer, then goes to the background"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_EMAIL="$PRIMARY_EMAIL" \
   -e MAESTRO_PEER_HANDLE="$HANDLE" "$FLOWS/1-open-dm.yaml"
 await_peer PEER_READY 300
@@ -124,7 +128,7 @@ await_tray_text "sent while you were away" 5
 await_tray 1 5
 echo "    one notification in the tray, holding both messages"
 
-echo "==> 2/3 open the app from the launcher, read the DM from the list"
+echo "==> 2/4 open the app from the launcher, read the DM from the list"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$HANDLE" \
   "$FLOWS/2-open-from-list.yaml"
 await_tray 0 20
@@ -136,13 +140,30 @@ echo "==> close the app; the peer sends again"
 adb -s "$DEVICE" shell am kill "$APP"
 touch "$UNREAD_PEER_SIGNAL_DIR/go-2"
 await_peer PEER_SENT_2 120
-wait "$PEER_PID" || { cat "$PEER_DIR/peer.err" >&2; exit 1; }
-PEER_PID=""
 await_tray 1 90
 echo "    one notification, posted while the app was closed"
 
-echo "==> 3/3 cold start, read from the list"
+echo "==> 3/4 cold start, read from the list"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$HANDLE" \
   "$FLOWS/3-cold-start.yaml"
 await_tray 0 20
+
+echo "==> 4/4 the phone sleeps with the DM open; the peer sends"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$HANDLE" \
+  "$FLOWS/4-chat-open.yaml"
+adb -s "$DEVICE" shell input keyevent KEYCODE_SLEEP
+sleep 3
+touch "$UNREAD_PEER_SIGNAL_DIR/go-3"
+await_peer PEER_SENT_3 120
+wait "$PEER_PID" || { cat "$PEER_DIR/peer.err" >&2; exit 1; }
+PEER_PID=""
+await_tray_text "sent while the phone slept" 90
+await_tray 1 5
+echo "    one notification, posted while the phone slept"
+adb -s "$DEVICE" shell cmd connectivity airplane-mode enable
+sleep 3
+adb -s "$DEVICE" shell input keyevent KEYCODE_WAKEUP
+adb -s "$DEVICE" shell wm dismiss-keyguard
+await_tray 0 10
+echo "    tray cleared on waking, with no network"
 echo "==> push-dismiss passed"

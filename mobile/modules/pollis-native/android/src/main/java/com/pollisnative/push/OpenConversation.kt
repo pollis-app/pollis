@@ -14,6 +14,13 @@ object OpenConversation {
   @Volatile
   var id: String? = null
 
+  /**
+   * Held to change [id] and clear that chat's notifications, and to check [id] and post one
+   * (#2612). Without it a push being shown as the app returns to its chat could pass the check
+   * before the chat counts as open and be posted after the chat's notifications were cleared.
+   */
+  val lock = Any()
+
   fun isAppInForeground(): Boolean {
     val info = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(info)
@@ -27,7 +34,14 @@ class PollisPushStateModule(context: ReactApplicationContext) : ReactContextBase
 
   @ReactMethod
   fun setOpenConversation(id: String?) {
-    OpenConversation.id = id?.takeIf { it.isNotEmpty() }
+    synchronized(OpenConversation.lock) {
+      val open = id?.takeIf { it.isNotEmpty() }
+      OpenConversation.id = open
+      // A call that ran late, after the app left the screen, must not clear what arrived since.
+      if (open != null && OpenConversation.isAppInForeground()) {
+        RichPushNotifier(reactApplicationContext).clearConversation(open)
+      }
+    }
   }
 
   /** The live theme bases ("#rrggbb"), kept for the letter avatars a cold process draws. */

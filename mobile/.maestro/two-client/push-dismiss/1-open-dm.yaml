@@ -2,7 +2,7 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# PUSH DISMISS (#1508), part 1 of 3 — driven by scripts/maestro-push-dismiss.sh.
+# PUSH DISMISS (#1508), part 1 of 4 — driven by scripts/maestro-push-dismiss.sh.
 # Sign up a fresh account, open a DM with the peer the script just signed up
 # (${MAESTRO_PEER_HANDLE}), allow notifications when the app asks (it asks on
 # the first conversation opened), say hello, then go back to the Direct tab and

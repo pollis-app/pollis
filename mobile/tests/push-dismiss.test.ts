@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  conversationOfPresented,
   handleOfPresented,
   MAX_HANDLES,
   pickDismissals,
@@ -131,4 +132,31 @@ test("every read clears this device's tray, and landing/resume catches up", () =
   const push = read("lib/push/index.ts");
   assert.match(push, /invoke<string\[\]>\("dismissed_push_handles", \{ userId, handles \}\)/);
   assert.doesNotMatch(push.slice(push.indexOf("export async function reconcileReadNotifications")), /get_unread_counts|unreadCounts/);
+});
+
+test("a notification names its own conversation, so a read needs no network (#2612)", () => {
+  const identifier = `expo-notifications://foreign_notifications?tag=${H1}&id=0`;
+  assert.equal(conversationOfPresented({ identifier, data: { "pollis.conversation": "c1" } }), "c1");
+  assert.equal(conversationOfPresented({ identifier, data: { "pollis.reaction_conversation": "c2" } }), "c2");
+  // iOS: the extension's thread id.
+  assert.equal(conversationOfPresented({ identifier: "x", data: { h: H1 }, threadId: "c3" }), "c3");
+  // The generic text knows none: resolved through the DS.
+  for (const n of [
+    { identifier, data: { "android.title": "New message" } },
+    { identifier: "x", data: { h: H1 }, threadId: null },
+    { identifier: "x", data: { h: H1 }, threadId: "" },
+    { identifier: "x", data: null },
+  ]) {
+    assert.equal(conversationOfPresented(n), null, JSON.stringify(n));
+  }
+});
+
+test("Android and JS agree on where a notification keeps its conversation (#2612)", () => {
+  const kt = (f: string) =>
+    read(`modules/pollis-native/android/src/main/java/com/pollisnative/push/${f}.kt`);
+  assert.match(kt("RichPushNotifier"), /EXTRA_CONVERSATION = "pollis\.conversation"/);
+  assert.match(kt("RichPushNotifier"), /EXTRA_REACTION_CONVERSATION = "pollis\.reaction_conversation"/);
+  // Opening a chat clears it, and posting checks it, under one lock.
+  assert.match(kt("OpenConversation"), /synchronized\(OpenConversation\.lock\)[\s\S]*?clearConversation\(open\)/);
+  assert.match(kt("RichPushHandler"), /synchronized\(OpenConversation\.lock\) \{\s*postUnlessOpen/);
 });
