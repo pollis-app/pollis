@@ -769,6 +769,30 @@
       "commit": "0b9b207b2ae8fe7071db7060255f4cefed81828b",
       "runtimeVersion": "7940dff366df476db86663d0fff86ffd75a1466f",
       "otaKeyId": "ota-2026"
+    },
+    {
+      "platform": "ios",
+      "channel": "app-store",
+      "version": "1.0.52",
+      "commit": "ce83326fa2716943cd7dc9b97c5183c16f87eaf7",
+      "runtimeVersion": "93724bf7a5f8fcfc8564c8aa114440ae46edba22",
+      "otaKeyId": "ota-2026"
+    },
+    {
+      "platform": "android",
+      "channel": "play",
+      "version": "1.0.52",
+      "commit": "ce83326fa2716943cd7dc9b97c5183c16f87eaf7",
+      "runtimeVersion": "858bf501f2d2e778eb4124925530b579f0176321",
+      "otaKeyId": "ota-2026"
+    },
+    {
+      "platform": "android",
+      "channel": "sideload",
+      "version": "1.0.52",
+      "commit": "ce83326fa2716943cd7dc9b97c5183c16f87eaf7",
+      "runtimeVersion": "858bf501f2d2e778eb4124925530b579f0176321",
+      "otaKeyId": "ota-2026"
     }
   ]
 }
