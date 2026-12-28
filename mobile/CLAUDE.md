@@ -2018,7 +2018,8 @@ Current state:
   any client its notifications clear from every phone, matched by handle, never
   by conversation id (`lib/push/dismiss.ts`): (1) `markConversationRead` clears
   this device's own for that conversation at once, by every route
-  (`dismissConversationNotifications`, resolving each tray handle); (2) core
+  (`dismissConversationNotifications`, by the conversation the notification itself
+  names, no network, #2612; only one that names none is resolved through the DS); (2) core
   reports a moved cursor to `POST /v1/push/dismiss` and the DS sends a silent,
   data-only `{ d: [handles] }` push that the expo-notifications background task
   `lib/push/dismissTask.ts` clears — foreground, background, and on Android with

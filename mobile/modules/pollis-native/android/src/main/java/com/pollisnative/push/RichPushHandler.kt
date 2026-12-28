@@ -141,6 +141,12 @@ object RichPushHandler {
 
   private fun post(notifier: RichPushNotifier, handle: String, json: String, data: Map<String, String>, messageId: String?, sentTime: Long) {
     val plan = RichPush.plan(json)
+    synchronized(OpenConversation.lock) {
+      postUnlessOpen(notifier, handle, plan, json, data, messageId, sentTime)
+    }
+  }
+
+  private fun postUnlessOpen(notifier: RichPushNotifier, handle: String, plan: RichPush.Plan, json: String, data: Map<String, String>, messageId: String?, sentTime: Long) {
     if (RichPush.suppressForOpenConversation(plan, OpenConversation.isAppInForeground(), OpenConversation.id)) {
       // The chat is on screen: show nothing (and drop a generic one posted at the deadline).
       Log.i(TAG, "suppressed: conversation on screen")

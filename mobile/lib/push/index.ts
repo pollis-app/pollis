@@ -10,7 +10,7 @@ import i18n from "../../i18n";
 import { readPayloadRouting, readRouting, type Routing } from "./routing";
 import { takeLaunchTap } from "./launchTap";
 import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "./registration";
-import { dismissesOnRead, handleOfPresented, postedBy, trayHandles, type Presented } from "./dismiss";
+import { conversationOfPresented, dismissesOnRead, handleOfPresented, postedBy, trayHandles, type Presented } from "./dismiss";
 import { dismissHandles } from "./dismissTask";
 import { pushCapsFor } from "./caps";
 import { createInstallSecret } from "./installSecret";
@@ -252,14 +252,16 @@ async function presentedTray(): Promise<Presented[]> {
     identifier: n.request.identifier,
     data: n.request.content.data,
     postedAt: n.date,
+    threadId: "threadIdentifier" in n.request.content ? n.request.content.threadIdentifier : null,
   }));
 }
 
 /**
  * Clear this device's tray notifications for a conversation that was read, but only those
  * already posted when it was read (`postedBy`). `fromCursorSync` (#1508 path 4, a read learned
- * from another device) keeps reaction notifications: see `dismissesOnRead`. Unresolved handles
- * are left to the other paths.
+ * from another device) keeps reaction notifications: see `dismissesOnRead`. A notification that
+ * names its own conversation needs no network (#2612); only the rest are resolved through the DS,
+ * and what that cannot resolve is left to the other paths.
  */
 export async function dismissConversationNotifications(
   conversationId: string,
@@ -269,12 +271,21 @@ export async function dismissConversationNotifications(
   const readAt = Date.now();
   try {
     const tray = await presentedTray();
-    const withHandle = tray.filter((n) => handleOfPresented(n) !== null && postedBy(n, readAt));
-    if (withHandle.length === 0) {
+    const covered = tray.filter((n) => handleOfPresented(n) !== null && postedBy(n, readAt));
+    if (!opts.fromCursorSync) {
+      const known = covered.filter((n) => conversationOfPresented(n) === conversationId);
+      await dismissHandles(trayHandles(known));
+    }
+    // A cursor sync also needs the kind, which only the DS tells apart on every platform.
+    const unresolved = covered.filter((n) => {
+      const own = conversationOfPresented(n);
+      return own === null || (opts.fromCursorSync === true && own === conversationId);
+    });
+    if (unresolved.length === 0) {
       return;
     }
     const matches = await Promise.all(
-      withHandle.map(async (n) => {
+      unresolved.map(async (n) => {
         const routing = await resolveNotificationRouting({ h: handleOfPresented(n) });
         return dismissesOnRead(routing, conversationId, opts.fromCursorSync === true)
           ? handleOfPresented(n)

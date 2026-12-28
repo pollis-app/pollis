@@ -2,7 +2,7 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# PUSH DISMISS (#1508), part 3 of 3. The peer sent again while the app was
+# PUSH DISMISS (#1508), part 3 of 4. The peer sent again while the app was
 # closed, so the system posted the notification with no app process running.
 # Cold-start from the launcher, unlock, and read the DM from the list: that
 # notification must leave the tray too. The script checks the tray after this.

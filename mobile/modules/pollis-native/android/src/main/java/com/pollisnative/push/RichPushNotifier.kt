@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -27,6 +28,11 @@ class RichPushNotifier(private val context: Context) {
     const val NOTIFICATION_ID = 0
     /** Local-only: which conversation a posted notification is for, so the next one folds it in. */
     const val EXTRA_CONVERSATION = "pollis.conversation"
+    /**
+     * Local-only: which conversation a reaction is in. Apart from [EXTRA_CONVERSATION], which the
+     * next message folds in and replaces; a reaction is never folded.
+     */
+    const val EXTRA_REACTION_CONVERSATION = "pollis.reaction_conversation"
     private const val EXTRA_MESSAGE_ID = "pollis.message_id"
     private const val MAX_STACKED = 7
   }
@@ -66,6 +72,7 @@ class RichPushNotifier(private val context: Context) {
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .addExtras(Bundle().apply { putString(EXTRA_REACTION_CONVERSATION, plan.conversationId) })
     safeAvatar(plan.reactor, rounded = false)?.let { builder.setLargeIcon(it) }
     return builder.build()
   }
@@ -213,18 +220,33 @@ class RichPushNotifier(private val context: Context) {
     return builder.build()
   }
 
-  /** Messages of the notification already showing for this conversation, which is then removed. */
-  private fun takePreviousFor(conversationId: String, handle: String): List<NotificationCompat.MessagingStyle.Message> {
+  private fun activeNotifications(): List<StatusBarNotification> {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
       return emptyList()
     }
     val system = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
-    val active = try {
-      system.activeNotifications
+    return try {
+      system.activeNotifications.toList()
     } catch (e: Exception) {
-      return emptyList()
+      emptyList()
     }
-    for (sbn in active) {
+  }
+
+  /** Everything showing for a conversation that is now on screen (#2612): no network, no lookup. */
+  fun clearConversation(conversationId: String) {
+    for (sbn in activeNotifications()) {
+      val tag = sbn.tag ?: continue
+      val extras = sbn.notification.extras ?: continue
+      val shownFor = extras.getString(EXTRA_CONVERSATION) ?: extras.getString(EXTRA_REACTION_CONVERSATION)
+      if (sbn.id == NOTIFICATION_ID && shownFor == conversationId) {
+        manager.cancel(tag, NOTIFICATION_ID)
+      }
+    }
+  }
+
+  /** Messages of the notification already showing for this conversation, which is then removed. */
+  private fun takePreviousFor(conversationId: String, handle: String): List<NotificationCompat.MessagingStyle.Message> {
+    for (sbn in activeNotifications()) {
       val tag = sbn.tag ?: continue
       if (tag == handle || sbn.id != NOTIFICATION_ID) {
         continue

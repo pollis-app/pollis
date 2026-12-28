@@ -6,7 +6,8 @@
 //! batches, each released by the script touching a file in the directory named
 //! by `UNREAD_PEER_SIGNAL_DIR` — `go-1` while the phone's app is backgrounded,
 //! `go-2` while it is closed — so the phone must show the unread count for
-//! messages it never saw arrive live.
+//! messages it never saw arrive live. With `UNREAD_PEER_ASLEEP` set it sends once
+//! more on `go-3`, while the phone sleeps with the chat open (#2612).
 //!
 //! Not a shipping binary: examples build against pollis-tui's dev-dependencies.
 //!
@@ -92,5 +93,11 @@ async fn main() -> Result<()> {
     wait_for_signal(&signals, "go-2").await?;
     send("sent while the app was closed").await?;
     println!("PEER_SENT_2");
+
+    if std::env::var_os("UNREAD_PEER_ASLEEP").is_some() {
+        wait_for_signal(&signals, "go-3").await?;
+        send("sent while the phone slept").await?;
+        println!("PEER_SENT_3");
+    }
     Ok(())
 }
