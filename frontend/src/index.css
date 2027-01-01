@@ -201,6 +201,7 @@
     border-radius: 10px;
   }
 
+  /* On Linux, `src-tauri/src/linux_corners.rs` cuts the window to this same radius. */
   #root {
     height: 100%;
     width: 100%;

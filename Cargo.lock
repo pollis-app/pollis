@@ -6863,6 +6863,7 @@ dependencies = [
  "dotenvy",
  "ed25519-dalek",
  "flate2",
+ "gtk",
  "hex",
  "hkdf 0.12.4",
  "image",

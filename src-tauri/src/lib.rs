@@ -18,6 +18,8 @@ pub mod join_links;
 mod webview_form_data;
 #[cfg(feature = "native-shell")]
 mod webview_health;
+#[cfg(all(feature = "native-shell", target_os = "linux"))]
+mod linux_corners;
 
 #[cfg(feature = "test-harness")]
 pub mod test_harness;
@@ -544,6 +546,9 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(window) = main_window {
                 use webkit2gtk::{SettingsExt, WebViewExt};
+                if let Err(e) = linux_corners::round_and_show(&window) {
+                    pollis_core::diag!("[window] could not show the window: {e}");
+                }
                 let _ = window.with_webview(|webview| {
                     webview_health::watch(&webview);
                     if let Some(settings) = webview.inner().settings() {

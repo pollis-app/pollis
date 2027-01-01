@@ -1856,3 +1856,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 ---
 
 _Back to [index.md](./index.md)_
+
+## Linux window corners
+
+On Linux the window has an alpha channel but its webview must never be transparent, not even briefly: with compositing off (our default, `main.rs`), WebKitGTK 2.54 drops everything outside the damaged area of a webview that has ever had a transparent background, so the window vanishes except for what was last hovered or animating. Tauri's `transparent` covers both, so `tauri.linux.conf.json` keeps it off and creates the window hidden; `src-tauri/src/linux_corners.rs` then gives the GTK window an alpha visual, clears its four corners after each draw at the radius `#root` has in `index.css` (change both together), and shows it. Coverage: `e2e/window-repaint-linux.js`, and a unit test in the module.
