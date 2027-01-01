@@ -23,6 +23,12 @@ tag date, UTC.
 
 ---
 
+## v1.19.34 — 2027-01-01
+
+- **Linux: the window no longer disappears.** On systems with a recent WebKitGTK (2.54), Pollis could
+  turn see-through except for whatever you last hovered over or was moving. It draws fully again.
+- **Updated components.** Several of the libraries Pollis is built from are on newer versions.
+
 ## v1.19.33 — 2026-12-26
 
 - **Group roles.** Admins can give people in a group a role, like moderators. Writing @moderators in
