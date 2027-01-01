@@ -28,7 +28,7 @@ anyhow = "1"
 # Unix-socket frame bytes. Same crate the macOS helper and the
 # pollis-core reader use.
 pollis-capture-proto = { path = "../pollis-capture-proto" }
-ashpd = { version = "0.9", default-features = false, features = ["tokio"] }
+ashpd = { version = "0.12", default-features = false, features = ["tokio"] }
 pipewire = "0.9"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "sync", "io-util", "time"] }
 clap = { version = "4", features = ["derive"] }

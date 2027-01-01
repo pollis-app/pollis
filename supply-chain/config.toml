@@ -141,7 +141,7 @@ version = "0.7.8"
 criteria = "safe-to-deploy"
 
 [[exemptions.ashpd]]
-version = "0.9.2"
+version = "0.12.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.async-broadcast]]
@@ -785,7 +785,7 @@ version = "0.14.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.field-offset]]
-version = "0.3.6"
+version = "0.3.8"
 criteria = "safe-to-deploy"
 
 [[exemptions.filetime]]
@@ -2766,6 +2766,10 @@ criteria = "safe-to-deploy"
 version = "0.3.47"
 criteria = "safe-to-deploy"
 
+[[exemptions.tiny_http]]
+version = "0.12.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.tinystr]]
 version = "0.8.3"
 criteria = "safe-to-deploy"
@@ -3417,7 +3421,7 @@ version = "4.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus]]
-version = "5.14.0"
+version = "5.19.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_macros]]
@@ -3425,7 +3429,7 @@ version = "4.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_macros]]
-version = "5.14.0"
+version = "5.19.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_names]]
@@ -3433,7 +3437,11 @@ version = "3.0.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_names]]
-version = "4.3.1"
+version = "4.3.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.zcheapstr]]
+version = "1.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zerocopy]]
@@ -3501,7 +3509,7 @@ version = "4.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zvariant]]
-version = "5.10.0"
+version = "5.15.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.zvariant_derive]]
@@ -3509,7 +3517,7 @@ version = "4.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zvariant_derive]]
-version = "5.10.0"
+version = "5.15.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.zvariant_utils]]
@@ -3517,5 +3525,5 @@ version = "2.1.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zvariant_utils]]
-version = "3.3.0"
+version = "4.2.2"
 criteria = "safe-to-deploy"

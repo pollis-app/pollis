@@ -353,7 +353,7 @@ async fn open_portal() -> std::result::Result<(u32, OwnedFd), PortalError> {
         .await
         .map_err(|e| anyhow!("select sources: {e}"))?;
     let request = proxy
-        .start(&session, &ashpd::WindowIdentifier::default())
+        .start(&session, None)
         .await
         .map_err(|e| anyhow!("portal start: {e}"))?;
     let response = match request.response() {
